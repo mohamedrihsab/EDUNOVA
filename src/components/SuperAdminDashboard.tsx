@@ -19,6 +19,7 @@ import {
   type ChapterPackPreview,
 } from '../services/apiClient';
 import type { HealthReadyStatus, ImportJobRecord, QuestionRecord } from '../types/edunova';
+import { safeHttpUrl } from '../utils/urlSafety';
 import { CheckCircle2, FileUp, Sparkles, Server, AlertCircle, Database, Search, BookOpen } from 'lucide-react';
 
 interface SuperAdminDashboardProps {
@@ -125,7 +126,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
       board: `${newBoard} (Pending Verification)`,
       grade: 6,
       subject: 'Mathematics',
-      sourceUrl: newUrl.trim() || 'https://ncert.nic.in/',
+      sourceUrl: safeHttpUrl(newUrl) || 'https://ncert.nic.in/',
       licenseNote: 'Registered in workspace content queue — verify redistribution terms prior to publishing.',
       status: 'Awaiting Review',
       confidence: 0.91,
@@ -349,9 +350,9 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                   <span>{job.licenseNote}</span>
                   <div className="flex flex-wrap items-center gap-2">
-                    {job.sourceUrl && (
+                    {safeHttpUrl(job.sourceUrl) && (
                       <a
-                        href={job.sourceUrl}
+                        href={safeHttpUrl(job.sourceUrl)!}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -506,7 +507,11 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
               <div>
                 <div className="text-slate-500">Live Gemini AI Tutor</div>
                 <div className={`font-semibold mt-0.5 ${health?.ai_provider === 'gemini_live' ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
-                  {health?.ai_provider === 'gemini_live' ? `Connected (${health.gemini_model})` : 'Unconfigured (add GEMINI_API_KEY)'}
+                  {!health
+                    ? 'Checking server connection...'
+                    : health.ai_provider === 'gemini_live'
+                      ? `Connected (${health.gemini_model})`
+                      : 'Not configured (set GEMINI_API_KEY in Settings > Secrets)'}
                 </div>
               </div>
               <div>

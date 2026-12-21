@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -33,6 +33,8 @@ import {
   HelpCircle,
   Layers,
   Printer,
+  Gamepad2,
+  Lightbulb,
 } from 'lucide-react';
 import {
   ASSETS,
@@ -50,6 +52,10 @@ import {
   type ExtractedBookUnit,
   type ExtractedTextbookBook,
 } from '../data/curriculum';
+import { LESSONS } from '../data/lessons';
+import { getChapterLearningFlow, getHeroChapterForStudent } from '../utils/learningFlow';
+import { safeHttpUrl } from '../utils/urlSafety';
+import { ChapterVisualDiagram } from './ChapterVisualDiagram';
 import { MathDisplay } from './MathDisplay';
 import type {
   AssessmentAttempt,
@@ -67,6 +73,9 @@ import type {
 interface StudentHomeProps {
   student: StudentProfile;
   completedLessons: string[];
+  completedPlayChapters?: string[];
+  exploredChapters?: string[];
+  flashcardsReviewed?: number;
   attempts: AssessmentAttempt[];
   mastery: ConceptMasteryRecord[];
   planTasks: LearningPlanTask[];
@@ -80,29 +89,48 @@ interface StudentHomeProps {
 export const StudentHomeView: React.FC<StudentHomeProps> = ({
   student,
   completedLessons,
+  completedPlayChapters = [],
+  exploredChapters = [],
+  flashcardsReviewed = 0,
   attempts,
   mastery,
   planTasks,
   onToggleTask,
   onNavigate,
 }) => {
-  const stuTasks = planTasks.filter((t) => t.studentId === student.id);
-  const weakConcepts = mastery.filter((m) => m.level === 'Revision recommended' || m.scorePercent < 70).slice(0, 3);
-  const avgAccuracy =
-    mastery.length > 0 ? Math.round(mastery.reduce((a, b) => a + b.scorePercent, 0) / mastery.length) : 0;
-
-  // Dynamic Continue Learning card matching active student's grade
   const gradeChapters = CHAPTERS.filter((c) => c.grade === student.grade);
-  const heroChapter =
-    gradeChapters.find((c) => {
-      const lId = c.topics[0]?.lessonId;
-      return lId && !completedLessons.includes(lId);
-    }) ||
-    gradeChapters[0] ||
-    CHAPTERS[0];
-  const heroLessonId = heroChapter.topics[0]?.lessonId || 'lesson-math-fractions-001';
+  const gradeChapterIds = new Set(gradeChapters.map((c) => c.id));
+  const studentAttempts = attempts.filter((a) => a.studentId === student.id);
+  const gradeMastery = mastery.filter((m) => gradeChapterIds.has(m.chapterId));
+  const stuTasks = planTasks.filter((t) => t.studentId === student.id);
+  const weakConcepts = (gradeMastery.length > 0 ? gradeMastery : mastery)
+    .filter((m) => m.level === 'Revision recommended' || m.scorePercent < 70)
+    .slice(0, 3);
+  const avgAccuracy =
+    gradeMastery.length > 0
+      ? Math.round(gradeMastery.reduce((a, b) => a + b.scorePercent, 0) / gradeMastery.length)
+      : mastery.length > 0
+        ? Math.round(mastery.reduce((a, b) => a + b.scorePercent, 0) / mastery.length)
+        : 0;
+
+  // Dynamic 5-step guided Continue Learning hero card matching active student's grade
+  const heroChapter = getHeroChapterForStudent(
+    student,
+    exploredChapters,
+    completedLessons,
+    completedPlayChapters,
+    studentAttempts,
+  );
+  const heroFlow = getChapterLearningFlow(heroChapter, {
+    exploredChapters,
+    completedLessons,
+    completedPlayChapters,
+    attempts: studentAttempts,
+    reviewedCardsCount: flashcardsReviewed,
+  });
+  const heroLessonId = heroFlow.primaryLessonId || LESSONS.find((l) => l.grade === student.grade)?.lessonId || LESSONS[0].lessonId;
   const heroSubjName = SUBJECTS.find((s) => s.id === heroChapter.subjectId)?.name || 'Mathematics';
-  const heroDone = completedLessons.includes(heroLessonId);
+  const heroNext = heroFlow.nextStep;
 
   return (
     <div className="space-y-6 animate-fade-up">
@@ -116,7 +144,7 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
             Good morning, {student.preferredName}
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-            Continue exploring step by step — Classes 1, 2, 3 & 6 study materials are ready across all 6 subjects.
+            Your Class {student.grade} guided path: Study Visuals &rarr; AI Class &rarr; Play &amp; Learn &rarr; Quiz &rarr; Flashcard Revision.
           </p>
         </div>
 
@@ -128,7 +156,7 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
             </div>
           </div>
           <div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">Mastery avg</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">Class {student.grade} mastery</div>
             <div className="text-xl font-bold font-mono-num text-emerald-600 dark:text-emerald-400">
               {avgAccuracy}%
             </div>
@@ -136,12 +164,12 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
         </div>
       </div>
 
-      {/* Continue Learning Hero Split (2-column items-stretch) */}
+      {/* Continue Learning Hero Split (2-column items-stretch with 5-Step Guided Flow) */}
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
         <div className="lg:col-span-7 p-6 sm:p-7 flex flex-col justify-between space-y-5">
           <div className="space-y-2.5">
             <div className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
-              Continue Learning · Class {heroChapter.grade} · {heroSubjName} · Chapter {heroChapter.number}
+              Class {heroChapter.grade} Learning Path · {heroSubjName} · Chapter {heroChapter.number}
             </div>
             <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
               {heroChapter.title}
@@ -152,36 +180,64 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
           </div>
 
           <div className="space-y-4">
-            <div className="space-y-1.5 max-w-md">
+            {/* 5-Step Learning Flow Bar */}
+            <div className="space-y-2">
               <div className="flex justify-between text-xs">
-                <span className="text-slate-600 dark:text-slate-400">Lesson progress</span>
+                <span className="text-slate-600 dark:text-slate-400">
+                  Chapter Flow ({heroFlow.completedCount}/{heroFlow.totalSteps} steps complete)
+                </span>
                 <span className="font-mono-num font-semibold text-slate-900 dark:text-white">
-                  {heroDone ? '100%' : '40%'}
+                  {heroFlow.percent}%
                 </span>
               </div>
-              <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-indigo-600 transition-all duration-300"
-                  style={{ width: heroDone ? '100%' : '40%' }}
-                />
+              <div className="grid grid-cols-5 gap-1.5">
+                {heroFlow.steps.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() =>
+                      onNavigate(st.targetView, {
+                        chapterId: heroChapter.id,
+                        lessonId: heroLessonId,
+                        toolId: st.id === 'play' ? 'play' : heroChapter.studioToolId,
+                      })
+                    }
+                    className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium text-center cursor-pointer transition-colors truncate ${
+                      st.done
+                        ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
+                        : st.id === heroNext.id
+                          ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-200 font-semibold'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-indigo-400'
+                    }`}
+                  >
+                    {st.done ? '✓ ' : ''}{st.shortLabel}
+                  </button>
+                ))}
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => onNavigate('classroom', { lessonId: heroLessonId })}
+                onClick={() =>
+                  onNavigate(heroNext.targetView, {
+                    chapterId: heroChapter.id,
+                    lessonId: heroLessonId,
+                    toolId: heroNext.id === 'play' ? 'play' : heroChapter.studioToolId,
+                  })
+                }
                 className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
               >
                 <Play className="h-4 w-4" />
-                {heroDone ? 'Review AI Class' : 'Start AI Classroom'}
+                Continue Step {heroNext.number}: {heroNext.label}
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate('playground', { toolId: heroChapter.studioToolId || 'fractions' })}
+                onClick={() => onNavigate('playground', { toolId: 'play', chapterId: heroChapter.id })}
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
               >
-                Interactive Studio
+                <Gamepad2 className="h-4 w-4" />
+                Play &amp; Learn
               </button>
               <button
                 type="button"
@@ -205,14 +261,22 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
         </div>
       </div>
 
-      {/* Quick Class 1–3 & Interactive Studio Launcher */}
+      {/* Quick Class-Relevant Launchers */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {[
-          { label: 'Class 1–3 Syllabus', sub: 'Complete chapter index', action: () => onNavigate('subjects') },
-          { label: 'Decimals & Shop', sub: '₹ money & 10×10 grid', action: () => onNavigate('playground', { toolId: 'decimals' }) },
-          { label: 'Area & Compass', sub: 'Garden & direction lab', action: () => onNavigate('playground', { toolId: 'area' }) },
-          { label: '3D Plant & Blocks', sub: '7 interactive 3D scenes', action: () => onNavigate('lab3d', { sceneId: 'plant' }) },
-        ].map((item) => (
+        {(student.grade <= 3
+          ? [
+              { label: `Class ${student.grade} Chapters`, sub: `${gradeChapters.length} guided study packs`, action: () => onNavigate('subjects') },
+              { label: `Play & Learn Class ${student.grade}`, sub: 'Games for every chapter', action: () => onNavigate('playground', { toolId: 'play', chapterId: heroChapter.id }) },
+              { label: 'Number & Word Lab', sub: 'Ten-frames, bundles & hops', action: () => onNavigate('playground', { toolId: 'numbers' }) },
+              { label: `3D Lab (Class ${student.grade})`, sub: 'Plants, Earth & 3D shapes', action: () => onNavigate('lab3d', { sceneId: 'plant' }) },
+            ]
+          : [
+              { label: 'Class 6 Study Chapters', sub: `${gradeChapters.length} NCERT & SCERT packs`, action: () => onNavigate('subjects') },
+              { label: 'Play & Learn Class 6', sub: 'Games & worked examples', action: () => onNavigate('playground', { toolId: 'play', chapterId: heroChapter.id }) },
+              { label: 'Decimals & Area Lab', sub: '10×10 grid, shop & garden', action: () => onNavigate('playground', { toolId: 'decimals' }) },
+              { label: '3D Science & Math Lab', sub: 'Circuits, water cycle & solids', action: () => onNavigate('lab3d', { sceneId: 'solar' }) },
+            ]
+        ).map((item) => (
           <button
             key={item.label}
             type="button"
@@ -225,42 +289,46 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
         ))}
       </div>
 
-      {/* Subjects Grid */}
+      {/* Subjects Grid (Scoped strictly to student's class chapters) */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-            My Subjects
+            My Class {student.grade} Subjects
           </h2>
           <button
             type="button"
             onClick={() => onNavigate('subjects')}
             className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
           >
-            Browse all chapters
+            Browse Class {student.grade} chapters
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {SUBJECTS.map((sub) => {
-            const subMastery = mastery.filter((m) => m.subjectId === sub.id);
+          {SUBJECTS.filter((sub) => gradeChapters.some((c) => c.subjectId === sub.id)).map((sub) => {
+            const subChapters = gradeChapters.filter((c) => c.subjectId === sub.id);
+            const subMastery = gradeMastery.filter((m) => m.subjectId === sub.id);
+            const subPlayDone = subChapters.filter((c) => completedPlayChapters.includes(c.id)).length;
+            const subLessonDone = subChapters.filter((c) =>
+              c.topics.some((t) => t.lessonId && completedLessons.includes(t.lessonId)),
+            ).length;
             const pct = subMastery.length
               ? Math.round(subMastery.reduce((a, b) => a + b.scorePercent, 0) / subMastery.length)
-              : sub.id === 'malayalam'
-                ? 65
-                : sub.id === 'hindi'
-                  ? 70
-                  : 0;
+              : subChapters.length > 0
+                ? Math.round(((subPlayDone + subLessonDone) / (subChapters.length * 2)) * 100)
+                : 0;
+            const firstChapter = subChapters[0];
             return (
               <button
                 key={sub.id}
                 type="button"
-                onClick={() => onNavigate('subjects')}
+                onClick={() => onNavigate('subjects', { chapterId: firstChapter?.id })}
                 className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 hover:border-indigo-400 dark:hover:border-indigo-500 transition-colors cursor-pointer space-y-3"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-mono-num font-medium text-slate-500 dark:text-slate-400">
-                    {sub.code} · Class {sub.grade}
+                    Class {student.grade} · {subChapters.length} ch
                   </span>
                   <span className="text-sm font-bold font-mono-num text-slate-900 dark:text-slate-100">
                     {pct}%
@@ -271,7 +339,7 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
                     {sub.name}
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
-                    {sub.description}
+                    {firstChapter ? firstChapter.title : sub.description}
                   </p>
                 </div>
                 <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
@@ -322,15 +390,21 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    t.type === 'assessment'
-                      ? onNavigate('assessments', { chapterId: t.chapterId })
-                      : t.type === 'lab'
-                        ? onNavigate('lab3d', { sceneId: 'water_cycle' })
-                        : t.type === 'revision'
-                          ? onNavigate('revision')
-                          : onNavigate('classroom', { lessonId: 'lesson-math-fractions-001' })
-                  }
+                  onClick={() => {
+                    const matchedLessonId =
+                      LESSONS.find((l) => l.chapterId === t.chapterId)?.lessonId || heroLessonId;
+                    if (t.type === 'assessment') {
+                      onNavigate('assessments', { chapterId: t.chapterId });
+                    } else if (t.type === 'lab') {
+                      onNavigate('lab3d', { sceneId: student.grade === 1 ? 'plant' : 'water_cycle' });
+                    } else if (t.type === 'practice') {
+                      onNavigate('playground', { toolId: 'play', chapterId: t.chapterId });
+                    } else if (t.type === 'revision') {
+                      onNavigate('revision');
+                    } else {
+                      onNavigate('classroom', { lessonId: matchedLessonId });
+                    }
+                  }}
                   className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline shrink-0 cursor-pointer"
                 >
                   Open
@@ -372,7 +446,7 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
           <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={() => onNavigate('lab3d', { sceneId: 'water_cycle' })}
+              onClick={() => onNavigate('lab3d', { sceneId: student.grade === 1 ? 'plant' : 'water_cycle' })}
               className="group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 text-left aspect-[16/9] cursor-pointer"
             >
               <img src={ASSETS.waterCycleBanner} alt="Water cycle over Kerala Western Ghats" referrerPolicy="no-referrer" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
@@ -380,12 +454,12 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
                 <span className="inline-flex items-center gap-1 text-[11px] text-cyan-200">
                   <Box className="h-3 w-3" /> 3D Lab
                 </span>
-                <span className="text-sm font-semibold">The Water Cycle</span>
+                <span className="text-sm font-semibold">{student.grade === 1 ? 'Plant & Nature 3D' : 'The Water Cycle'}</span>
               </div>
             </button>
             <button
               type="button"
-              onClick={() => onNavigate('lab3d', { sceneId: 'solar' })}
+              onClick={() => onNavigate('lab3d', { sceneId: student.grade === 1 ? 'earth_day_night' : 'solar' })}
               className="group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 text-left aspect-[16/9] cursor-pointer"
             >
               <img src={ASSETS.solarSystemBanner} alt="Solar system planets orbiting Sun" referrerPolicy="no-referrer" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
@@ -393,7 +467,7 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
                 <span className="inline-flex items-center gap-1 text-[11px] text-amber-200">
                   <Box className="h-3 w-3" /> 3D Lab
                 </span>
-                <span className="text-sm font-semibold">Solar System</span>
+                <span className="text-sm font-semibold">{student.grade === 1 ? 'Day & Night Earth' : 'Solar System'}</span>
               </div>
             </button>
           </div>
@@ -402,22 +476,40 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
 
       {/* Curriculum Edition Notice */}
       <div className="text-[11px] text-slate-500 dark:text-slate-400">
-        {CURRICULUM_EDITION_NOTICE} · {attempts.length} recorded attempt{attempts.length === 1 ? '' : 's'}.
+        {CURRICULUM_EDITION_NOTICE} · {studentAttempts.length} recorded attempt{studentAttempts.length === 1 ? '' : 's'} for {student.preferredName}.
       </div>
     </div>
   );
 };
 
 interface SubjectsViewProps {
+  student?: StudentProfile;
+  completedLessons?: string[];
+  completedPlayChapters?: string[];
+  exploredChapters?: string[];
+  attempts?: AssessmentAttempt[];
+  onExploreChapter?: (chapterId: string) => void;
   onNavigate: (
     view: RouteView,
     payload?: { chapterId?: string; lessonId?: string; sceneId?: LabSceneType; toolId?: StudioToolType },
   ) => void;
 }
 
-export const SubjectsView: React.FC<SubjectsViewProps> = ({ onNavigate }) => {
-  const [libraryMode, setLibraryMode] = useState<'textbooks' | 'papers' | 'chapters' | 'syllabus'>('textbooks');
-  const [selectedGrade, setSelectedGrade] = useState<'all' | 1 | 2 | 3 | 6>('all');
+export const SubjectsView: React.FC<SubjectsViewProps> = ({
+  student,
+  completedLessons = [],
+  completedPlayChapters = [],
+  exploredChapters = [],
+  attempts = [],
+  onExploreChapter,
+  onNavigate,
+}) => {
+  const studentGrade = (student?.grade as 1 | 2 | 3 | 6) || 6;
+  const [libraryMode, setLibraryMode] = useState<'textbooks' | 'papers' | 'chapters' | 'syllabus'>(
+    studentGrade === 1 ? 'textbooks' : 'chapters',
+  );
+  const [selectedGrade, setSelectedGrade] = useState<'all' | 1 | 2 | 3 | 6>(studentGrade);
+  const [showOtherClasses, setShowOtherClasses] = useState(false);
   const [selectedBoard, setSelectedBoard] = useState<'all' | 'NCERT / CBSE' | 'Kerala State SCERT'>('all');
   const [selectedSubjectId, setSelectedSubjectId] = useState('all');
   const [textbookSubject, setTextbookSubject] = useState<string>('all');
@@ -432,7 +524,21 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({ onNavigate }) => {
     SCERT_CLASS1_QUESTION_PAPERS[0]?.resourceId || '',
   );
   const [searchQuery, setSearchQuery] = useState('');
-  const [expandedChapterId, setExpandedChapterId] = useState<string>('c1-math-numbers');
+  const [expandedChapterId, setExpandedChapterId] = useState<string>(
+    CHAPTERS.find((c) => c.grade === studentGrade)?.id || 'c1-math-numbers',
+  );
+
+  useEffect(() => {
+    setSelectedGrade(studentGrade);
+    setShowOtherClasses(false);
+    setLibraryMode((prev) => {
+      if (studentGrade !== 1 && (prev === 'textbooks' || prev === 'papers')) return 'chapters';
+      if (studentGrade === 1 && prev === 'chapters') return 'textbooks';
+      return prev;
+    });
+    const first = CHAPTERS.find((c) => c.grade === studentGrade);
+    if (first) setExpandedChapterId(first.id);
+  }, [student?.id, studentGrade]);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
   const [revealedAnswers, setRevealedAnswers] = useState<Record<string, boolean>>({});
   const [revealedHints, setRevealedHints] = useState<Record<string, boolean>>({});
@@ -561,54 +667,75 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({ onNavigate }) => {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-            Chapter-Wise Study Library (Classes 1, 2, 3 & 6)
+            {showOtherClasses ? 'All Study Library (Classes 1, 2, 3 & 6)' : `Class ${studentGrade} Study Library`}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-3xl">
-            {SCERT_CLASS1_TEXTBOOKS.length} converted SCERT Class 1 textbooks ({SCERT_FLAT_CHAPTERS.length} chapters) · {SCERT_CLASS1_QUESTION_PAPERS.length} Term-I papers ({totalConvertedActivities} activities) · {CHAPTERS.length} AI study packs · Zero PDF binaries stored.
+            {studentGrade === 1 || showOtherClasses
+              ? `${SCERT_CLASS1_TEXTBOOKS.length} converted SCERT Class 1 textbooks (${SCERT_FLAT_CHAPTERS.length} chapters) · ${SCERT_CLASS1_QUESTION_PAPERS.length} Term-I papers (${totalConvertedActivities} activities) · ${chapters.length} relevant chapters.`
+              : `Showing ${chapters.length} Class ${studentGrade} AI study chapters, visual diagrams, worked examples, and syllabus outcomes (${student?.board || 'CBSE / SCERT'}).`}
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 shrink-0 text-xs font-medium">
-          <button
-            type="button"
-            onClick={() => setLibraryMode('textbooks')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer ${
-              libraryMode === 'textbooks' ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            <BookOpen className="h-3.5 w-3.5" />
-            Converted Textbooks ({SCERT_CLASS1_TEXTBOOKS.length} · {SCERT_FLAT_CHAPTERS.length} Ch)
-          </button>
-          <button
-            type="button"
-            onClick={() => setLibraryMode('papers')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer ${
-              libraryMode === 'papers' ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            <FileText className="h-3.5 w-3.5" />
-            Term-I Exam Papers ({SCERT_CLASS1_QUESTION_PAPERS.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setLibraryMode('chapters')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer ${
-              libraryMode === 'chapters' ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            <BookMarked className="h-3.5 w-3.5" />
-            AI Study Chapters ({chapters.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setLibraryMode('syllabus')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer ${
-              libraryMode === 'syllabus' ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            Syllabus Directory ({syllabusEntries.length})
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer mr-2">
+            <input
+              type="checkbox"
+              checked={showOtherClasses}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setShowOtherClasses(checked);
+                setSelectedGrade(checked ? 'all' : studentGrade);
+              }}
+              className="accent-indigo-600"
+            />
+            Show other classes
+          </label>
+          <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 shrink-0 text-xs font-medium">
+            {(studentGrade === 1 || showOtherClasses) && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setLibraryMode('textbooks')}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer ${
+                    libraryMode === 'textbooks' ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  SCERT Textbooks ({SCERT_CLASS1_TEXTBOOKS.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLibraryMode('papers')}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer ${
+                    libraryMode === 'papers' ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Exam Papers ({SCERT_CLASS1_QUESTION_PAPERS.length})
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setLibraryMode('chapters')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer ${
+                libraryMode === 'chapters' ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <BookMarked className="h-3.5 w-3.5" />
+              Study Chapters ({chapters.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setLibraryMode('syllabus')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer ${
+                libraryMode === 'syllabus' ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Syllabus ({syllabusEntries.length})
+            </button>
+          </div>
         </div>
       </div>
 
@@ -661,30 +788,36 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({ onNavigate }) => {
       {(libraryMode === 'chapters' || libraryMode === 'syllabus') && (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-1.5 text-xs">
-              {(['all', 1, 2, 3, 6] as const).map((g) => (
-                <button
-                  key={String(g)}
-                  type="button"
-                  onClick={() => {
-                    setSelectedGrade(g);
-                    const first = CHAPTERS.find(
-                      (c) =>
-                        (g === 'all' || c.grade === g) &&
-                        (selectedSubjectId === 'all' || c.subjectId === selectedSubjectId),
-                    );
-                    if (first) setExpandedChapterId(first.id);
-                  }}
-                  className={`px-3 py-1.5 rounded-lg font-medium border cursor-pointer ${
-                    selectedGrade === g
-                      ? 'bg-indigo-600 text-white border-indigo-600'
-                      : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {g === 'all' ? 'All Classes' : `Class ${g}`}
-                </button>
-              ))}
-            </div>
+            {showOtherClasses ? (
+              <div className="flex flex-wrap gap-1.5 text-xs">
+                {(['all', 1, 2, 3, 6] as const).map((g) => (
+                  <button
+                    key={String(g)}
+                    type="button"
+                    onClick={() => {
+                      setSelectedGrade(g);
+                      const first = CHAPTERS.find(
+                        (c) =>
+                          (g === 'all' || c.grade === g) &&
+                          (selectedSubjectId === 'all' || c.subjectId === selectedSubjectId),
+                      );
+                      if (first) setExpandedChapterId(first.id);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg font-medium border cursor-pointer ${
+                      selectedGrade === g
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {g === 'all' ? 'All Classes' : `Class ${g}`}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                Showing Class {studentGrade} content ({student?.board || 'CBSE & SCERT'})
+              </div>
+            )}
 
             <div className="relative flex-1 min-w-[200px] max-w-xs">
               <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -904,15 +1037,17 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({ onNavigate }) => {
                       <ClipboardCheck className="h-3.5 w-3.5" />
                       Practice Chapter Quiz
                     </button>
-                    <a
-                      href={activeBook.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      Official Source
-                    </a>
+                    {safeHttpUrl(activeBook.sourceUrl) && (
+                      <a
+                        href={safeHttpUrl(activeBook.sourceUrl)!}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Official Source
+                      </a>
+                    )}
                   </div>
                 </div>
 
@@ -1188,15 +1323,17 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({ onNavigate }) => {
                     <Printer className="h-3.5 w-3.5" />
                     Print Paper
                   </button>
-                  <a
-                    href={activePaper.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Official Source
-                  </a>
+                  {safeHttpUrl(activePaper.sourceUrl) && (
+                    <a
+                      href={safeHttpUrl(activePaper.sourceUrl)!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Official Source
+                    </a>
+                  )}
                 </div>
               </div>
 
@@ -1309,16 +1446,27 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({ onNavigate }) => {
             chapters.map((ch) => {
               const isOpen = expandedChapterId === ch.id;
               const subjName = SUBJECTS.find((s) => s.id === ch.subjectId)?.name || 'General';
+              const flow = getChapterLearningFlow(ch, {
+                exploredChapters,
+                completedLessons,
+                completedPlayChapters,
+                attempts,
+              });
+              const lessonId = flow.primaryLessonId || LESSONS.find((l) => l.chapterId === ch.id)?.lessonId;
               return (
                 <div key={ch.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] overflow-hidden">
                   <button
                     type="button"
-                    onClick={() => setExpandedChapterId(isOpen ? '' : ch.id)}
+                    onClick={() => {
+                      const nextOpen = isOpen ? '' : ch.id;
+                      setExpandedChapterId(nextOpen);
+                      if (nextOpen) onExploreChapter?.(ch.id);
+                    }}
                     className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left cursor-pointer hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                   >
                     <div>
                       <div className="text-xs text-slate-500 dark:text-slate-400">
-                        Class {ch.grade} · {subjName} · Chapter {ch.number} · {ch.durationMinutes} min · {ch.topics.length} topic{ch.topics.length > 1 ? 's' : ''}
+                        Class {ch.grade} · {subjName} · Chapter {ch.number} · {flow.completedCount}/{flow.totalSteps} flow steps
                       </div>
                       <div className="text-base font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
                         {ch.title}
@@ -1329,11 +1477,73 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({ onNavigate }) => {
 
                   {isOpen && (
                     <div className="px-5 pb-5 pt-2 border-t border-slate-100 dark:border-slate-800 space-y-5">
+                      {/* 5-Step Guided Flow Tracker */}
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 pt-1">
+                        {flow.steps.map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => {
+                              if (st.id === 'study') {
+                                onExploreChapter?.(ch.id);
+                              } else {
+                                onNavigate(st.targetView, {
+                                  chapterId: ch.id,
+                                  lessonId,
+                                  toolId: st.id === 'play' ? 'play' : ch.studioToolId,
+                                });
+                              }
+                            }}
+                            className={`px-2.5 py-2 rounded-lg border text-[11px] font-medium text-center cursor-pointer transition-colors ${
+                              st.done
+                                ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
+                                : st.id === flow.nextStep.id
+                                  ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-200 font-semibold'
+                                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-indigo-400'
+                            }`}
+                          >
+                            {st.done ? '✓ ' : ''}{st.shortLabel}
+                          </button>
+                        ))}
+                      </div>
+
                       <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{ch.overview}</p>
+
+                      {/* Visual Concept Explorer */}
+                      <ChapterVisualDiagram chapter={ch} />
 
                       {ch.realLifeExample && (
                         <div className="rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900 px-4 py-2.5 text-xs text-emerald-900 dark:text-emerald-200">
                           <strong>Everyday Example:</strong> {ch.realLifeExample}
+                        </div>
+                      )}
+
+                      {/* Worked Example Questions */}
+                      {ch.workedExamples && ch.workedExamples.length > 0 && (
+                        <div className="space-y-2.5">
+                          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            <Lightbulb className="h-3.5 w-3.5 text-amber-500" />
+                            Solved Worked Examples ({ch.workedExamples.length})
+                          </div>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            {ch.workedExamples.map((ex) => (
+                              <div
+                                key={ex.id}
+                                className="rounded-xl border border-amber-200/80 dark:border-amber-900/50 bg-amber-50/40 dark:bg-amber-950/20 p-3.5 text-xs space-y-2"
+                              >
+                                <div className="font-bold text-slate-900 dark:text-slate-100">{ex.title}</div>
+                                <div className="text-slate-700 dark:text-slate-300">{ex.problem}</div>
+                                <ol className="list-decimal list-inside space-y-1 text-slate-600 dark:text-slate-400">
+                                  {ex.steps.map((s, idx) => (
+                                    <li key={idx}>{s}</li>
+                                  ))}
+                                </ol>
+                                <div className="font-semibold text-emerald-700 dark:text-emerald-300">
+                                  Answer: {ex.answer}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       )}
 
@@ -1380,19 +1590,27 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({ onNavigate }) => {
                       <div className="flex flex-wrap items-center gap-2.5 pt-1">
                         <button
                           type="button"
-                          onClick={() => onNavigate('classroom', { lessonId: ch.topics[0]?.lessonId || 'lesson-math-fractions-001' })}
+                          onClick={() => onNavigate('classroom', { lessonId: lessonId || 'lesson-math-fractions-001', chapterId: ch.id })}
                           className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
                         >
                           <Play className="h-3.5 w-3.5" />
                           Attend AI Class
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('playground', { toolId: 'play', chapterId: ch.id })}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-amber-500 hover:bg-amber-600 text-white cursor-pointer"
+                        >
+                          <Gamepad2 className="h-3.5 w-3.5" />
+                          Play &amp; Learn
+                        </button>
                         {(ch.studioToolId || ch.hasFractionBuilder) && (
                           <button
                             type="button"
-                            onClick={() => onNavigate('playground', { toolId: ch.studioToolId || 'fractions' })}
+                            onClick={() => onNavigate('playground', { toolId: ch.studioToolId || 'fractions', chapterId: ch.id })}
                             className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
                           >
-                            Open Interactive Studio
+                            Interactive Studio
                           </button>
                         )}
                         {ch.scene3dId && (
@@ -1411,7 +1629,7 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({ onNavigate }) => {
                           className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg border border-emerald-200 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300 cursor-pointer hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
                         >
                           <ClipboardCheck className="h-3.5 w-3.5" />
-                          Chapter Assessment
+                          Chapter Quiz
                         </button>
                       </div>
 
@@ -1488,16 +1706,35 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({ onNavigate }) => {
 };
 
 interface NotesViewProps {
+  studentGrade?: number;
   notes: StudentNote[];
   onAddNote: (title: string, content: string, chapterId: string, chapterTitle: string, subject: string) => void;
   onToggleBookmark: (noteId: string) => void;
   onDeleteNote: (noteId: string) => void;
 }
 
-export const NotesView: React.FC<NotesViewProps> = ({ notes, onAddNote, onToggleBookmark, onDeleteNote }) => {
+export const NotesView: React.FC<NotesViewProps> = ({
+  studentGrade = 6,
+  notes,
+  onAddNote,
+  onToggleBookmark,
+  onDeleteNote,
+}) => {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
-  const [chapterId, setChapterId] = useState('math-fractions');
+  const [showAllGrades, setShowAllGrades] = useState(false);
+
+  const gradeChapters = CHAPTERS.filter((c) => c.grade === studentGrade);
+  const selectableChapters = showAllGrades ? CHAPTERS : gradeChapters;
+  const [chapterId, setChapterId] = useState(gradeChapters[0]?.id || CHAPTERS[0].id);
+
+  useEffect(() => {
+    const first = CHAPTERS.find((c) => c.grade === studentGrade);
+    if (first) setChapterId(first.id);
+  }, [studentGrade]);
+
+  const gradeChapterIds = new Set(gradeChapters.map((c) => c.id));
+  const visibleNotes = showAllGrades ? notes : notes.filter((n) => gradeChapterIds.has(n.chapterId));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1511,16 +1748,33 @@ export const NotesView: React.FC<NotesViewProps> = ({ notes, onAddNote, onToggle
 
   return (
     <div className="space-y-5 animate-fade-up">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">My Notebook & Bookmarks</h1>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Personal study reminders saved locally for quick offline revision.</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+            My Notebook &amp; Bookmarks · Class {studentGrade}
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            Personal Class {studentGrade} study reminders saved for quick revision.
+          </p>
+        </div>
+        <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={showAllGrades}
+            onChange={(e) => setShowAllGrades(e.target.checked)}
+            className="accent-indigo-600"
+          />
+          Show all class notes
+        </label>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <form onSubmit={handleSubmit} className="lg:col-span-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-3">
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Add Study Note</h2>
           <select value={chapterId} onChange={(e) => setChapterId(e.target.value)} className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
-            {CHAPTERS.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+            {selectableChapters.map((c) => (
+              <option key={c.id} value={c.id}>Class {c.grade} · {c.title}</option>
+            ))}
           </select>
           <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Note heading..." className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
           <textarea value={content} onChange={(e) => setContent(e.target.value)} rows={4} placeholder="Write key ideas in your own words..." className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
@@ -1530,25 +1784,31 @@ export const NotesView: React.FC<NotesViewProps> = ({ notes, onAddNote, onToggle
         </form>
 
         <div className="lg:col-span-8 space-y-3">
-          {notes.map((n) => (
-            <div key={n.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-2">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">{n.subject} · {n.chapterTitle} · {n.updatedAt}</div>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mt-0.5">{n.title}</h3>
-                </div>
-                <div className="flex items-center gap-1">
-                  <button type="button" onClick={() => onToggleBookmark(n.id)} aria-label="Toggle bookmark" className={`p-1.5 rounded-md cursor-pointer ${n.bookmarked ? 'text-amber-500' : 'text-slate-400 hover:text-slate-700'}`}>
-                    <Bookmark className="h-4 w-4" fill={n.bookmarked ? 'currentColor' : 'none'} />
-                  </button>
-                  <button type="button" onClick={() => onDeleteNote(n.id)} aria-label="Delete note" className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 cursor-pointer">
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line leading-relaxed">{n.content}</p>
+          {visibleNotes.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-xs text-slate-500">
+              No Class {studentGrade} notes yet. Save a note on the left or directly from any AI Classroom slide.
             </div>
-          ))}
+          ) : (
+            visibleNotes.map((n) => (
+              <div key={n.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">{n.subject} · {n.chapterTitle} · {n.updatedAt}</div>
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mt-0.5">{n.title}</h3>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button type="button" onClick={() => onToggleBookmark(n.id)} aria-label="Toggle bookmark" className={`p-1.5 rounded-md cursor-pointer ${n.bookmarked ? 'text-amber-500' : 'text-slate-400 hover:text-slate-700'}`}>
+                      <Bookmark className="h-4 w-4" fill={n.bookmarked ? 'currentColor' : 'none'} />
+                    </button>
+                    <button type="button" onClick={() => onDeleteNote(n.id)} aria-label="Delete note" className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 cursor-pointer">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line leading-relaxed">{n.content}</p>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import type { ChapterRecord, ImportJobRecord, QuestionRecord } from '../types/edunova';
+import type { ChapterRecord, ImportJobRecord, QuestionRecord } from '../types/edunova.ts';
 
 export interface ScertResourceItem {
   id: string;

@@ -365,6 +365,7 @@ export interface ChapterCatalogItem {
   lessonsCount: number;
   questionsCount: number;
   flashcardsCount: number;
+  workedExamplesCount: number;
   syllabusLinksCount: number;
   referenceUrlsCount: number;
   estimatedPackKb: number;
@@ -397,6 +398,7 @@ export function getChapterWiseCatalog(filters: { grade?: number; subjectId?: str
       const lessonsCount = LESSONS.filter((l) => l.chapterId === ch.id).length;
       const questionsCount = ALL_QUESTIONS.filter((q) => q.chapterId === ch.id).length;
       const flashcardsCount = INITIAL_FLASHCARDS.filter((f) => f.chapterId === ch.id).length;
+      const workedExamplesCount = (ch.workedExamples || []).length;
       const syllabusLinksCount = PRIMARY_SYLLABUS_DIRECTORY.filter((s) => s.linkedChapterId === ch.id).length;
       const referenceUrlsCount = SCERT_CLASS1_RESOURCES.filter((r) => r.linkedChapterId === ch.id).length;
       const packSize = Buffer.byteLength(
@@ -406,6 +408,7 @@ export function getChapterWiseCatalog(filters: { grade?: number; subjectId?: str
           lessonsCount,
           questionsCount,
           flashcardsCount,
+          workedExamplesCount,
         }),
         'utf8',
       );
@@ -422,6 +425,7 @@ export function getChapterWiseCatalog(filters: { grade?: number; subjectId?: str
         lessonsCount,
         questionsCount,
         flashcardsCount,
+        workedExamplesCount,
         syllabusLinksCount,
         referenceUrlsCount,
         estimatedPackKb: Number((packSize / 1024).toFixed(1)),
@@ -848,6 +852,11 @@ export function retrieveTutorGrounding(input: {
     }
     if (ch.realLifeExample) {
       sections.push(`Relatable Example: ${ch.realLifeExample}`);
+    }
+    if (ch.workedExamples && ch.workedExamples.length > 0) {
+      sections.push(
+        `Worked Example: ${ch.workedExamples[0].problem} -> Answer: ${ch.workedExamples[0].answer}`,
+      );
     }
     refs.push(`EduNova Curriculum: Class ${ch.grade} — ${ch.title}`);
   }

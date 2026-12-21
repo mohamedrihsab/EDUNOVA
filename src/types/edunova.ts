@@ -86,7 +86,16 @@ export type LabSceneType =
   | 'plant'
   | 'fractions3d';
 
-export type StudioToolType = 'fractions' | 'decimals' | 'area' | 'compass' | 'grammar';
+export type StudioToolType = 'numbers' | 'fractions' | 'decimals' | 'area' | 'compass' | 'grammar' | 'play';
+
+export interface WorkedExampleRecord {
+  id: string;
+  title: string;
+  problem: string;
+  steps: string[];
+  answer: string;
+  conceptTag?: string;
+}
 
 export interface ChapterRecord {
   id: string;
@@ -101,6 +110,7 @@ export interface ChapterRecord {
   keyVocabulary: { term: string; meaning: string; malayalam?: string; hindi?: string }[];
   commonMistakes: string[];
   formulas: { label: string; latex: string }[];
+  workedExamples?: WorkedExampleRecord[];
   topics: TopicRecord[];
   scene3dId?: LabSceneType;
   studioToolId?: StudioToolType;
@@ -416,11 +426,23 @@ export interface HealthReadyStatus {
   curriculum_stats?: CurriculumStats;
 }
 
+export interface AuthSessionUser {
+  userId: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  studentId?: string;
+  provider: 'appwrite' | 'workspace_profile';
+  signedInAt: string;
+}
+
 export interface PersistedEduNovaState {
   activeRole: UserRole;
   activeStudentId: string;
+  authUser?: AuthSessionUser | null;
   students: StudentProfile[];
   completedLessons: Record<string, string[]>; // studentId -> lessonId[]
+  completedPlayChapters?: Record<string, string[]>; // studentId -> chapterId[]
   exploredChapters: Record<string, string[]>;
   attempts: AssessmentAttempt[];
   mastery: Record<string, ConceptMasteryRecord[]>;

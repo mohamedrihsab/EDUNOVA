@@ -1,4 +1,4 @@
-import type { StructuredLesson } from '../types/edunova';
+import type { StructuredLesson } from '../types/edunova.ts';
 
 export const PRIMARY_LESSONS: StructuredLesson[] = [
   // ── CLASS 1 MATH ──

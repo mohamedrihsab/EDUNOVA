@@ -1,4 +1,4 @@
-import type { StructuredLesson } from '../types/edunova';
+import type { StructuredLesson } from '../types/edunova.ts';
 
 /**
  * Additional Class 1 AI Class lessons so every single one of the 10 Class 1

@@ -105,6 +105,26 @@ async function ensureSchema(cfg: { endpoint: string; projectId: string; apiKey: 
   }
 }
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function sanitizePlainValue(val: unknown, depth = 0): unknown {
+  if (depth > 12 || val === null || typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
+    return val;
+  }
+  if (Array.isArray(val)) {
+    return val.map((item) => sanitizePlainValue(item, depth + 1));
+  }
+  if (typeof val === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (FORBIDDEN_KEYS.has(k)) continue;
+      out[k] = sanitizePlainValue(v, depth + 1);
+    }
+    return out;
+  }
+  return undefined;
+}
+
 export default async function handler(req: ApiReq, res: ApiRes) {
   const cfg = getConfig();
   if (!cfg) {
@@ -141,7 +161,7 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       const doc = (await docRes.json()) as { payload?: string };
       res.status(200).json({
         configured: true,
-        state: doc.payload ? JSON.parse(doc.payload) : null,
+        state: doc.payload ? sanitizePlainValue(JSON.parse(doc.payload)) : null,
       });
       return;
     }
@@ -152,7 +172,8 @@ export default async function handler(req: ApiReq, res: ApiRes) {
         res.status(400).json({ error: 'Invalid workspace save payload' });
         return;
       }
-      const serialized = JSON.stringify(parsed.data.state);
+      const sanitizedState = sanitizePlainValue(parsed.data.state);
+      const serialized = JSON.stringify(sanitizedState);
       if (serialized.length > 98000) {
         res.status(413).json({ error: 'Workspace state exceeds storage limit' });
         return;

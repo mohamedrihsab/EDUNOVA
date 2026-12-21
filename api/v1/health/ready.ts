@@ -2,16 +2,22 @@ import { getCurriculumStats } from '../../_lib/knowledgeBase.ts';
 
 type ApiReq = { method?: string };
 type ApiRes = {
+  setHeader?: (name: string, value: string) => void;
   status: (code: number) => ApiRes;
   json: (body: unknown) => void;
 };
 
 export default function handler(_req: ApiReq, res: ApiRes) {
-  const aiConfigured = Boolean(
-    process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY',
-  );
+  const rawKey = (
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.API_KEY ||
+    ''
+  ).trim();
+  const aiConfigured = Boolean(rawKey && rawKey !== 'MY_GEMINI_API_KEY');
   const appwriteConfigured = Boolean(process.env.APPWRITE_API_KEY);
 
+  res.setHeader?.('Cache-Control', 'no-store');
   res.status(200).json({
     status: 'ready',
     runtime: 'vercel_serverless',
@@ -19,7 +25,7 @@ export default function handler(_req: ApiReq, res: ApiRes) {
     rust_source_included: true,
     database_mode: appwriteConfigured ? 'appwrite_auto_cloud' : 'appwrite_sdk_local_sync',
     ai_provider: aiConfigured ? 'gemini_live' : 'unconfigured',
-    gemini_model: process.env.GEMINI_MODEL || 'gemini-helium',
+    gemini_model: process.env.GEMINI_MODEL || 'gemini-4-hydrogen',
     tts_mode: 'browser_speech_synthesis_fallback',
     curriculum_stats: getCurriculumStats(),
   });

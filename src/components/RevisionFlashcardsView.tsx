@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CHAPTERS, SUBJECTS } from '../data/curriculum';
 import type { ConceptMasteryRecord, FlashcardRecord } from '../types/edunova';
 import { RotateCw, CheckCircle2, Plus, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface RevisionFlashcardsViewProps {
+  studentGrade?: number;
   flashcards: FlashcardRecord[];
   mastery: ConceptMasteryRecord[];
   onRateCard: (cardId: string, intervalDays: number) => void;
@@ -12,6 +13,7 @@ interface RevisionFlashcardsViewProps {
 }
 
 export const RevisionFlashcardsView: React.FC<RevisionFlashcardsViewProps> = ({
+  studentGrade = 6,
   flashcards,
   mastery,
   onRateCard,
@@ -20,17 +22,33 @@ export const RevisionFlashcardsView: React.FC<RevisionFlashcardsViewProps> = ({
 }) => {
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
-  const [gradeFilter, setGradeFilter] = useState<'all' | 1 | 2 | 3 | 6>('all');
+  const [showOtherClasses, setShowOtherClasses] = useState(false);
+  const [gradeFilter, setGradeFilter] = useState<'all' | 1 | 2 | 3 | 6>(studentGrade as 1 | 2 | 3 | 6);
   const [subjectFilter, setSubjectFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
   const [newFront, setNewFront] = useState('');
   const [newBack, setNewBack] = useState('');
-  const [newChapterId, setNewChapterId] = useState('math-fractions');
+  const [newChapterId, setNewChapterId] = useState(
+    CHAPTERS.find((c) => c.grade === studentGrade)?.id || 'math-fractions',
+  );
+
+  useEffect(() => {
+    setGradeFilter(studentGrade as 1 | 2 | 3 | 6);
+    setShowOtherClasses(false);
+    setIndex(0);
+    setFlipped(false);
+    const first = CHAPTERS.find((c) => c.grade === studentGrade);
+    if (first) setNewChapterId(first.id);
+  }, [studentGrade]);
+
+  const effectiveGrade = showOtherClasses ? gradeFilter : studentGrade;
+  const gradeChapters = CHAPTERS.filter((c) => c.grade === studentGrade);
+  const gradeChapterIds = new Set(gradeChapters.map((c) => c.id));
 
   const filtered = flashcards.filter((c) => {
     const ch = CHAPTERS.find((chItem) => chItem.id === c.chapterId);
-    const matchGrade = gradeFilter === 'all' || (ch?.grade ?? 6) === gradeFilter;
+    const matchGrade = effectiveGrade === 'all' || (ch?.grade ?? 6) === effectiveGrade;
     const matchSub = subjectFilter === 'all' || c.subjectId === subjectFilter;
     const matchQuery =
       !search.trim() ||
@@ -41,8 +59,10 @@ export const RevisionFlashcardsView: React.FC<RevisionFlashcardsViewProps> = ({
 
   const safeIdx = filtered.length > 0 ? index % filtered.length : 0;
   const card = filtered[safeIdx];
-  const weakAreas = mastery.filter((m) => m.level === 'Revision recommended' || m.scorePercent < 70);
-  const dueToday = flashcards.filter((c) => c.nextReviewDate <= new Date().toISOString().slice(0, 10)).length;
+  const scopedMastery = showOtherClasses ? mastery : mastery.filter((m) => gradeChapterIds.has(m.chapterId));
+  const weakAreas = scopedMastery.filter((m) => m.level === 'Revision recommended' || m.scorePercent < 70);
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const dueToday = filtered.filter((c) => c.nextReviewDate <= todayStr).length;
 
   const handleRate = (days: number) => {
     if (!card) return;
@@ -76,7 +96,7 @@ export const RevisionFlashcardsView: React.FC<RevisionFlashcardsViewProps> = ({
             Spaced Repetition & Revision
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            {flashcards.length} flashcards across all 6 subjects · {dueToday} ready for review · Calm intervals (1, 3, 7, 14 days).
+            {filtered.length} Class {effectiveGrade === 'all' ? 'All' : effectiveGrade} flashcards · {dueToday} ready for review · Calm intervals (1, 3, 7, 14 days).
           </p>
         </div>
 
@@ -91,25 +111,48 @@ export const RevisionFlashcardsView: React.FC<RevisionFlashcardsViewProps> = ({
       </div>
 
       {/* Grade filter strip */}
-      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-        {(['all', 1, 2, 3, 6] as const).map((g) => (
-          <button
-            key={String(g)}
-            type="button"
-            onClick={() => {
-              setGradeFilter(g);
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        {showOtherClasses ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(['all', 1, 2, 3, 6] as const).map((g) => (
+              <button
+                key={String(g)}
+                type="button"
+                onClick={() => {
+                  setGradeFilter(g);
+                  setIndex(0);
+                  setFlipped(false);
+                }}
+                className={`px-3 py-1.5 rounded-lg font-medium border cursor-pointer ${
+                  gradeFilter === g
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }`}
+              >
+                {g === 'all' ? 'All Classes' : `Class ${g}`}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span className="font-semibold text-indigo-700 dark:text-indigo-300">
+            Class {studentGrade} Flashcards
+          </span>
+        )}
+        <label className="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={showOtherClasses}
+            onChange={(e) => {
+              const checked = e.target.checked;
+              setShowOtherClasses(checked);
+              setGradeFilter(checked ? 'all' : (studentGrade as 1 | 2 | 3 | 6));
               setIndex(0);
               setFlipped(false);
             }}
-            className={`px-3 py-1.5 rounded-lg font-medium border cursor-pointer ${
-              gradeFilter === g
-                ? 'bg-indigo-600 text-white border-indigo-600'
-                : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
-          >
-            {g === 'all' ? 'All Classes' : `Class ${g}`}
-          </button>
-        ))}
+            className="accent-indigo-600"
+          />
+          Show other classes
+        </label>
       </div>
 
       {showAdd && (
@@ -122,8 +165,8 @@ export const RevisionFlashcardsView: React.FC<RevisionFlashcardsViewProps> = ({
             onChange={(e) => setNewChapterId(e.target.value)}
             className="md:col-span-3 px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
           >
-            {CHAPTERS.map((c) => (
-              <option key={c.id} value={c.id}>{c.title}</option>
+            {(showOtherClasses ? CHAPTERS : gradeChapters).map((c) => (
+              <option key={c.id} value={c.id}>Class {c.grade} · {c.title}</option>
             ))}
           </select>
           <input

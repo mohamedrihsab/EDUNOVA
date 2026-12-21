@@ -1,4 +1,4 @@
-import type { FlashcardRecord, QuestionRecord } from '../types/edunova';
+import type { FlashcardRecord, QuestionRecord } from '../types/edunova.ts';
 
 export interface ExtractedVocabItem {
   term: string;

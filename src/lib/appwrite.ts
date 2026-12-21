@@ -1,4 +1,4 @@
-import { Client } from 'appwrite';
+import { Account, Client } from 'appwrite';
 
 export const APPWRITE_ENDPOINT =
   (import.meta.env.VITE_APPWRITE_ENDPOINT as string | undefined) ||
@@ -11,6 +11,8 @@ export const APPWRITE_PROJECT_ID =
 export const client = new Client()
   .setEndpoint(APPWRITE_ENDPOINT)
   .setProject(APPWRITE_PROJECT_ID);
+
+export const account = new Account(client);
 
 let pingSent = false;
 

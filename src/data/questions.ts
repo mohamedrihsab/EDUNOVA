@@ -1,7 +1,8 @@
-import type { QuestionRecord } from '../types/edunova';
-import { PRIMARY_CORE_QUESTIONS, generatePrimaryMathQuestions } from './primaryQuestions';
-import { SCERT_CLASS1_EXTRA_QUESTIONS } from './scertMaterials';
-import { SCERT_EXTRACTED_QUESTIONS } from './scertExtractedBooks';
+import type { QuestionRecord } from '../types/edunova.ts';
+import { PRIMARY_CORE_QUESTIONS, generatePrimaryMathQuestions } from './primaryQuestions.ts';
+import { SCERT_CLASS1_EXTRA_QUESTIONS } from './scertMaterials.ts';
+import { SCERT_EXTRACTED_QUESTIONS } from './scertExtractedBooks.ts';
+import { EXTRA_QUESTIONS } from './extraQuestions.ts';
 
 export const CORE_QUESTIONS: QuestionRecord[] = [
   // ── 1. MATH: UNDERSTANDING FRACTIONS (5) ──
@@ -1978,4 +1979,5 @@ export const ALL_QUESTIONS: QuestionRecord[] = [
   ...generateDeterministicAreaQuestions(),
   ...generateDeterministicDecimalQuestions(),
   ...generatePrimaryMathQuestions(),
+  ...EXTRA_QUESTIONS,
 ];

@@ -21,16 +21,25 @@ import {
   Star,
   ArrowRight,
   Layers,
+  Lightbulb,
 } from 'lucide-react';
 import { LESSONS } from '../data/lessons';
-import { CURRICULUM_EDITION_NOTICE, SCERT_FLAT_CHAPTERS } from '../data/curriculum';
+import { CHAPTERS, CURRICULUM_EDITION_NOTICE, SCERT_FLAT_CHAPTERS } from '../data/curriculum';
 import { askAiTutor, fetchChapterPack, type ChapterPackPreview } from '../services/apiClient';
 import { normalizeForSpeech, selectPreferredIndianFemaleVoice } from '../utils/speechNormalizer';
+import { getChapterLearningFlow } from '../utils/learningFlow';
+import { ChapterVisualDiagram } from './ChapterVisualDiagram';
 import { InteractiveBlackboard } from './InteractiveBlackboard';
 import { TeacherAvatar } from './TeacherAvatar';
 import { FractionBuilder } from './FractionBuilder';
-import { Class1ActivityPad } from './Class1ActivityPad';
-import type { BoardStyle, LabSceneType, StructuredLesson, TutorApiResponse } from '../types/edunova';
+import { PlayAndLearnPad } from './PlayAndLearnPad';
+import type {
+  AssessmentAttempt,
+  BoardStyle,
+  LabSceneType,
+  StructuredLesson,
+  TutorApiResponse,
+} from '../types/edunova';
 
 interface ClassroomViewProps {
   activeLessonId: string;
@@ -45,7 +54,12 @@ interface ClassroomViewProps {
   voiceEnabled: boolean;
   reducedMotion: boolean;
   completedLessons: string[];
+  completedPlayChapters?: string[];
+  exploredChapters?: string[];
+  attempts?: AssessmentAttempt[];
   onCompleteLesson: (lessonId: string) => void;
+  onCompletePlayChapter?: (chapterId: string) => void;
+  onExploreChapter?: (chapterId: string) => void;
   onOpenAssessment: (chapterId: string) => void;
   onOpenLab: (sceneId: LabSceneType) => void;
   onAddNote: (title: string, content: string, chapterId: string, chapterTitle: string, subject: string) => void;
@@ -93,17 +107,40 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
   voiceEnabled,
   reducedMotion,
   completedLessons,
+  completedPlayChapters = [],
+  exploredChapters = [],
+  attempts = [],
   onCompleteLesson,
+  onCompletePlayChapter,
+  onExploreChapter,
   onOpenAssessment,
   onOpenLab,
   onAddNote,
   grade,
   board,
 }) => {
-  const lesson: StructuredLesson = useMemo(
-    () => LESSONS.find((l) => l.lessonId === activeLessonId) || LESSONS[0],
-    [activeLessonId],
+  const [showAllGrades, setShowAllGrades] = useState(false);
+
+  const gradeLessons = useMemo(
+    () => LESSONS.filter((l) => l.grade === grade),
+    [grade],
   );
+
+  const visibleLessons = useMemo(
+    () => (showAllGrades ? LESSONS : gradeLessons.length > 0 ? gradeLessons : LESSONS),
+    [showAllGrades, gradeLessons],
+  );
+
+  const lesson: StructuredLesson = useMemo(
+    () => LESSONS.find((l) => l.lessonId === activeLessonId) || gradeLessons[0] || LESSONS[0],
+    [activeLessonId, gradeLessons],
+  );
+
+  useEffect(() => {
+    if (!showAllGrades && lesson.grade !== grade && gradeLessons.length > 0) {
+      onSelectLesson(gradeLessons[0].lessonId);
+    }
+  }, [grade, lesson.grade, gradeLessons, showAllGrades, onSelectLesson]);
 
   const [blockIndex, setBlockIndex] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -126,22 +163,32 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
   const isCompleted = completedLessons.includes(lesson.lessonId);
   const isClass1 = lesson.grade === 1;
 
-  const class1Lessons = useMemo(
-    () => LESSONS.filter((l) => l.grade === 1),
-    [],
+  const activeChapterObj = useMemo(
+    () => CHAPTERS.find((c) => c.id === lesson.chapterId),
+    [lesson.chapterId],
   );
-  const class1CompletedCount = useMemo(
-    () => class1Lessons.filter((l) => completedLessons.includes(l.lessonId)).length,
-    [class1Lessons, completedLessons],
-  );
-  const nextClass1Lesson = useMemo(() => {
-    if (!isClass1) return null;
-    const idx = class1Lessons.findIndex((l) => l.lessonId === lesson.lessonId);
-    if (idx === -1) return class1Lessons[0] || null;
-    return class1Lessons[(idx + 1) % class1Lessons.length] || null;
-  }, [isClass1, class1Lessons, lesson.lessonId]);
 
-  const activePrompts = isClass1 ? CLASS1_QUICK_PROMPTS : QUICK_PROMPTS;
+  const chapterFlow = useMemo(() => {
+    if (!activeChapterObj) return null;
+    return getChapterLearningFlow(activeChapterObj, {
+      exploredChapters,
+      completedLessons,
+      completedPlayChapters,
+      attempts,
+    });
+  }, [activeChapterObj, exploredChapters, completedLessons, completedPlayChapters, attempts]);
+
+  const shelfCompletedCount = useMemo(
+    () => visibleLessons.filter((l) => completedLessons.includes(l.lessonId)).length,
+    [visibleLessons, completedLessons],
+  );
+  const nextShelfLesson = useMemo(() => {
+    const idx = visibleLessons.findIndex((l) => l.lessonId === lesson.lessonId);
+    if (idx === -1) return visibleLessons[0] || null;
+    return visibleLessons[(idx + 1) % visibleLessons.length] || null;
+  }, [visibleLessons, lesson.lessonId]);
+
+  const activePrompts = lesson.grade <= 2 ? CLASS1_QUICK_PROMPTS : QUICK_PROMPTS;
   const matchedConvertedChapters = useMemo(() => {
     if (!isClass1) return [];
     return SCERT_FLAT_CHAPTERS.filter(
@@ -149,7 +196,7 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
     );
   }, [isClass1, lesson.chapterId, lesson.lessonId]);
 
-  // Reset timeline when switching lessons
+  // Reset timeline when switching lessons & mark chapter explored
   useEffect(() => {
     setBlockIndex(0);
     setElapsedMs(0);
@@ -158,7 +205,8 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
     setTutorHistory([]);
     setTutorError(null);
     lastSpokenBlockRef.current = '';
-  }, [lesson.lessonId]);
+    onExploreChapter?.(lesson.chapterId);
+  }, [lesson.lessonId, lesson.chapterId, onExploreChapter]);
 
   // Fetch lightweight chapter-wise pack (objectives + trilingual vocab, zero PDFs)
   useEffect(() => {
@@ -369,20 +417,25 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer mr-1">
+            <input
+              type="checkbox"
+              checked={showAllGrades}
+              onChange={(e) => setShowAllGrades(e.target.checked)}
+              className="accent-indigo-600"
+            />
+            All classes
+          </label>
           <select
             aria-label="Select interactive lesson"
             value={lesson.lessonId}
             onChange={(e) => onSelectLesson(e.target.value)}
             className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-800 dark:text-slate-200 cursor-pointer"
           >
-            {[1, 2, 3, 6].map((g) => (
-              <optgroup key={g} label={`Class ${g}`}>
-                {LESSONS.filter((l) => l.grade === g).map((l) => (
-                  <option key={l.lessonId} value={l.lessonId}>
-                    Class {l.grade} · {l.subject} — {l.chapter}
-                  </option>
-                ))}
-              </optgroup>
+            {visibleLessons.map((l) => (
+              <option key={l.lessonId} value={l.lessonId}>
+                Class {l.grade} · {l.subject} — {l.chapter}
+              </option>
             ))}
           </select>
 
@@ -393,17 +446,6 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
           >
             Teacher {teacherSide === 'right' ? 'Left' : 'Right'}
           </button>
-
-          {!isClass1 && class1Lessons.length > 0 && (
-            <button
-              type="button"
-              onClick={() => onSelectLesson(class1Lessons[0].lessonId)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              Class 1 AI Class ({class1Lessons.length})
-            </button>
-          )}
 
           <button
             type="button"
@@ -416,57 +458,74 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
         </div>
       </div>
 
-      {/* Dedicated Class 1 AI Class Lesson Shelf */}
-      {isClass1 && (
-        <div className="rounded-2xl border border-indigo-200/80 dark:border-indigo-900/70 bg-gradient-to-r from-indigo-50/80 via-white to-amber-50/60 dark:from-indigo-950/40 dark:via-[#151C30] dark:to-amber-950/20 p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-              <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                Class 1 AI Class — Complete Module ({class1Lessons.length} Lessons)
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
-              <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
-              {class1CompletedCount} / {class1Lessons.length} Stars Earned
-            </div>
+      {/* Guided Class Lesson Shelf (Scoped to active student's Class) */}
+      <div className="rounded-2xl border border-indigo-200/80 dark:border-indigo-900/70 bg-gradient-to-r from-indigo-50/80 via-white to-amber-50/60 dark:from-indigo-950/40 dark:via-[#151C30] dark:to-amber-950/20 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+            <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              {showAllGrades ? `All AI Classroom Lessons (${visibleLessons.length})` : `Class ${grade} AI Classroom (${visibleLessons.length} Lessons)`}
+            </span>
           </div>
-
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {class1Lessons.map((item) => {
-              const active = item.lessonId === lesson.lessonId;
-              const done = completedLessons.includes(item.lessonId);
-              const dot = SUBJECT_DOT[item.subjectId] || 'bg-indigo-500';
-              return (
-                <button
-                  key={item.lessonId}
-                  type="button"
-                  onClick={() => onSelectLesson(item.lessonId)}
-                  className={`shrink-0 text-left px-3 py-2 rounded-xl border transition-all cursor-pointer max-w-[205px] ${
-                    active
-                      ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm'
-                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F172A] text-slate-800 dark:text-slate-200 hover:border-indigo-400'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide opacity-90">
-                      <span className={`h-2 w-2 rounded-full ${active ? 'bg-amber-300' : dot}`} />
-                      {item.subject}
-                    </span>
-                    {done && (
-                      <CheckCircle2 className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-amber-300' : 'text-emerald-500'}`} />
-                    )}
-                  </div>
-                  <div className="text-xs font-semibold mt-0.5 truncate">{item.chapter}</div>
-                  <div className={`text-[10px] mt-0.5 ${active ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'}`}>
-                    {item.blocks.length} slides · {item.estimatedDurationMinutes}m
-                  </div>
-                </button>
-              );
-            })}
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+            <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
+            {shelfCompletedCount} / {visibleLessons.length} Completed
           </div>
         </div>
-      )}
+
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {visibleLessons.map((item) => {
+            const active = item.lessonId === lesson.lessonId;
+            const done = completedLessons.includes(item.lessonId);
+            const dot = SUBJECT_DOT[item.subjectId] || 'bg-indigo-500';
+            return (
+              <button
+                key={item.lessonId}
+                type="button"
+                onClick={() => onSelectLesson(item.lessonId)}
+                className={`shrink-0 text-left px-3 py-2 rounded-xl border transition-all cursor-pointer max-w-[205px] ${
+                  active
+                    ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F172A] text-slate-800 dark:text-slate-200 hover:border-indigo-400'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide opacity-90">
+                    <span className={`h-2 w-2 rounded-full ${active ? 'bg-amber-300' : dot}`} />
+                    {item.subject}
+                  </span>
+                  {done && (
+                    <CheckCircle2 className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-amber-300' : 'text-emerald-500'}`} />
+                  )}
+                </div>
+                <div className="text-xs font-semibold mt-0.5 truncate">{item.chapter}</div>
+                <div className={`text-[10px] mt-0.5 ${active ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                  {item.blocks.length} slides · {item.estimatedDurationMinutes}m
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {chapterFlow && (
+          <div className="grid grid-cols-5 gap-1.5 pt-1">
+            {chapterFlow.steps.map((st) => (
+              <div
+                key={st.id}
+                className={`px-2 py-1 rounded-md border text-[10px] font-medium text-center truncate ${
+                  st.done
+                    ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
+                    : st.id === 'lesson'
+                      ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-200 font-semibold'
+                      : 'border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-900/60 text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                {st.done ? '✓ ' : ''}{st.shortLabel}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Main Split Classroom Grid */}
       <div className={`grid gap-5 items-start ${fullscreenBoard ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'}`}>
@@ -688,21 +747,53 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
             )}
           </div>
 
-          {/* Embedded Hands-On Class 1 Play & Learn Activity Pad */}
-          {isClass1 && (
-            <Class1ActivityPad
-              chapterId={lesson.chapterId}
-              onSpeak={speakText}
-              onComplete={() => {
-                onCompleteLesson(lesson.lessonId);
-                setSavedNotice('Activity Star earned! Lesson progress saved.');
-                window.setTimeout(() => setSavedNotice(null), 4000);
-              }}
-            />
+          {/* Visual Concept Diagram + Solved Worked Examples */}
+          {activeChapterObj && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4 space-y-4">
+              <ChapterVisualDiagram chapter={activeChapterObj} onSpeak={speakText} />
+
+              {activeChapterObj.workedExamples && activeChapterObj.workedExamples.length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
+                    <Lightbulb className="h-3.5 w-3.5 text-amber-500" />
+                    Step-by-Step Worked Examples
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {activeChapterObj.workedExamples.map((ex) => (
+                      <div
+                        key={ex.id}
+                        className="rounded-lg border border-amber-200/80 dark:border-amber-900/50 bg-amber-50/40 dark:bg-amber-950/20 p-3 text-xs space-y-1.5"
+                      >
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">{ex.title}</div>
+                        <div className="text-slate-700 dark:text-slate-300">{ex.problem}</div>
+                        <ol className="list-decimal list-inside space-y-0.5 text-slate-600 dark:text-slate-400">
+                          {ex.steps.map((s, idx) => (
+                            <li key={idx}>{s}</li>
+                          ))}
+                        </ol>
+                        <div className="font-semibold text-emerald-700 dark:text-emerald-300">Answer: {ex.answer}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
-          {/* Joyful Class 1 Completion Banner with Next Lesson & Quiz */}
-          {isClass1 && isCompleted && (
+          {/* Embedded Hands-On Play & Learn Activity Pad (ALL Classes & Chapters) */}
+          <PlayAndLearnPad
+            chapterId={lesson.chapterId}
+            onSpeak={speakText}
+            onComplete={() => {
+              onCompletePlayChapter?.(lesson.chapterId);
+              onCompleteLesson(lesson.lessonId);
+              setSavedNotice('Play & Learn milestone completed! Progress and points saved.');
+              window.setTimeout(() => setSavedNotice(null), 4000);
+            }}
+          />
+
+          {/* Completion Banner with Next Lesson & Quiz */}
+          {isCompleted && (
             <div className="rounded-2xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/40 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-full bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center shrink-0">
@@ -710,10 +801,10 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
                 </div>
                 <div>
                   <div className="text-sm font-bold text-emerald-900 dark:text-emerald-100">
-                    Awesome job! You earned a star for {lesson.chapter}
+                    Awesome job! You completed {lesson.chapter}
                   </div>
                   <div className="text-xs text-emerald-800/80 dark:text-emerald-300">
-                    Try the playful quiz or jump right into your next Class 1 AI lesson.
+                    Take the chapter quiz or continue to the next Class {lesson.grade} lesson.
                   </div>
                 </div>
               </div>
@@ -724,15 +815,15 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
                 >
                   <ClipboardCheck className="h-3.5 w-3.5" />
-                  Play Quick Quiz
+                  Take Chapter Quiz
                 </button>
-                {nextClass1Lesson && nextClass1Lesson.lessonId !== lesson.lessonId && (
+                {nextShelfLesson && nextShelfLesson.lessonId !== lesson.lessonId && (
                   <button
                     type="button"
-                    onClick={() => onSelectLesson(nextClass1Lesson.lessonId)}
+                    onClick={() => onSelectLesson(nextShelfLesson.lessonId)}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
                   >
-                    Next Class 1 Lesson
+                    Next Lesson
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 )}

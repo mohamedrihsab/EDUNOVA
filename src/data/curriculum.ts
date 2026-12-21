@@ -5,7 +5,7 @@ import type {
   FlashcardRecord,
   ImportJobRecord,
   SubjectRecord,
-} from '../types/edunova';
+} from '../types/edunova.ts';
 import {
   PRIMARY_CHAPTERS,
   PRIMARY_FLASHCARDS,
@@ -14,14 +14,14 @@ import {
   PRIMARY_SYLLABUS_DIRECTORY,
   PRIMARY_SYLLABUS_NOTICE,
   type SyllabusIndexEntry,
-} from './primaryCurriculum';
+} from './primaryCurriculum.ts';
 import {
   SCERT_CLASS1_EXTRA_CHAPTERS,
   SCERT_CLASS1_IMPORT_JOBS,
   SCERT_CLASS1_RESOURCES,
   SCERT_SOURCE_NOTICE,
   type ScertResourceItem,
-} from './scertMaterials';
+} from './scertMaterials.ts';
 
 import {
   SCERT_CLASS1_QUESTION_PAPERS,
@@ -33,7 +33,8 @@ import {
   type ExtractedQuestionPaper,
   type ExtractedTextbookBook,
   type FlatExtractedChapterEntry,
-} from './scertExtractedBooks';
+} from './scertExtractedBooks.ts';
+import { CHAPTER_WORKED_EXAMPLES } from './workedExamples.ts';
 
 export {
   PRIMARY_NOTES,
@@ -44,6 +45,7 @@ export {
   SCERT_CLASS1_TEXTBOOKS,
   SCERT_CLASS1_QUESTION_PAPERS,
   SCERT_FLAT_CHAPTERS,
+  CHAPTER_WORKED_EXAMPLES,
   type SyllabusIndexEntry,
   type ScertResourceItem,
   type ExtractedTextbookBook,
@@ -144,7 +146,7 @@ export const SUBJECTS: SubjectRecord[] = [
   },
 ];
 
-export const CHAPTERS: ChapterRecord[] = [
+const BASE_CHAPTERS: ChapterRecord[] = [
   // MATHEMATICS (4)
   {
     id: 'math-fractions',
@@ -615,7 +617,7 @@ export const CHAPTERS: ChapterRecord[] = [
     commonMistakes: ['വാക്യസന്ദർഭം നോക്കാതെ ഉത്തരം ഊഹിച്ചെഴുതുന്നത്'],
     formulas: [],
     topics: [
-      { id: 't-mal-3', title: 'പര്യായവും വിപരീതവും', summary: 'ചെറിയ കഥകളിലൂടെ മലയാള പദസമ്പത്ത് വളർത്താം.', durationMinutes: 25, concepts: ['mal-vocab'], lessonId: 'lesson-mal-nama-001' },
+      { id: 't-mal-3', title: 'പര്യായവും വിപരീതവും', summary: 'ചെറിയ കഥകളിലൂടെ മലയാള പദസമ്പത്ത് വളർത്താം.', durationMinutes: 25, concepts: ['mal-vocab'], lessonId: 'lesson-mal-vayana-001' },
     ],
     realLifeExample: 'പത്രവാർത്തകളും ബാലസാഹിത്യ കഥകളും വായിച്ച് പുതിയ പദങ്ങൾ നോട്ട്ബുക്കിൽ കുറിച്ചുവെക്കാം.',
     sourceLabel: CURRICULUM_EDITION_NOTICE,
@@ -670,7 +672,7 @@ export const CHAPTERS: ChapterRecord[] = [
     commonMistakes: ['विलोम शब्द और पर्यायवाची शब्द में भ्रमित होना'],
     formulas: [],
     topics: [
-      { id: 't-hin-3', title: 'विलोम और पर्यायवाची', summary: 'आसान उदाहरणों द्वारा शब्द भंडार बढ़ाएँ।', durationMinutes: 25, concepts: ['hin-vocab'], lessonId: 'lesson-hin-sangya-001' },
+      { id: 't-hin-3', title: 'विलोम और पर्यायवाची', summary: 'आसान उदाहरणों द्वारा शब्द भंडार बढ़ाएँ।', durationMinutes: 25, concepts: ['hin-vocab'], lessonId: 'lesson-hin-shabd-001' },
     ],
     realLifeExample: 'कहानी की पुस्तकों से प्रतिदिन दो नए शब्द लिखकर उनका वाक्य में प्रयोग करना।',
     sourceLabel: CURRICULUM_EDITION_NOTICE,
@@ -679,6 +681,11 @@ export const CHAPTERS: ChapterRecord[] = [
   ...PRIMARY_CHAPTERS,
   ...SCERT_CLASS1_EXTRA_CHAPTERS,
 ];
+
+export const CHAPTERS: ChapterRecord[] = BASE_CHAPTERS.map((ch) => ({
+  ...ch,
+  workedExamples: ch.workedExamples || CHAPTER_WORKED_EXAMPLES[ch.id] || [],
+}));
 
 export const INITIAL_FLASHCARDS: FlashcardRecord[] = [
   // Math (10)

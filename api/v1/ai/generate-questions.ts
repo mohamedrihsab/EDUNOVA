@@ -25,10 +25,15 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     return;
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = (
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.API_KEY ||
+    ''
+  ).trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     res.status(503).json({
-      error: 'GEMINI_API_KEY is not configured in Vercel Environment Variables.',
+      error: 'GEMINI_API_KEY is not configured in Settings > Secrets or Environment Variables.',
       code: 'AI_UNCONFIGURED',
     });
     return;
@@ -41,7 +46,7 @@ export default async function handler(req: ApiReq, res: ApiRes) {
   }
 
   const { subject, chapter, topic, grade, difficulty, count } = parsed.data;
-  const model = process.env.GEMINI_MODEL || 'gemini-helium';
+  const model = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
 
   const ai = new GoogleGenAI({
     apiKey,

@@ -1,4 +1,4 @@
-import type { QuestionRecord } from '../types/edunova';
+import type { QuestionRecord } from '../types/edunova.ts';
 
 export const PRIMARY_CORE_QUESTIONS: QuestionRecord[] = [
   // ── CLASS 1: MATH NUMBERS (4) ──

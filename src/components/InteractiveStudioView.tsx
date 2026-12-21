@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Calculator,
   Grid3X3,
@@ -9,13 +9,21 @@ import {
   RotateCcw,
   ShoppingBag,
   Sparkles,
+  Gamepad2,
+  Hash,
 } from 'lucide-react';
+import { CHAPTERS, SUBJECTS } from '../data/curriculum';
 import { FractionBuilder } from './FractionBuilder';
 import { MathDisplay } from './MathDisplay';
+import { PlayAndLearnPad } from './PlayAndLearnPad';
 import type { StudioToolType } from '../types/edunova';
 
 interface InteractiveStudioViewProps {
   initialTool?: StudioToolType;
+  initialChapterId?: string;
+  studentGrade?: number;
+  completedPlayChapters?: string[];
+  onCompletePlayChapter?: (chapterId: string) => void;
   solvedChallenges: string[];
   onSolveChallenge: (challengeId: string) => void;
 }
@@ -620,35 +628,312 @@ const GrammarAndPlantStudio: React.FC<{ onSolve: (id: string) => void }> = ({ on
   );
 };
 
+// ── 5. NUMBER LINE, TEN-FRAME & PLACE VALUE STUDIO (CLASSES 1–3) ──
+const NumberLineAndBundlesStudio: React.FC<{ studentGrade: number; onSolve: (id: string) => void }> = ({
+  studentGrade,
+  onSolve,
+}) => {
+  const [hundreds, setHundreds] = useState(studentGrade >= 3 ? 2 : 0);
+  const [tens, setTens] = useState(studentGrade >= 2 ? 3 : 1);
+  const [ones, setOnes] = useState(4);
+  const [hopStart, setHopStart] = useState(3);
+  const [hopAdd, setHopAdd] = useState(4);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const total = hundreds * 100 + tens * 10 + ones;
+  const hopEnd = Math.min(20, hopStart + hopAdd);
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div className="lg:col-span-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              Place Value Bundles Builder (H · T · O)
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Build numbers with 100-plates, 10-stick bundles, and 1-cubes.
+            </p>
+          </div>
+          <span className="text-lg font-bold font-mono-num text-indigo-600 dark:text-indigo-400">
+            {total}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2.5 text-xs">
+          {studentGrade >= 3 && (
+            <div className="rounded-lg border border-indigo-200 dark:border-indigo-900 bg-indigo-50/60 dark:bg-indigo-950/30 p-3 space-y-2 text-center">
+              <div className="font-semibold text-indigo-800 dark:text-indigo-300">Hundreds ({hundreds * 100})</div>
+              <div className="flex items-center justify-center gap-2">
+                <button type="button" onClick={() => setHundreds((h) => Math.max(0, h - 1))} className="w-7 h-7 rounded border border-slate-300 dark:border-slate-700 font-bold cursor-pointer">−</button>
+                <span className="text-base font-bold font-mono-num">{hundreds}</span>
+                <button type="button" onClick={() => setHundreds((h) => Math.min(5, h + 1))} className="w-7 h-7 rounded bg-indigo-600 text-white font-bold cursor-pointer">+</button>
+              </div>
+            </div>
+          )}
+          <div className="rounded-lg border border-cyan-200 dark:border-cyan-900 bg-cyan-50/60 dark:bg-cyan-950/30 p-3 space-y-2 text-center">
+            <div className="font-semibold text-cyan-800 dark:text-cyan-300">Tens ({tens * 10})</div>
+            <div className="flex items-center justify-center gap-2">
+              <button type="button" onClick={() => setTens((t) => Math.max(0, t - 1))} className="w-7 h-7 rounded border border-slate-300 dark:border-slate-700 font-bold cursor-pointer">−</button>
+              <span className="text-base font-bold font-mono-num">{tens}</span>
+              <button type="button" onClick={() => setTens((t) => Math.min(9, t + 1))} className="w-7 h-7 rounded bg-cyan-600 text-white font-bold cursor-pointer">+</button>
+            </div>
+          </div>
+          <div className="rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50/60 dark:bg-amber-950/30 p-3 space-y-2 text-center">
+            <div className="font-semibold text-amber-800 dark:text-amber-300">Ones ({ones})</div>
+            <div className="flex items-center justify-center gap-2">
+              <button type="button" onClick={() => setOnes((o) => Math.max(0, o - 1))} className="w-7 h-7 rounded border border-slate-300 dark:border-slate-700 font-bold cursor-pointer">−</button>
+              <span className="text-base font-bold font-mono-num">{ones}</span>
+              <button type="button" onClick={() => setOnes((o) => Math.min(9, o + 1))} className="w-7 h-7 rounded bg-amber-600 text-white font-bold cursor-pointer">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 px-4 py-3 text-xs space-y-1.5">
+          <div className="font-semibold text-slate-900 dark:text-slate-100">
+            Expanded Form: <span className="font-mono-num text-indigo-600 dark:text-indigo-400">
+              {hundreds > 0 ? `${hundreds * 100} + ` : ''}{tens * 10} + {ones} = {total}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {Array.from({ length: hundreds }).map((_, i) => (
+              <span key={`h-${i}`} className="px-2 py-1 rounded bg-indigo-600 text-white text-[10px] font-mono-num">100</span>
+            ))}
+            {Array.from({ length: tens }).map((_, i) => (
+              <span key={`t-${i}`} className="px-2 py-1 rounded bg-cyan-600 text-white text-[10px] font-mono-num">10</span>
+            ))}
+            {Array.from({ length: ones }).map((_, i) => (
+              <span key={`o-${i}`} className="px-1.5 py-1 rounded bg-amber-500 text-white text-[10px] font-mono-num">1</span>
+            ))}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            const target = studentGrade >= 3 ? 245 : studentGrade === 2 ? 46 : 15;
+            if (total === target) {
+              setMsg(`Exact match! You built ${target} using place-value bundles.`);
+              onSolve('numbers-place-value');
+            } else {
+              setMsg(`Try building ${target} (currently ${total}).`);
+            }
+          }}
+          className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
+        >
+          Challenge: Build {studentGrade >= 3 ? 245 : studentGrade === 2 ? 46 : 15}
+        </button>
+        {msg && <p className="text-xs text-emerald-700 dark:text-emerald-300">{msg}</p>}
+      </div>
+
+      {/* Interactive 0–20 Number Line Hop */}
+      <div className="lg:col-span-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-4">
+        <div>
+          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            Interactive 0–20 Addition Number Line
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Tap any starting number or adjust hops forward to visualize addition.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-7 sm:grid-cols-11 gap-1.5">
+          {Array.from({ length: 21 }).map((_, n) => {
+            const isStart = n === hopStart;
+            const isEnd = n === hopEnd;
+            const inJump = n > hopStart && n < hopEnd;
+            return (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setHopStart(n)}
+                className={`py-2 rounded-lg text-xs font-mono-num font-bold border cursor-pointer transition-colors ${
+                  isEnd
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : isStart
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : inJump
+                        ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200 border-indigo-300 dark:border-indigo-800'
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                {n}
+              </button>
+            );
+          })}
+        </div>
+
+        <label className="block space-y-1 text-xs">
+          <div className="flex justify-between">
+            <span className="font-medium text-slate-700 dark:text-slate-300">Jump Forward (+{hopAdd} steps)</span>
+            <span className="font-mono-num font-bold text-emerald-700 dark:text-emerald-400">
+              {hopStart} + {hopAdd} = {hopEnd}
+            </span>
+          </div>
+          <input
+            type="range"
+            min={1}
+            max={10}
+            value={hopAdd}
+            onChange={(e) => {
+              setHopAdd(Number(e.target.value));
+              onSolve('numbers-hop');
+            }}
+            className="w-full accent-indigo-600 cursor-pointer"
+          />
+        </label>
+      </div>
+    </div>
+  );
+};
+
+// ── 6. PLAY & LEARN GAME ARENA (EVERY CHAPTER ACROSS CLASSES 1, 2, 3 & 6) ──
+const PlayAndLearnStudio: React.FC<{
+  studentGrade: number;
+  initialChapterId?: string;
+  completedPlayChapters: string[];
+  onCompletePlayChapter?: (chapterId: string) => void;
+}> = ({ studentGrade, initialChapterId, completedPlayChapters, onCompletePlayChapter }) => {
+  const [showAllGrades, setShowAllGrades] = useState(false);
+
+  const visibleChapters = useMemo(
+    () => (showAllGrades ? CHAPTERS : CHAPTERS.filter((c) => c.grade === studentGrade)),
+    [showAllGrades, studentGrade],
+  );
+
+  const defaultChapter = useMemo(() => {
+    if (initialChapterId && visibleChapters.some((c) => c.id === initialChapterId)) {
+      return initialChapterId;
+    }
+    return visibleChapters[0]?.id || CHAPTERS[0].id;
+  }, [initialChapterId, visibleChapters]);
+
+  const [selectedChapterId, setSelectedChapterId] = useState(defaultChapter);
+
+  useEffect(() => {
+    setSelectedChapterId(defaultChapter);
+  }, [defaultChapter]);
+
+  const doneCount = visibleChapters.filter((c) => completedPlayChapters.includes(c.id)).length;
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              Play &amp; Learn Hub — {showAllGrades ? 'All Classes' : `Class ${studentGrade} Chapters`}
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Every chapter has hands-on interactive games, vocabulary matching, and step-by-step worked examples ({doneCount}/{visibleChapters.length} completed).
+            </p>
+          </div>
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showAllGrades}
+              onChange={(e) => setShowAllGrades(e.target.checked)}
+              className="accent-indigo-600"
+            />
+            Show other classes
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
+          {visibleChapters.map((ch) => {
+            const active = ch.id === selectedChapterId;
+            const done = completedPlayChapters.includes(ch.id);
+            const subjName = SUBJECTS.find((s) => s.id === ch.subjectId)?.name || 'Subject';
+            return (
+              <button
+                key={ch.id}
+                type="button"
+                onClick={() => setSelectedChapterId(ch.id)}
+                className={`text-left px-3 py-2.5 rounded-lg border text-xs transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                  active
+                    ? 'border-indigo-600 bg-indigo-600 text-white'
+                    : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 text-slate-800 dark:text-slate-200 hover:border-indigo-400'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className={`text-[10px] font-semibold ${active ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                    Class {ch.grade} · {subjName} · Ch {ch.number}
+                  </div>
+                  <div className="font-semibold truncate">{ch.title}</div>
+                </div>
+                {done && (
+                  <CheckCircle2 className={`h-4 w-4 shrink-0 ${active ? 'text-amber-300' : 'text-emerald-500'}`} />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <PlayAndLearnPad
+        chapterId={selectedChapterId}
+        onComplete={() => onCompletePlayChapter?.(selectedChapterId)}
+      />
+    </div>
+  );
+};
+
 export const InteractiveStudioView: React.FC<InteractiveStudioViewProps> = ({
-  initialTool = 'fractions',
+  initialTool,
+  initialChapterId,
+  studentGrade = 6,
+  completedPlayChapters = [],
+  onCompletePlayChapter,
   solvedChallenges,
   onSolveChallenge,
 }) => {
-  const [tool, setTool] = useState<StudioToolType>(initialTool);
+  const defaultToolForGrade: StudioToolType = studentGrade <= 3 ? 'play' : 'fractions';
+  const [tool, setTool] = useState<StudioToolType>(initialTool || defaultToolForGrade);
+  const [showAllTools, setShowAllTools] = useState(false);
 
-  const tools: { id: StudioToolType; label: string; icon: typeof Calculator }[] = [
-    { id: 'fractions', label: 'Fraction Builder', icon: Calculator },
-    { id: 'decimals', label: 'Decimals & Shop', icon: Grid3X3 },
-    { id: 'area', label: 'Perimeter & Area', icon: Ruler },
-    { id: 'compass', label: 'Compass Map Lab', icon: Compass },
-    { id: 'grammar', label: 'Grammar & Plant', icon: BookOpen },
+  useEffect(() => {
+    setTool(initialTool || (studentGrade <= 3 ? 'play' : 'fractions'));
+  }, [initialTool, studentGrade]);
+
+  const allTools: { id: StudioToolType; label: string; icon: typeof Calculator; grades: number[] }[] = [
+    { id: 'play', label: `Play & Learn (Class ${studentGrade})`, icon: Gamepad2, grades: [1, 2, 3, 6] },
+    { id: 'numbers', label: 'Number Line & Bundles', icon: Hash, grades: [1, 2, 3] },
+    { id: 'fractions', label: 'Fraction Builder', icon: Calculator, grades: [6] },
+    { id: 'decimals', label: 'Decimals & Shop', icon: Grid3X3, grades: [6] },
+    { id: 'area', label: 'Perimeter & Area', icon: Ruler, grades: [6] },
+    { id: 'compass', label: 'Compass Map Lab', icon: Compass, grades: [2, 3, 6] },
+    { id: 'grammar', label: 'Grammar & Plant', icon: BookOpen, grades: [1, 2, 3, 6] },
   ];
+
+  const tools = showAllTools
+    ? allTools
+    : allTools.filter((t) => t.grades.includes(studentGrade) || t.id === tool);
 
   return (
     <div className="space-y-5 animate-fade-up">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-            Interactive Learning Studio
+            Interactive Learning Studio · Class {studentGrade}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Hands-on math, geography, biology, and grammar labs built for active visual discovery.
+            Hands-on math, visual concept games, Play &amp; Learn arenas, and grammar labs matched to Class {studentGrade}.
           </p>
         </div>
-        <div className="inline-flex items-center gap-1.5 text-xs text-indigo-700 dark:text-indigo-300 font-medium">
-          <Sparkles className="h-3.5 w-3.5" />
-          <span className="font-mono-num">{solvedChallenges.length}</span> studio challenges solved
+        <div className="flex flex-wrap items-center gap-4">
+          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showAllTools}
+              onChange={(e) => setShowAllTools(e.target.checked)}
+              className="accent-indigo-600"
+            />
+            Show all class tools
+          </label>
+          <div className="inline-flex items-center gap-1.5 text-xs text-indigo-700 dark:text-indigo-300 font-medium">
+            <Sparkles className="h-3.5 w-3.5" />
+            <span className="font-mono-num">{solvedChallenges.length}</span> studio challenges solved
+          </div>
         </div>
       </div>
 
@@ -674,6 +959,17 @@ export const InteractiveStudioView: React.FC<InteractiveStudioViewProps> = ({
         })}
       </div>
 
+      {tool === 'play' && (
+        <PlayAndLearnStudio
+          studentGrade={studentGrade}
+          initialChapterId={initialChapterId}
+          completedPlayChapters={completedPlayChapters}
+          onCompletePlayChapter={onCompletePlayChapter}
+        />
+      )}
+      {tool === 'numbers' && (
+        <NumberLineAndBundlesStudio studentGrade={studentGrade} onSolve={onSolveChallenge} />
+      )}
       {tool === 'fractions' && (
         <FractionBuilder onCompleteSuccess={() => onSolveChallenge('frac-builder')} />
       )}

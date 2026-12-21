@@ -46,7 +46,7 @@ export function createInitialState(): PersistedEduNovaState {
         id: 'stu-diya',
         name: 'Diya Menon',
         preferredName: 'Diya',
-        grade: 7,
+        grade: 6,
         board: 'NCERT / CBSE',
         medium: 'English Medium',
         avatarUrl: '',
@@ -99,13 +99,27 @@ export function createInitialState(): PersistedEduNovaState {
         breakReminderMinutes: 20,
       },
     ],
+    authUser: null,
     completedLessons: {
       'stu-aarav': ['lesson-sci-solar-001'],
       'stu-diya': ['lesson-sci-water-001'],
+      'stu-anvi': ['lesson-c1-math-numbers-001'],
+      'stu-reyaan': ['lesson-c2-math-placevalue-001'],
+      'stu-maya': ['lesson-c3-math-hundreds-001'],
+    },
+    completedPlayChapters: {
+      'stu-aarav': ['sci-water-cycle'],
+      'stu-diya': ['sci-water-cycle'],
+      'stu-anvi': ['c1-math-numbers'],
+      'stu-reyaan': ['c2-math-placevalue'],
+      'stu-maya': ['c3-math-hundreds'],
     },
     exploredChapters: {
       'stu-aarav': ['math-fractions', 'sci-water-cycle', 'sci-solar'],
       'stu-diya': ['sci-water-cycle', 'eng-nouns'],
+      'stu-anvi': ['c1-math-numbers', 'c1-eng-family'],
+      'stu-reyaan': ['c2-math-placevalue', 'c2-eng-stories'],
+      'stu-maya': ['c3-math-hundreds', 'c3-sci-wondrous'],
     },
     attempts: [
       {
@@ -134,10 +148,24 @@ export function createInitialState(): PersistedEduNovaState {
         { conceptTag: 'solar-system', label: 'Day & Night Rotation', subjectId: 'science', subject: 'Science', chapterId: 'sci-solar', attempts: 2, correct: 2, scorePercent: 100, level: 'Proficient', lastPracticed: '2026-12-18', recommendation: 'Explore the 3D Solar System Lab to compare orbits.' },
         { conceptTag: 'nouns', label: 'Common Nouns', subjectId: 'english', subject: 'English', chapterId: 'eng-nouns', attempts: 2, correct: 2, scorePercent: 100, level: 'Proficient', lastPracticed: '2026-12-17', recommendation: 'Practice replacing repeated names with pronouns.' },
         { conceptTag: 'directions', label: 'Map Directions', subjectId: 'social', subject: 'Social Science', chapterId: 'soc-maps', attempts: 2, correct: 1, scorePercent: 50, level: 'Revision recommended', lastPracticed: '2026-12-16', recommendation: 'Revisit compass orientation on north-up maps.' },
+        { conceptTag: 'mal-grammar', label: 'നാമവും സർവ്വനാമവും', subjectId: 'malayalam', subject: 'Malayalam', chapterId: 'mal-nama', attempts: 2, correct: 2, scorePercent: 85, level: 'Proficient', lastPracticed: '2026-12-19', recommendation: 'Continue reading Malayalam synonyms and opposites.' },
+        { conceptTag: 'hin-grammar', label: 'संज्ञा और सर्वनाम', subjectId: 'hindi', subject: 'Hindi', chapterId: 'hin-sangya', attempts: 2, correct: 2, scorePercent: 80, level: 'Proficient', lastPracticed: '2026-12-18', recommendation: 'Practice Hindi synonyms and opposites next.' },
       ],
       'stu-diya': [
         { conceptTag: 'water-cycle', label: 'Water Cycle Stages', subjectId: 'science', subject: 'Science', chapterId: 'sci-water-cycle', attempts: 3, correct: 3, scorePercent: 100, level: 'Proficient', lastPracticed: '2026-12-19', recommendation: 'Ready for an application question on monsoon clouds.' },
         { conceptTag: 'nouns', label: 'Common Nouns', subjectId: 'english', subject: 'English', chapterId: 'eng-nouns', attempts: 2, correct: 2, scorePercent: 100, level: 'Proficient', lastPracticed: '2026-12-18', recommendation: 'Move on to Reading and Understanding.' },
+      ],
+      'stu-anvi': [
+        { conceptTag: 'c1-making-10', label: 'Friends of 10', subjectId: 'math', subject: 'Mathematics', chapterId: 'c1-math-numbers', attempts: 3, correct: 3, scorePercent: 100, level: 'Proficient', lastPracticed: '2026-12-20', recommendation: 'Play the Mango Ten-Frame & Number Line game!' },
+        { conceptTag: 'c1-phonics', label: 'CVC Phonics', subjectId: 'english', subject: 'English', chapterId: 'c1-eng-family', attempts: 2, correct: 2, scorePercent: 88, level: 'Proficient', lastPracticed: '2026-12-19', recommendation: 'Try the Sound Blender activity.' },
+      ],
+      'stu-reyaan': [
+        { conceptTag: 'c2-tens-ones', label: 'Tens and Ones', subjectId: 'math', subject: 'Mathematics', chapterId: 'c2-math-placevalue', attempts: 3, correct: 3, scorePercent: 92, level: 'Proficient', lastPracticed: '2026-12-20', recommendation: 'Explore 3D Shapes & Shadows next.' },
+        { conceptTag: 'c2-verbs', label: 'Action Words', subjectId: 'english', subject: 'English', chapterId: 'c2-eng-stories', attempts: 2, correct: 1, scorePercent: 60, level: 'Practicing', lastPracticed: '2026-12-19', recommendation: 'Practice spotting verbs in My Bicycle.' },
+      ],
+      'stu-maya': [
+        { conceptTag: 'c3-hundreds', label: '3-Digit Place Value', subjectId: 'math', subject: 'Mathematics', chapterId: 'c3-math-hundreds', attempts: 3, correct: 3, scorePercent: 94, level: 'Proficient', lastPracticed: '2026-12-20', recommendation: 'Continue to Fair Share (1/2 and 1/4).' },
+        { conceptTag: 'c3-plants', label: 'Herbs, Shrubs & Trees', subjectId: 'science', subject: 'Science', chapterId: 'c3-sci-wondrous', attempts: 2, correct: 2, scorePercent: 90, level: 'Proficient', lastPracticed: '2026-12-19', recommendation: 'Inspect the 3D Plant Anatomy scene.' },
       ],
     },
     flashcards: INITIAL_FLASHCARDS,
@@ -170,6 +198,14 @@ export function createInitialState(): PersistedEduNovaState {
       { id: 'task-3', studentId: 'stu-aarav', title: 'Inspect 3D Water Cycle Lab', subject: 'Science', chapterId: 'sci-water-cycle', dueDate: '2026-12-22', durationMinutes: 12, type: 'lab', completed: true },
       { id: 'task-4', studentId: 'stu-aarav', title: 'Revise 3 Due Flashcards', subject: 'English', chapterId: 'eng-nouns', dueDate: '2026-12-21', durationMinutes: 8, type: 'revision', completed: false },
       { id: 'task-5', studentId: 'stu-diya', title: 'Review Water Cycle Notes', subject: 'Science', chapterId: 'sci-water-cycle', dueDate: '2026-12-21', durationMinutes: 15, type: 'revision', completed: false },
+      { id: 'task-6', studentId: 'stu-diya', title: 'Practice Decimal Grids & Money', subject: 'Mathematics', chapterId: 'math-decimals', dueDate: '2026-12-21', durationMinutes: 15, type: 'lesson', completed: false },
+      { id: 'task-anvi-1', studentId: 'stu-anvi', title: 'Play Mango Ten-Frame Counter', subject: 'Mathematics', chapterId: 'c1-math-numbers', dueDate: '2026-12-21', durationMinutes: 10, type: 'lesson', completed: true },
+      { id: 'task-anvi-2', studentId: 'stu-anvi', title: 'Practice CVC Phonics Blending', subject: 'English', chapterId: 'c1-eng-family', dueDate: '2026-12-21', durationMinutes: 12, type: 'assessment', completed: false },
+      { id: 'task-anvi-3', studentId: 'stu-anvi', title: 'Explore Five Senses & Body Care', subject: 'Science', chapterId: 'c1-sci-surroundings', dueDate: '2026-12-22', durationMinutes: 10, type: 'revision', completed: false },
+      { id: 'task-reyaan-1', studentId: 'stu-reyaan', title: '3D Shapes & Shadows Discovery', subject: 'Mathematics', chapterId: 'c2-math-shapes-groups', dueDate: '2026-12-21', durationMinutes: 12, type: 'lesson', completed: false },
+      { id: 'task-reyaan-2', studentId: 'stu-reyaan', title: 'Spot Action Words in My Bicycle', subject: 'English', chapterId: 'c2-eng-stories', dueDate: '2026-12-21', durationMinutes: 12, type: 'assessment', completed: false },
+      { id: 'task-maya-1', studentId: 'stu-maya', title: 'Master Fair Share (1/2 and 1/4)', subject: 'Mathematics', chapterId: 'c3-math-fairshare', dueDate: '2026-12-21', durationMinutes: 15, type: 'lesson', completed: false },
+      { id: 'task-maya-2', studentId: 'stu-maya', title: 'Inspect 3D Plant Anatomy Scene', subject: 'Science', chapterId: 'c3-sci-wondrous', dueDate: '2026-12-21', durationMinutes: 10, type: 'lab', completed: false },
     ],
     studyMinutesByDay: {
       'stu-aarav': [
@@ -189,6 +225,33 @@ export function createInitialState(): PersistedEduNovaState {
         { day: 'Fri', math: 18, science: 16, languages: 12, social: 8 },
         { day: 'Sat', math: 20, science: 20, languages: 8, social: 8 },
         { day: 'Sun', math: 10, science: 8, languages: 6, social: 0 },
+      ],
+      'stu-anvi': [
+        { day: 'Mon', math: 10, science: 8, languages: 10, social: 0 },
+        { day: 'Tue', math: 12, science: 5, languages: 10, social: 5 },
+        { day: 'Wed', math: 10, science: 10, languages: 8, social: 0 },
+        { day: 'Thu', math: 15, science: 6, languages: 10, social: 4 },
+        { day: 'Fri', math: 12, science: 10, languages: 8, social: 4 },
+        { day: 'Sat', math: 10, science: 10, languages: 10, social: 5 },
+        { day: 'Sun', math: 8, science: 5, languages: 6, social: 0 },
+      ],
+      'stu-reyaan': [
+        { day: 'Mon', math: 12, science: 10, languages: 10, social: 0 },
+        { day: 'Tue', math: 15, science: 10, languages: 12, social: 5 },
+        { day: 'Wed', math: 14, science: 12, languages: 10, social: 5 },
+        { day: 'Thu', math: 16, science: 10, languages: 12, social: 0 },
+        { day: 'Fri', math: 15, science: 12, languages: 10, social: 5 },
+        { day: 'Sat', math: 14, science: 14, languages: 10, social: 5 },
+        { day: 'Sun', math: 10, science: 6, languages: 8, social: 0 },
+      ],
+      'stu-maya': [
+        { day: 'Mon', math: 15, science: 12, languages: 10, social: 5 },
+        { day: 'Tue', math: 18, science: 14, languages: 10, social: 5 },
+        { day: 'Wed', math: 16, science: 12, languages: 12, social: 6 },
+        { day: 'Thu', math: 20, science: 15, languages: 10, social: 0 },
+        { day: 'Fri', math: 18, science: 12, languages: 14, social: 6 },
+        { day: 'Sat', math: 20, science: 15, languages: 10, social: 6 },
+        { day: 'Sun', math: 12, science: 8, languages: 8, social: 0 },
       ],
     },
     importJobs: INITIAL_IMPORT_JOBS,
@@ -232,8 +295,14 @@ export function loadState(): PersistedEduNovaState {
     ];
     const normalizedStudents = (parsed.students || base.students).map((s) => ({
       ...s,
+      grade: s.id === 'stu-diya' && s.grade === 7 ? 6 : s.grade,
       board: s.board.replace(/\s*\(Demo Profile\)/gi, ''),
     }));
+    const existingTaskIds = new Set((parsed.planTasks || []).map((t) => t.id));
+    const mergedTasks = [
+      ...(parsed.planTasks || []),
+      ...base.planTasks.filter((t) => !existingTaskIds.has(t.id)),
+    ];
     const normalizedAudit = (parsed.auditLog || base.auditLog).map((entry) => ({
       ...entry,
       target: entry.target === 'Demo Adapter' ? 'Curriculum Store' : entry.target,
@@ -243,6 +312,12 @@ export function loadState(): PersistedEduNovaState {
       ...parsed,
       students: normalizedStudents,
       auditLog: normalizedAudit,
+      completedLessons: { ...base.completedLessons, ...(parsed.completedLessons || {}) },
+      completedPlayChapters: { ...(base.completedPlayChapters || {}), ...(parsed.completedPlayChapters || {}) },
+      exploredChapters: { ...base.exploredChapters, ...(parsed.exploredChapters || {}) },
+      mastery: { ...base.mastery, ...(parsed.mastery || {}) },
+      planTasks: mergedTasks,
+      studyMinutesByDay: { ...base.studyMinutesByDay, ...(parsed.studyMinutesByDay || {}) },
       flashcards: mergedFlashcards,
       importJobs: mergedJobs,
       exploredLabScenes: parsed.exploredLabScenes || base.exploredLabScenes,

@@ -17,8 +17,11 @@ import {
   X,
   Sun,
   Moon,
+  LogIn,
+  UserCheck,
 } from 'lucide-react';
-import { ASSETS } from './data/curriculum';
+import { ASSETS, CHAPTERS } from './data/curriculum';
+import { LESSONS } from './data/lessons';
 import {
   createInitialState,
   fetchHealthReady,
@@ -31,12 +34,14 @@ import {
   loadWorkspaceFromAppwrite,
   saveWorkspaceToAppwrite,
 } from './services/appwriteClient';
+import { getCurrentAuthSession, signOut } from './services/authService';
 import { pingAppwriteOnce } from './lib/appwrite';
 import { ClassroomView } from './components/ClassroomView';
 import { InteractiveStudioView } from './components/InteractiveStudioView';
 import { Lab3DView } from './components/Lab3DView';
 import { AssessmentView } from './components/AssessmentView';
 import { RevisionFlashcardsView } from './components/RevisionFlashcardsView';
+import { SignInModal } from './components/SignInModal';
 import {
   AchievementsView,
   NotesView,
@@ -49,6 +54,7 @@ import { SupervisorDashboard } from './components/SupervisorDashboard';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import type {
   AssessmentAttempt,
+  AuthSessionUser,
   FlashcardRecord,
   HealthReadyStatus,
   ImportJobRecord,
@@ -75,18 +81,52 @@ const APPWRITE_WORKSPACE_KEY = 'default_family';
 
 export default function App() {
   const [state, setState] = useState<PersistedEduNovaState>(() => loadState());
+  const initialStu =
+    state.students.find((s) => s.id === state.activeStudentId) || state.students[0];
   const [activeView, setActiveView] = useState<RouteView>('home');
-  const [activeLessonId, setActiveLessonId] = useState('lesson-math-fractions-001');
-  const [activeAssessmentChapterId, setActiveAssessmentChapterId] = useState('math-fractions');
-  const [activeLabScene, setActiveLabScene] = useState<LabSceneType>('solar');
-  const [activeStudioTool, setActiveStudioTool] = useState<StudioToolType>('fractions');
+  const [activeLessonId, setActiveLessonId] = useState(
+    () => LESSONS.find((l) => l.grade === initialStu.grade)?.lessonId || 'lesson-math-fractions-001',
+  );
+  const [activeAssessmentChapterId, setActiveAssessmentChapterId] = useState(
+    () => CHAPTERS.find((c) => c.grade === initialStu.grade)?.id || 'math-fractions',
+  );
+  const [activeLabScene, setActiveLabScene] = useState<LabSceneType>(
+    initialStu.grade === 1 ? 'plant' : initialStu.grade <= 3 ? 'water_cycle' : 'solar',
+  );
+  const [activeStudioTool, setActiveStudioTool] = useState<StudioToolType>(
+    initialStu.grade <= 3 ? 'play' : 'fractions',
+  );
+  const [activeStudioChapterId, setActiveStudioChapterId] = useState<string | undefined>(
+    () => CHAPTERS.find((c) => c.grade === initialStu.grade)?.id,
+  );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [signInOpen, setSignInOpen] = useState(false);
   const [health, setHealth] = useState<HealthReadyStatus | null>(null);
   const [appwriteReady, setAppwriteReady] = useState(false);
 
-  // Confirm Appwrite SDK connectivity once on startup
+  const syncDefaultsForStudent = (stu: StudentProfile) => {
+    const gradeLesson = LESSONS.find((l) => l.grade === stu.grade);
+    const gradeChapter = CHAPTERS.find((c) => c.grade === stu.grade);
+    if (gradeLesson) setActiveLessonId(gradeLesson.lessonId);
+    if (gradeChapter) {
+      setActiveAssessmentChapterId(gradeChapter.id);
+      setActiveStudioChapterId(gradeChapter.id);
+    }
+    setActiveStudioTool(stu.grade <= 3 ? 'play' : 'fractions');
+    setActiveLabScene(stu.grade === 1 ? 'plant' : stu.grade <= 3 ? 'water_cycle' : 'solar');
+  };
+
+  // Confirm Appwrite SDK connectivity & check active Appwrite session once on startup
   useEffect(() => {
     void pingAppwriteOnce();
+    getCurrentAuthSession().then((user) => {
+      if (user) {
+        setState((prev) => ({
+          ...prev,
+          authUser: prev.authUser?.provider === 'appwrite' ? prev.authUser : user,
+        }));
+      }
+    });
   }, []);
 
   // Optional Appwrite Cloud load on startup (only active when server credentials are set)
@@ -120,6 +160,8 @@ export default function App() {
   const activeStudent =
     state.students.find((s) => s.id === state.activeStudentId) || state.students[0];
   const studentCompletedLessons = state.completedLessons[activeStudent.id] || [];
+  const studentCompletedPlay = state.completedPlayChapters?.[activeStudent.id] || [];
+  const studentExploredChapters = state.exploredChapters[activeStudent.id] || [];
   const studentMastery = state.mastery[activeStudent.id] || [];
   const studentStudyData = state.studyMinutesByDay[activeStudent.id] || [];
 
@@ -131,17 +173,133 @@ export default function App() {
     setMobileNavOpen(false);
   };
 
+  const handleSwitchStudent = (studentId: string) => {
+    const target = state.students.find((s) => s.id === studentId);
+    setState((prev) => ({ ...prev, activeStudentId: studentId }));
+    if (target) syncDefaultsForStudent(target);
+  };
+
+  const handleAuthenticated = (payload: {
+    user: AuthSessionUser;
+    newStudent?: StudentProfile;
+    targetStudentId?: string;
+    role?: UserRole;
+  }) => {
+    const nextRole = payload.role || 'student';
+    const nextStu =
+      payload.newStudent ||
+      state.students.find((s) => s.id === payload.targetStudentId) ||
+      activeStudent;
+
+    setState((prev) => {
+      const hasNew = Boolean(payload.newStudent);
+      const addedId = payload.newStudent?.id || nextStu.id;
+      return {
+        ...prev,
+        activeRole: nextRole,
+        activeStudentId: addedId,
+        authUser: payload.user,
+        students: hasNew && payload.newStudent ? [...prev.students, payload.newStudent] : prev.students,
+        completedLessons: hasNew ? { ...prev.completedLessons, [addedId]: [] } : prev.completedLessons,
+        completedPlayChapters: hasNew
+          ? { ...(prev.completedPlayChapters || {}), [addedId]: [] }
+          : prev.completedPlayChapters,
+        exploredChapters: hasNew ? { ...prev.exploredChapters, [addedId]: [] } : prev.exploredChapters,
+        mastery: hasNew ? { ...prev.mastery, [addedId]: [] } : prev.mastery,
+        studyMinutesByDay: hasNew
+          ? {
+              ...prev.studyMinutesByDay,
+              [addedId]: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => ({
+                day,
+                math: 0,
+                science: 0,
+                languages: 0,
+                social: 0,
+              })),
+            }
+          : prev.studyMinutesByDay,
+        auditLog: [
+          {
+            id: `log-${Date.now()}`,
+            actor: payload.user.name,
+            action: `Signed in (${payload.user.provider})`,
+            target: nextRole === 'student' ? `Class ${nextStu.grade} · ${nextStu.preferredName}` : nextRole,
+            timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+          },
+          ...prev.auditLog.slice(0, 20),
+        ],
+      };
+    });
+    syncDefaultsForStudent(nextStu);
+    if (nextRole === 'student') setActiveView('home');
+    else if (nextRole === 'supervisor') setActiveView('supervisor_overview');
+    else setActiveView('admin_overview');
+  };
+
+  const handleSignOut = () => {
+    void signOut(state.authUser?.provider);
+    setState((prev) => ({
+      ...prev,
+      authUser: null,
+      auditLog: [
+        {
+          id: `log-${Date.now()}`,
+          actor: activeStudent.name,
+          action: 'Signed out of account session',
+          target: 'Auth Session',
+          timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        },
+        ...prev.auditLog.slice(0, 20),
+      ],
+    }));
+  };
+
   const handleNavigate = (
     view: RouteView,
     payload?: { chapterId?: string; lessonId?: string; sceneId?: LabSceneType; toolId?: StudioToolType },
   ) => {
     if (payload?.lessonId) setActiveLessonId(payload.lessonId);
-    if (payload?.chapterId) setActiveAssessmentChapterId(payload.chapterId);
+    if (payload?.chapterId) {
+      setActiveAssessmentChapterId(payload.chapterId);
+      setActiveStudioChapterId(payload.chapterId);
+    }
     if (payload?.sceneId) setActiveLabScene(payload.sceneId);
     if (payload?.toolId) setActiveStudioTool(payload.toolId);
     setActiveView(view);
     setMobileNavOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCompletePlayChapter = (chapterId: string) => {
+    setState((prev) => {
+      const prevMap = prev.completedPlayChapters || {};
+      const existing = prevMap[prev.activeStudentId] || [];
+      if (existing.includes(chapterId)) return prev;
+      return {
+        ...prev,
+        completedPlayChapters: {
+          ...prevMap,
+          [prev.activeStudentId]: [...existing, chapterId],
+        },
+        students: prev.students.map((s) =>
+          s.id === prev.activeStudentId ? { ...s, points: s.points + 30 } : s,
+        ),
+      };
+    });
+  };
+
+  const handleExploreChapter = (chapterId: string) => {
+    setState((prev) => {
+      const existing = prev.exploredChapters[prev.activeStudentId] || [];
+      if (existing.includes(chapterId)) return prev;
+      return {
+        ...prev,
+        exploredChapters: {
+          ...prev.exploredChapters,
+          [prev.activeStudentId]: [...existing, chapterId],
+        },
+      };
+    });
   };
 
   const handleCompleteLesson = (lessonId: string) => {
@@ -438,7 +596,24 @@ export default function App() {
           </button>
         </nav>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setSignInOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {state.authUser ? (
+              <>
+                <UserCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>{state.authUser.name.split(' ')[0]}</span>
+              </>
+            ) : (
+              <>
+                <LogIn className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                <span>Sign In</span>
+              </>
+            )}
+          </button>
           <button
             type="button"
             onClick={() =>
@@ -506,7 +681,7 @@ export default function App() {
               <select
                 id="stu-switcher"
                 value={activeStudent.id}
-                onChange={(e) => setState((prev) => ({ ...prev, activeStudentId: e.target.value }))}
+                onChange={(e) => handleSwitchStudent(e.target.value)}
                 className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200 cursor-pointer"
               >
                 {state.students.map((s) => (
@@ -600,13 +775,10 @@ export default function App() {
             )}
           </nav>
 
-          {/* System Status */}
+          {/* Curriculum Summary */}
           <div className="pt-4 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 space-y-1 px-2">
-            <div className="font-medium text-slate-700 dark:text-slate-300">System Status</div>
-            <p className="leading-snug">
-              AI tutor: {health?.ai_provider === 'gemini_live' ? 'Live Gemini' : 'Key not set'}.
-            </p>
-            <p className="leading-snug">Textbooks: 8 Converted (101 Ch)</p>
+            <div className="font-medium text-slate-700 dark:text-slate-300">Kerala SCERT &amp; NCERT</div>
+            <p className="leading-snug">8 Textbooks · 101 Chapters</p>
           </div>
         </aside>
 
@@ -643,6 +815,9 @@ export default function App() {
             <StudentHomeView
               student={activeStudent}
               completedLessons={studentCompletedLessons}
+              completedPlayChapters={studentCompletedPlay}
+              exploredChapters={studentExploredChapters}
+              flashcardsReviewed={state.flashcardsReviewed || 0}
               attempts={state.attempts}
               mastery={studentMastery}
               planTasks={state.planTasks}
@@ -650,7 +825,15 @@ export default function App() {
               onNavigate={handleNavigate}
             />
           ) : activeView === 'subjects' ? (
-            <SubjectsView onNavigate={handleNavigate} />
+            <SubjectsView
+              student={activeStudent}
+              completedLessons={studentCompletedLessons}
+              completedPlayChapters={studentCompletedPlay}
+              exploredChapters={studentExploredChapters}
+              attempts={state.attempts.filter((a) => a.studentId === activeStudent.id)}
+              onExploreChapter={handleExploreChapter}
+              onNavigate={handleNavigate}
+            />
           ) : activeView === 'classroom' ? (
             <ClassroomView
               activeLessonId={activeLessonId}
@@ -671,7 +854,12 @@ export default function App() {
               voiceEnabled={activeStudent.voiceEnabled}
               reducedMotion={state.settings.reducedMotion}
               completedLessons={studentCompletedLessons}
+              completedPlayChapters={studentCompletedPlay}
+              exploredChapters={studentExploredChapters}
+              attempts={state.attempts.filter((a) => a.studentId === activeStudent.id)}
               onCompleteLesson={handleCompleteLesson}
+              onCompletePlayChapter={handleCompletePlayChapter}
+              onExploreChapter={handleExploreChapter}
               onOpenAssessment={(chapterId) => handleNavigate('assessments', { chapterId })}
               onOpenLab={(sceneId) => handleNavigate('lab3d', { sceneId })}
               onAddNote={handleAddNote}
@@ -681,14 +869,23 @@ export default function App() {
           ) : activeView === 'playground' ? (
             <InteractiveStudioView
               initialTool={activeStudioTool}
+              initialChapterId={activeStudioChapterId}
+              studentGrade={activeStudent.grade}
+              completedPlayChapters={studentCompletedPlay}
+              onCompletePlayChapter={handleCompletePlayChapter}
               solvedChallenges={state.solvedStudioChallenges || []}
               onSolveChallenge={handleSolveChallenge}
             />
           ) : activeView === 'lab3d' ? (
-            <Lab3DView initialScene={activeLabScene} onSceneExplored={handleSceneExplored} />
+            <Lab3DView
+              initialScene={activeLabScene}
+              studentGrade={activeStudent.grade}
+              onSceneExplored={handleSceneExplored}
+            />
           ) : activeView === 'assessments' ? (
             <AssessmentView
               initialChapterId={activeAssessmentChapterId}
+              studentGrade={activeStudent.grade}
               customQuestions={state.customQuestions}
               studentId={activeStudent.id}
               attempts={state.attempts}
@@ -696,6 +893,7 @@ export default function App() {
             />
           ) : activeView === 'revision' ? (
             <RevisionFlashcardsView
+              studentGrade={activeStudent.grade}
               flashcards={state.flashcards}
               mastery={studentMastery}
               onRateCard={handleRateCard}
@@ -704,6 +902,7 @@ export default function App() {
             />
           ) : activeView === 'notes' ? (
             <NotesView
+              studentGrade={activeStudent.grade}
               notes={state.notes}
               onAddNote={handleAddNote}
               onToggleBookmark={(id) =>
@@ -745,6 +944,17 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <SignInModal
+        open={signInOpen}
+        onClose={() => setSignInOpen(false)}
+        students={state.students}
+        activeStudentId={activeStudent.id}
+        activeRole={state.activeRole}
+        authUser={state.authUser}
+        onAuthenticated={handleAuthenticated}
+        onSignOut={handleSignOut}
+      />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import express, { Request, Response } from 'express';
+import express, { type Request, type Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
@@ -10,11 +10,24 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-helium';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+
+function resolveGeminiApiKey(): string | null {
+  const raw = (
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.API_KEY ||
+    ''
+  ).trim();
+  if (!raw || raw === 'MY_GEMINI_API_KEY') {
+    return null;
+  }
+  return raw;
+}
 
 function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+  const apiKey = resolveGeminiApiKey();
+  if (!apiKey) {
     return null;
   }
   return new GoogleGenAI({
@@ -119,6 +132,12 @@ function buildSystemInstruction(
 }
 
 const app = express();
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 app.use(express.json({ limit: '1mb' }));
 
 // Health & honest runtime capability disclosure
@@ -127,8 +146,9 @@ app.get('/api/v1/health/live', (_req: Request, res: Response) => {
 });
 
 app.get('/api/v1/health/ready', (_req: Request, res: Response) => {
-  const aiConfigured = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY');
+  const aiConfigured = Boolean(resolveGeminiApiKey());
   const appwriteConfigured = Boolean(process.env.APPWRITE_API_KEY);
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
     status: 'ready',
     runtime: 'node_express_api',

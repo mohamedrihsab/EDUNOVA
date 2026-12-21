@@ -11,6 +11,7 @@ export type LabSceneId = LabSceneType;
 
 interface Lab3DViewProps {
   initialScene?: LabSceneId;
+  studentGrade?: number;
   onSceneExplored?: (sceneId: LabSceneId) => void;
 }
 
@@ -25,11 +26,12 @@ const PLANET_FACTS = [
   { name: 'Neptune', order: 8, fact: 'Farthest major planet, cold and swept by fast winds.' },
 ];
 
-const SCENES: { id: LabSceneId; label: string; subject: string; note: string; twoDFallback: string }[] = [
+const SCENES: { id: LabSceneId; label: string; subject: string; grades: number[]; note: string; twoDFallback: string }[] = [
   {
     id: 'solar',
     label: 'Solar System',
     subject: 'Science',
+    grades: [2, 3, 6],
     note: 'Visual representation — planet sizes and distances are NOT to scale.',
     twoDFallback: 'Eight planets orbit the Sun in order: Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, and Neptune.',
   },
@@ -37,6 +39,7 @@ const SCENES: { id: LabSceneId; label: string; subject: string; note: string; tw
     id: 'earth_day_night',
     label: 'Earth Day & Night',
     subject: 'Science',
+    grades: [1, 2, 3, 6],
     note: 'Observe the bright daylight hemisphere vs. shadow night side as Earth spins on its 23.5° tilted axis.',
     twoDFallback: 'Earth rotates once every 24 hours. The side facing the Sun has daylight while the opposite side has night.',
   },
@@ -44,6 +47,7 @@ const SCENES: { id: LabSceneId; label: string; subject: string; note: string; tw
     id: 'water_cycle',
     label: 'Water Cycle',
     subject: 'Science',
+    grades: [2, 3, 6],
     note: 'Animated coastal Kerala ocean-to-Western-Ghats cycle: evaporation, clouds, rainfall, and rivers.',
     twoDFallback: 'Liquid water evaporates into vapour, condenses into cloud droplets, falls as precipitation, and collects back in rivers and oceans.',
   },
@@ -51,6 +55,7 @@ const SCENES: { id: LabSceneId; label: string; subject: string; note: string; tw
     id: 'geometry',
     label: '3D Geometry',
     subject: 'Mathematics',
+    grades: [1, 2, 3, 6],
     note: 'Rotate solid shapes and adjust dimensions to observe live surface area and volume formulas.',
     twoDFallback: 'Cube: V = a³, Cuboid: V = l×w×h, Cylinder: V = πr²h, Cone: V = ⅓πr²h, Sphere: V = 4/3πr³.',
   },
@@ -58,6 +63,7 @@ const SCENES: { id: LabSceneId; label: string; subject: string; note: string; tw
     id: 'circuit',
     label: 'Electric Circuit',
     subject: 'Science',
+    grades: [6],
     note: 'Toggle the switch between OPEN (broken path) and CLOSED (complete loop) to observe the bulb and current flow.',
     twoDFallback: 'Electric current flows continuously only around a closed loop connecting battery, switch, wires, and bulb.',
   },
@@ -65,6 +71,7 @@ const SCENES: { id: LabSceneId; label: string; subject: string; note: string; tw
     id: 'plant',
     label: 'Plant Transport',
     subject: 'Science',
+    grades: [1, 2, 3, 6],
     note: 'Watch water droplets travel upward from roots inside soil through the stem to leaves and flower petals.',
     twoDFallback: 'Roots absorb water and minerals, the stem transports them upward, leaves make food with sunlight, and flowers make seeds.',
   },
@@ -72,6 +79,7 @@ const SCENES: { id: LabSceneId; label: string; subject: string; note: string; tw
     id: 'fractions3d',
     label: 'Fraction Blocks',
     subject: 'Mathematics',
+    grades: [3, 6],
     note: 'Compare exact equal lengths of 1 whole, 1/2, 1/3, 1/4, 1/6, and 1/8 stacked in 3D space.',
     twoDFallback: 'Two 1/4 blocks equal one 1/2 block; four 1/8 blocks also equal one 1/2 block.',
   },
@@ -147,13 +155,24 @@ function createEarthTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export const Lab3DView: React.FC<Lab3DViewProps> = ({ initialScene = 'solar', onSceneExplored }) => {
-  const [sceneId, setSceneId] = useState<LabSceneId>(initialScene);
+export const Lab3DView: React.FC<Lab3DViewProps> = ({
+  initialScene,
+  studentGrade = 6,
+  onSceneExplored,
+}) => {
+  const defaultSceneForGrade: LabSceneId =
+    studentGrade === 1 ? 'plant' : studentGrade <= 3 ? 'water_cycle' : 'solar';
+  const [sceneId, setSceneId] = useState<LabSceneId>(initialScene || defaultSceneForGrade);
+  const [showAllScenes, setShowAllScenes] = useState(false);
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(1.0);
   const [show2D, setShow2D] = useState(false);
   const [dockOpen, setDockOpen] = useState(true);
   const [webglError, setWebglError] = useState(false);
+
+  useEffect(() => {
+    setSceneId(initialScene || (studentGrade === 1 ? 'plant' : studentGrade <= 3 ? 'water_cycle' : 'solar'));
+  }, [initialScene, studentGrade]);
 
   // Scene-specific parameters
   const [solidType, setSolidType] = useState<SolidType>('cuboid');
@@ -215,7 +234,7 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({ initialScene = 'solar', on
     const w = container.clientWidth || 800;
     const h = container.clientHeight || 480;
     renderer.setSize(w, h);
-    container.innerHTML = '';
+    container.replaceChildren();
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -879,31 +898,46 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({ initialScene = 'solar', on
     };
   })();
 
+  const visibleScenes = showAllScenes
+    ? SCENES
+    : SCENES.filter((s) => s.grades.includes(studentGrade) || s.id === sceneId);
+
   return (
     <div className="space-y-4 animate-fade-up">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-            Interactive 3D Educational Lab
+            Interactive 3D Educational Lab · Class {studentGrade}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Drag to rotate, scroll to zoom, and explore procedural 3D models with zero external assets required.
+            Drag to rotate, scroll to zoom, and explore procedural 3D models matched to Class {studentGrade}.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShow2D((v) => !v)}
-          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-        >
-          <Eye className="h-3.5 w-3.5" />
-          {show2D ? 'Back to 3D View' : '2D Accessible Summary'}
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showAllScenes}
+              onChange={(e) => setShowAllScenes(e.target.checked)}
+              className="accent-indigo-600"
+            />
+            Show all class scenes
+          </label>
+          <button
+            type="button"
+            onClick={() => setShow2D((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            {show2D ? 'Back to 3D View' : '2D Accessible Summary'}
+          </button>
+        </div>
       </div>
 
       {/* Scene selector tabs */}
       <div className="flex flex-wrap gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900/80 w-fit">
-        {SCENES.map((s) => (
+        {visibleScenes.map((s) => (
           <button
             key={s.id}
             type="button"

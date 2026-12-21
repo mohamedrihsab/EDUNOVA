@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CHAPTERS, SUBJECTS } from '../data/curriculum';
 import { ALL_QUESTIONS, evaluateQuestionResponse } from '../data/questions';
 import type { AssessmentAttempt, QuestionRecord } from '../types/edunova';
@@ -12,10 +12,12 @@ import {
   RotateCcw,
   ArrowUp,
   ArrowDown,
+  Lightbulb,
 } from 'lucide-react';
 
 interface AssessmentViewProps {
   initialChapterId?: string;
+  studentGrade?: number;
   customQuestions: QuestionRecord[];
   studentId: string;
   attempts: AssessmentAttempt[];
@@ -23,15 +25,19 @@ interface AssessmentViewProps {
 }
 
 export const AssessmentView: React.FC<AssessmentViewProps> = ({
-  initialChapterId = 'math-fractions',
+  initialChapterId,
+  studentGrade = 6,
   customQuestions,
   studentId,
   attempts,
   onSubmitAttempt,
 }) => {
-  const [selectedGrade, setSelectedGrade] = useState<'all' | 1 | 2 | 3 | 6>('all');
+  const [showOtherClasses, setShowOtherClasses] = useState(false);
+  const [selectedGrade, setSelectedGrade] = useState<'all' | 1 | 2 | 3 | 6>(studentGrade as 1 | 2 | 3 | 6);
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('all');
-  const [selectedChapterId, setSelectedChapterId] = useState(initialChapterId);
+  const [selectedChapterId, setSelectedChapterId] = useState(
+    initialChapterId || CHAPTERS.find((c) => c.grade === studentGrade)?.id || 'math-fractions',
+  );
   const [mode, setMode] = useState<'setup' | 'active' | 'result'>('setup');
   const [practiceInstant, setPracticeInstant] = useState(false);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -44,9 +50,22 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
 
   const [questionLimit, setQuestionLimit] = useState<'6' | '10' | 'all'>('10');
 
+  useEffect(() => {
+    setSelectedGrade(studentGrade as 1 | 2 | 3 | 6);
+    setShowOtherClasses(false);
+    setMode('setup');
+    const candidate = initialChapterId
+      ? CHAPTERS.find((c) => c.id === initialChapterId && c.grade === studentGrade)
+      : undefined;
+    const firstForGrade = candidate || CHAPTERS.find((c) => c.grade === studentGrade);
+    if (firstForGrade) setSelectedChapterId(firstForGrade.id);
+  }, [studentGrade, initialChapterId]);
+
   const chapter = CHAPTERS.find((c) => c.id === selectedChapterId) || CHAPTERS[0];
   const visibleChapters = CHAPTERS.filter((c) => {
-    const matchGrade = selectedGrade === 'all' || c.grade === selectedGrade;
+    const matchGrade = showOtherClasses
+      ? selectedGrade === 'all' || c.grade === selectedGrade
+      : c.grade === studentGrade;
     const matchSub = selectedSubjectId === 'all' || c.subjectId === selectedSubjectId;
     return matchGrade && matchSub;
   });
@@ -176,21 +195,42 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
             </div>
 
             {/* Grade filter strip */}
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              {(['all', 1, 2, 3, 6] as const).map((g) => (
-                <button
-                  key={String(g)}
-                  type="button"
-                  onClick={() => setSelectedGrade(g)}
-                  className={`px-3 py-1.5 rounded-lg font-medium border cursor-pointer ${
-                    selectedGrade === g
-                      ? 'bg-indigo-600 text-white border-indigo-600'
-                      : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {g === 'all' ? 'All Classes' : `Class ${g}`}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              {showOtherClasses ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(['all', 1, 2, 3, 6] as const).map((g) => (
+                    <button
+                      key={String(g)}
+                      type="button"
+                      onClick={() => setSelectedGrade(g)}
+                      className={`px-3 py-1.5 rounded-lg font-medium border cursor-pointer ${
+                        selectedGrade === g
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {g === 'all' ? 'All Classes' : `Class ${g}`}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <span className="font-semibold text-indigo-700 dark:text-indigo-300">
+                  Class {studentGrade} Chapters ({visibleChapters.length})
+                </span>
+              )}
+              <label className="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showOtherClasses}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setShowOtherClasses(checked);
+                    setSelectedGrade(checked ? 'all' : (studentGrade as 1 | 2 | 3 | 6));
+                  }}
+                  className="accent-indigo-600"
+                />
+                Show other classes
+              </label>
             </div>
 
             {/* Subject filter strip */}
@@ -244,6 +284,21 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
                 );
               })}
             </div>
+
+            {chapter.workedExamples && chapter.workedExamples.length > 0 && (
+              <div className="rounded-xl border border-amber-200/80 dark:border-amber-900/50 bg-amber-50/40 dark:bg-amber-950/20 p-3.5 text-xs space-y-1">
+                <div className="inline-flex items-center gap-1.5 font-bold text-slate-900 dark:text-slate-100">
+                  <Lightbulb className="h-3.5 w-3.5 text-amber-500" />
+                  Quick Worked Example · {chapter.workedExamples[0].title}
+                </div>
+                <div className="text-slate-700 dark:text-slate-300">
+                  {chapter.workedExamples[0].problem} &rarr;{' '}
+                  <strong className="text-emerald-700 dark:text-emerald-300">
+                    {chapter.workedExamples[0].answer}
+                  </strong>
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
               <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
