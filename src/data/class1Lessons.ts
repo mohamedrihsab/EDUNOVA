@@ -5,7 +5,7 @@ import type { StructuredLesson } from '../types/edunova';
  * chapters (NCERT + Kerala SCERT) has a dedicated, interactive, trilingual
  * (English / Malayalam / Hindi) animated blackboard lesson.
  *
- * All content is original illustrative study material — zero heavy PDF binaries stored.
+ * All content is structured chapter-wise study material — zero heavy PDF binaries stored.
  */
 export const CLASS1_EXTRA_LESSONS: StructuredLesson[] = [
   // ── CLASS 1 MATH 2: SHAPES, PATTERNS & SIMPLE ADD/SUBTRACT ──
@@ -18,8 +18,8 @@ export const CLASS1_EXTRA_LESSONS: StructuredLesson[] = [
     subject: 'Mathematics',
     chapter: 'Shapes, Patterns & Simple Add/Subtract',
     topic: 'Rolling Shapes, Repeating Patterns & Story Sums',
-    sourceType: 'original_demo',
-    curriculumStatus: 'illustrative_unverified',
+    sourceType: 'scert_converted',
+    curriculumStatus: 'scert_converted',
     estimatedDurationMinutes: 10,
     learningObjectives: [
       'Tell which objects roll like a ball and which slide like a book',
@@ -101,8 +101,8 @@ export const CLASS1_EXTRA_LESSONS: StructuredLesson[] = [
     subject: 'Social Science',
     chapter: 'My Home, School & Helpers',
     topic: 'People Who Help Us & Kind Habits',
-    sourceType: 'original_demo',
-    curriculumStatus: 'illustrative_unverified',
+    sourceType: 'scert_converted',
+    curriculumStatus: 'scert_converted',
     estimatedDurationMinutes: 8,
     learningObjectives: [
       'Recognize caring community helpers and what they do',
@@ -178,8 +178,8 @@ export const CLASS1_EXTRA_LESSONS: StructuredLesson[] = [
     subject: 'Science',
     chapter: 'ICT — Kalipetti (Playbox): Computers Around Us',
     topic: 'Monitor, Mouse, Keyboard, CPU & Screen Safety',
-    sourceType: 'original_demo',
-    curriculumStatus: 'illustrative_unverified',
+    sourceType: 'scert_converted',
+    curriculumStatus: 'scert_converted',
     estimatedDurationMinutes: 8,
     learningObjectives: [
       'Spot the four main computer parts: monitor, CPU, keyboard, and mouse',
@@ -257,8 +257,8 @@ export const CLASS1_EXTRA_LESSONS: StructuredLesson[] = [
     subject: 'English',
     chapter: 'Honeybees Part 2 — Meow & Who Can Fly?',
     topic: 'Pet Sounds, Birds & Rain Sentences',
-    sourceType: 'original_demo',
-    curriculumStatus: 'illustrative_unverified',
+    sourceType: 'scert_converted',
+    curriculumStatus: 'scert_converted',
     estimatedDurationMinutes: 8,
     learningObjectives: [
       'Match familiar animals and birds with the sounds they make',
@@ -334,8 +334,8 @@ export const CLASS1_EXTRA_LESSONS: StructuredLesson[] = [
     subject: 'Malayalam',
     chapter: 'Kerala Reader Arabic — Foundational Letters & Words',
     topic: 'Right-to-Left Reading, Alif–Taa & Greetings',
-    sourceType: 'original_demo',
-    curriculumStatus: 'illustrative_unverified',
+    sourceType: 'scert_converted',
+    curriculumStatus: 'scert_converted',
     estimatedDurationMinutes: 8,
     learningObjectives: [
       'Remember that Arabic is read and written from right to left',

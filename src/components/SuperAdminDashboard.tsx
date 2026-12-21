@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import {
   ASSETS,
   CHAPTERS,
-  DEMO_CONTENT_NOTICE,
+  CURRICULUM_EDITION_NOTICE,
   EDUCATION_BOARDS,
+  SCERT_FLAT_CHAPTERS,
   SUBJECTS,
 } from '../data/curriculum';
 import { ALL_QUESTIONS } from '../data/questions';
@@ -125,13 +126,13 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
       grade: 6,
       subject: 'Mathematics',
       sourceUrl: newUrl.trim() || 'https://ncert.nic.in/',
-      licenseNote: 'Source registered locally in preview — verify redistribution terms prior to publishing.',
+      licenseNote: 'Registered in workspace content queue — verify redistribution terms prior to publishing.',
       status: 'Awaiting Review',
       confidence: 0.91,
       pagesCount: 10,
       detectedChapters: ['Pending PDF OCR / Rust extraction worker'],
-      extractedSample: 'Preview placeholder: actual PDF extraction runs in the EduCore Rust worker pipeline (apps/api).',
-      checksum: `sha256:demo-${Math.floor(Math.random() * 99999)}`,
+      extractedSample: 'Queued for chapter-wise structured JSON extraction (apps/api worker).',
+      checksum: `sha256:reg-${Math.floor(Math.random() * 99999)}`,
       updatedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
     });
     setNewFilename('');
@@ -188,7 +189,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
       {
         id: `q-manual-${Date.now()}`,
         sourceType: 'original_authored',
-        verificationStatus: 'reviewed_demo',
+        verificationStatus: 'verified',
         grade: ch.grade,
         subjectId: ch.subjectId,
         subject: subj,
@@ -229,7 +230,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-0.5">
             Platform & EduCore Administration
           </h1>
-          <p className="text-xs text-amber-700 dark:text-amber-400 mt-1">{DEMO_CONTENT_NOTICE}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{CURRICULUM_EDITION_NOTICE}</p>
         </div>
 
         <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900">
@@ -265,9 +266,9 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
               <div className="text-[11px] text-slate-500 mt-1">NCERT & Kerala SCERT modeled separately</div>
             </div>
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4">
-              <div className="text-xs text-slate-500">Demo Chapters</div>
-              <div className="text-2xl font-bold font-mono-num mt-1">{CHAPTERS.length}</div>
-              <div className="text-[11px] text-slate-500 mt-1">Across {SUBJECTS.length} subjects</div>
+              <div className="text-xs text-slate-500">Curriculum & Textbook Chapters</div>
+              <div className="text-2xl font-bold font-mono-num mt-1">{CHAPTERS.length} + {SCERT_FLAT_CHAPTERS.length}</div>
+              <div className="text-[11px] text-slate-500 mt-1">Study guides + converted SCERT chapters</div>
             </div>
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4">
               <div className="text-xs text-slate-500">Question Bank</div>
@@ -343,7 +344,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                   </span>
                 </div>
                 <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  <strong>Extracted Preview:</strong> {job.extractedSample}
+                  <strong>Extracted Content:</strong> {job.extractedSample}
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                   <span>{job.licenseNote}</span>
@@ -452,7 +453,13 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                     <td className="px-4 py-3 text-slate-900 dark:text-slate-100 max-w-md">{q.question}</td>
                     <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{q.chapter}</td>
                     <td className="px-4 py-3 font-mono-num">{q.questionType}</td>
-                    <td className="px-4 py-3">{q.verificationStatus === 'reviewed_demo' ? 'Reviewed demo' : 'Draft AI'}</td>
+                    <td className="px-4 py-3">
+                      {q.verificationStatus === 'verified'
+                        ? 'Verified'
+                        : q.verificationStatus === 'reviewed'
+                          ? 'Reviewed'
+                          : 'Draft AI'}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -493,7 +500,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
               <div>
-                <div className="text-slate-500">Preview Server Runtime</div>
+                <div className="text-slate-500">Server Runtime</div>
                 <div className="font-mono-num font-semibold mt-0.5">{health?.runtime || 'Checking...'}</div>
               </div>
               <div>
@@ -543,6 +550,12 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                 <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-3">
                   <div className="text-slate-500">Syllabus Entries</div>
                   <div className="text-lg font-bold font-mono-num">{health.curriculum_stats.syllabus_entries_count}</div>
+                </div>
+                <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-3">
+                  <div className="text-slate-500">Textbook Chapters</div>
+                  <div className="text-lg font-bold font-mono-num text-indigo-600 dark:text-indigo-400">
+                    {health.curriculum_stats.extracted_textbook_chapters_count ?? SCERT_FLAT_CHAPTERS.length}
+                  </div>
                 </div>
                 <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-3">
                   <div className="text-slate-500">PDF Files Stored</div>

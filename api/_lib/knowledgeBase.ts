@@ -1,14 +1,20 @@
 import {
   CHAPTERS,
-  DEMO_CONTENT_NOTICE,
+  CURRICULUM_EDITION_NOTICE,
   EDUCATION_BOARDS,
   INITIAL_FLASHCARDS,
   INITIAL_IMPORT_JOBS,
   PRIMARY_SYLLABUS_DIRECTORY,
   PRIMARY_SYLLABUS_NOTICE,
+  SCERT_CLASS1_QUESTION_PAPERS,
   SCERT_CLASS1_RESOURCES,
+  SCERT_CLASS1_TEXTBOOKS,
+  SCERT_FLAT_CHAPTERS,
   SCERT_SOURCE_NOTICE,
   SUBJECTS,
+  type ExtractedQuestionPaper,
+  type ExtractedTextbookBook,
+  type FlatExtractedChapterEntry,
   type ScertResourceItem,
   type SyllabusIndexEntry,
 } from '../../src/data/curriculum.ts';
@@ -30,6 +36,10 @@ export interface CurriculumDatasetStats {
   scert_pdfs_count: number;
   scert_textbooks_count: number;
   scert_question_papers_count: number;
+  extracted_textbook_units_count: number;
+  extracted_textbook_chapters_count: number;
+  extracted_exam_activities_count: number;
+  pdf_binaries_stored: number;
   lessons_count: number;
   questions_count: number;
   core_questions_count: number;
@@ -40,7 +50,7 @@ export interface CurriculumDatasetStats {
 
 export interface SearchHit {
   id: string;
-  kind: 'chapter' | 'syllabus' | 'scert_pdf' | 'lesson' | 'flashcard';
+  kind: 'chapter' | 'syllabus' | 'scert_pdf' | 'lesson' | 'flashcard' | 'textbook_chapter' | 'question_paper';
   title: string;
   grade?: number;
   subject?: string;
@@ -134,6 +144,11 @@ export function getCurriculumStats(): CurriculumDatasetStats {
 
   const textbooks = SCERT_CLASS1_RESOURCES.filter((r) => r.category === 'textbook').length;
   const qps = SCERT_CLASS1_RESOURCES.filter((r) => r.category === 'question_paper').length;
+  const extractedUnits = SCERT_CLASS1_TEXTBOOKS.reduce((acc, b) => acc + b.units.length, 0);
+  const extractedExamActivities = SCERT_CLASS1_QUESTION_PAPERS.reduce(
+    (acc, qp) => acc + qp.sections.reduce((sAcc, sec) => sAcc + sec.questions.length, 0),
+    0,
+  );
 
   return {
     boards_count: EDUCATION_BOARDS.length,
@@ -145,13 +160,17 @@ export function getCurriculumStats(): CurriculumDatasetStats {
     scert_pdfs_count: SCERT_CLASS1_RESOURCES.length,
     scert_textbooks_count: textbooks,
     scert_question_papers_count: qps,
+    extracted_textbook_units_count: extractedUnits,
+    extracted_textbook_chapters_count: SCERT_FLAT_CHAPTERS.length,
+    extracted_exam_activities_count: extractedExamActivities,
+    pdf_binaries_stored: 0,
     lessons_count: LESSONS.length,
     questions_count: ALL_QUESTIONS.length,
     core_questions_count: CORE_QUESTIONS.length,
     flashcards_count: INITIAL_FLASHCARDS.length,
     import_jobs_count: INITIAL_IMPORT_JOBS.length,
     source_policy:
-      'Official KITE Samagra PDFs are externally linked by URL metadata; syllabus entries mirror published NCERT/SCERT themes; lessons, notes, and questions are original illustrative content.',
+      `All ${SCERT_CLASS1_TEXTBOOKS.length} Kerala SCERT Class 1 textbooks (${extractedUnits} units, ${SCERT_FLAT_CHAPTERS.length} chapters) and ${SCERT_CLASS1_QUESTION_PAPERS.length} Term-I model question papers (${extractedExamActivities} activities) are converted into chapter-wise structured JSON with 0 PDF binaries stored.`,
   };
 }
 
@@ -236,6 +255,97 @@ export function filterScertMaterials(filters: {
     if (filters.subjectId && item.subjectId !== filters.subjectId) return false;
     if (q) {
       const hay = `${item.title} ${item.bookOrExam} ${item.subject} ${item.medium} ${item.summary} ${(item.units || []).join(' ')} ${item.filename}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+export function filterExtractedTextbooks(filters: {
+  subject?: string;
+  subjectId?: string;
+  resourceId?: string;
+  search?: string;
+} = {}): ExtractedTextbookBook[] {
+  const q = (filters.search || '').trim().toLowerCase();
+  const subj = (filters.subject || '').trim().toLowerCase();
+  return SCERT_CLASS1_TEXTBOOKS.filter((book) => {
+    if (filters.resourceId && book.resourceId !== filters.resourceId) return false;
+    if (subj && subj !== 'all' && book.subject.toLowerCase() !== subj) return false;
+    if (filters.subjectId && book.subjectId !== filters.subjectId) return false;
+    if (q) {
+      const hay = [
+        book.bookTitle,
+        book.subject,
+        book.medium,
+        ...book.units.flatMap((u) => [
+          u.unitTitle,
+          u.theme,
+          ...u.chapters.map((c) => `${c.title} ${c.summary} ${c.coreConcepts.join(' ')} ${c.keyVocabulary.map((v) => v.term).join(' ')}`),
+        ]),
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+export function filterExtractedChapters(filters: {
+  subject?: string;
+  subjectId?: string;
+  resourceId?: string;
+  search?: string;
+} = {}): FlatExtractedChapterEntry[] {
+  const q = (filters.search || '').trim().toLowerCase();
+  const subj = (filters.subject || '').trim().toLowerCase();
+  return SCERT_FLAT_CHAPTERS.filter((item) => {
+    if (filters.resourceId && item.bookResourceId !== filters.resourceId) return false;
+    if (subj && subj !== 'all' && item.subject.toLowerCase() !== subj) return false;
+    if (filters.subjectId && item.subjectId !== filters.subjectId) return false;
+    if (q) {
+      const hay = [
+        item.bookTitle,
+        item.unitTitle,
+        item.chapter.title,
+        item.chapter.summary,
+        ...item.chapter.coreConcepts,
+        ...item.chapter.activities,
+        ...item.chapter.keyVocabulary.map((v) => `${v.term} ${v.meaning} ${v.malayalam || ''}`),
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+export function getExtractedChapterById(chapterId: string): FlatExtractedChapterEntry | null {
+  return SCERT_FLAT_CHAPTERS.find((item) => item.chapter.id === chapterId) || null;
+}
+
+export function filterQuestionPapers(filters: {
+  subject?: string;
+  subjectId?: string;
+  resourceId?: string;
+  search?: string;
+} = {}): ExtractedQuestionPaper[] {
+  const q = (filters.search || '').trim().toLowerCase();
+  const subj = (filters.subject || '').trim().toLowerCase();
+  return SCERT_CLASS1_QUESTION_PAPERS.filter((qp) => {
+    if (filters.resourceId && qp.resourceId !== filters.resourceId) return false;
+    if (subj && subj !== 'all' && qp.subject.toLowerCase() !== subj) return false;
+    if (filters.subjectId && qp.subjectId !== filters.subjectId) return false;
+    if (q) {
+      const hay = [
+        qp.examTitle,
+        qp.subject,
+        ...qp.sections.flatMap((s) => [s.title, s.instructions, ...s.questions.map((qq) => qq.prompt)]),
+      ]
+        .join(' ')
+        .toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -453,7 +563,68 @@ export function searchKnowledgeBase(
         linkedChapterId: ch.id,
         linkedLessonId: ch.topics.find((t) => t.lessonId)?.lessonId,
         score,
-        provenance: ch.sourceLabel || DEMO_CONTENT_NOTICE,
+        provenance: ch.sourceLabel || CURRICULUM_EDITION_NOTICE,
+      });
+    }
+  }
+
+  for (const item of SCERT_FLAT_CHAPTERS) {
+    if (filters.grade && item.grade !== filters.grade) continue;
+    if (filters.subjectId && item.subjectId !== filters.subjectId) continue;
+    const titleScore = scoreMatch(
+      `${item.chapter.title} ${item.unitTitle} ${item.bookTitle}`,
+      tokens,
+      3.2,
+    );
+    const bodyText = [
+      item.chapter.summary,
+      ...item.chapter.learningOutcomes,
+      ...item.chapter.coreConcepts,
+      ...item.chapter.activities,
+      ...item.chapter.keyVocabulary.map((v) => `${v.term} ${v.meaning} ${v.malayalam || ''} ${v.hindi || ''}`),
+    ].join(' ');
+    const score = titleScore + scoreMatch(bodyText, tokens, 1.3);
+    if (score > 0) {
+      hits.push({
+        id: item.chapter.id,
+        kind: 'textbook_chapter',
+        title: `${item.bookTitle}: ${item.chapter.title} (pp. ${item.chapter.pageRange})`,
+        grade: item.grade,
+        subject: item.subject,
+        board: 'Kerala State SCERT',
+        snippet: `Unit ${item.unitNumber} (${item.unitTitle}) — ${item.chapter.summary}`.slice(0, 230),
+        url: item.sourceUrl,
+        linkedChapterId: item.linkedChapterId,
+        linkedLessonId: item.linkedLessonId,
+        score,
+        provenance: `Converted chapter-wise data from ${item.bookTitle}`,
+      });
+    }
+  }
+
+  for (const qp of SCERT_CLASS1_QUESTION_PAPERS) {
+    if (filters.grade && qp.grade !== filters.grade) continue;
+    if (filters.subjectId && qp.subjectId !== filters.subjectId) continue;
+    const titleScore = scoreMatch(`${qp.examTitle} ${qp.subject}`, tokens, 2.8);
+    const bodyScore = scoreMatch(
+      qp.sections.map((s) => `${s.title} ${s.instructions} ${s.questions.map((qq) => qq.prompt).join(' ')}`).join(' '),
+      tokens,
+      1.1,
+    );
+    const score = titleScore + bodyScore;
+    if (score > 0) {
+      hits.push({
+        id: qp.resourceId,
+        kind: 'question_paper',
+        title: qp.examTitle,
+        grade: qp.grade,
+        subject: qp.subject,
+        board: 'Kerala State SCERT',
+        snippet: `${qp.sections.length} assessment sections (${qp.sections.map((s) => s.title).slice(0, 4).join(', ')})`,
+        url: qp.sourceUrl,
+        linkedChapterId: qp.linkedChapterId,
+        score,
+        provenance: 'Converted Term-I Summative Assessment Paper',
       });
     }
   }
@@ -526,7 +697,7 @@ export function searchKnowledgeBase(
         linkedChapterId: l.chapterId,
         linkedLessonId: l.lessonId,
         score,
-        provenance: DEMO_CONTENT_NOTICE,
+        provenance: CURRICULUM_EDITION_NOTICE,
       });
     }
   }
@@ -543,7 +714,7 @@ export function searchKnowledgeBase(
         snippet: f.back,
         linkedChapterId: f.chapterId,
         score: score * 0.8,
-        provenance: DEMO_CONTENT_NOTICE,
+        provenance: CURRICULUM_EDITION_NOTICE,
       });
     }
   }
@@ -613,7 +784,30 @@ export function retrieveTutorGrounding(input: {
       (s.grade === input.grade && subjectId && s.subjectId === subjectId),
   ).slice(0, 3);
 
-  if (matchedChapters.length === 0 && matchedScert.length === 0 && matchedSyllabus.length === 0 && hits.length === 0) {
+  const matchedExtractedChapters =
+    input.grade === 1
+      ? filterExtractedChapters({
+          subjectId,
+          search: `${input.chapter} ${input.topic} ${input.question}`.trim(),
+        }).slice(0, 3)
+      : [];
+
+  const matchedByChapterFallback =
+    matchedExtractedChapters.length > 0
+      ? matchedExtractedChapters
+      : input.grade === 1
+        ? SCERT_FLAT_CHAPTERS.filter(
+            (item) => matchedChapterIds.includes(item.linkedChapterId) || (subjectId && item.subjectId === subjectId),
+          ).slice(0, 3)
+        : [];
+
+  if (
+    matchedChapters.length === 0 &&
+    matchedScert.length === 0 &&
+    matchedSyllabus.length === 0 &&
+    matchedByChapterFallback.length === 0 &&
+    hits.length === 0
+  ) {
     return {
       groundingStatus: 'original_general_explanation',
       promptContext: '',
@@ -624,7 +818,7 @@ export function retrieveTutorGrounding(input: {
   }
 
   const sections: string[] = [
-    'INFUSED CURRICULUM KNOWLEDGE BASE (Use these verified concepts, multilingual terms, and links accurately; do NOT claim verbatim PDF quotes or invent page numbers):',
+    'INFUSED CURRICULUM & CONVERTED TEXTBOOK KNOWLEDGE BASE (Use these verified concepts, activities, page ranges, multilingual terms, and references accurately):',
   ];
   const refs: string[] = [];
 
@@ -658,6 +852,27 @@ export function retrieveTutorGrounding(input: {
     refs.push(`EduNova Curriculum: Class ${ch.grade} — ${ch.title}`);
   }
 
+  for (const item of matchedByChapterFallback) {
+    sections.push(
+      `[Converted Textbook Chapter: ${item.bookTitle} · Unit ${item.unitNumber}: ${item.unitTitle} · Ch ${item.chapter.chapterNumber}: ${item.chapter.title} (pp. ${item.chapter.pageRange})] ${item.chapter.summary}`,
+    );
+    if (item.chapter.learningOutcomes.length > 0) {
+      sections.push(`Outcomes: ${item.chapter.learningOutcomes.slice(0, 3).join('; ')}`);
+    }
+    if (item.chapter.activities.length > 0) {
+      sections.push(`Textbook Activities: ${item.chapter.activities.slice(0, 2).join(' | ')}`);
+    }
+    if (item.chapter.keyVocabulary.length > 0) {
+      sections.push(
+        `Textbook Vocabulary: ${item.chapter.keyVocabulary
+          .slice(0, 4)
+          .map((v) => `${v.term}${v.malayalam ? ` (${v.malayalam})` : ''}: ${v.meaning}`)
+          .join(' | ')}`,
+      );
+    }
+    refs.push(`${item.bookTitle} — ${item.chapter.title} (pp. ${item.chapter.pageRange})`);
+  }
+
   for (const syl of matchedSyllabus) {
     sections.push(
       `[Syllabus Index: ${syl.board} · ${syl.bookTitle}] ${syl.title} — ${syl.theme} (Outcome: ${syl.keyOutcome})`,
@@ -668,9 +883,9 @@ export function retrieveTutorGrounding(input: {
   const matchedScertUrls: string[] = [];
   for (const pdf of matchedScert) {
     sections.push(
-      `[Official Kerala SCERT Samagra PDF Link] ${pdf.title} (${pdf.category}): ${pdf.summary}${pdf.units ? ` Units: ${pdf.units.join(', ')}.` : ''} URL: ${pdf.url}`,
+      `[Kerala SCERT Source Reference] ${pdf.title} (${pdf.category}): ${pdf.summary}${pdf.units ? ` Units: ${pdf.units.join(', ')}.` : ''} URL: ${pdf.url}`,
     );
-    refs.push(`Official Samagra KITE PDF: ${pdf.title} — ${pdf.url}`);
+    refs.push(`Kerala SCERT Samagra: ${pdf.title} — ${pdf.url}`);
     matchedScertUrls.push(pdf.url);
   }
 

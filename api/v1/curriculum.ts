@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import {
   filterChapters,
+  filterExtractedChapters,
+  filterExtractedTextbooks,
   filterLessons,
+  filterQuestionPapers,
   filterQuestions,
   filterScertMaterials,
   filterSyllabus,
@@ -9,6 +12,7 @@ import {
   getChapterWiseCatalog,
   getChapterWisePack,
   getCurriculumStats,
+  getExtractedChapterById,
   getFlashcards,
   getImportJobs,
   getSubjects,
@@ -401,6 +405,51 @@ export default async function handler(req: ApiReq, res: ApiRes) {
         });
         return;
       }
+      case 'textbooks': {
+        const resourceId = pickStr(req.query?.resourceId);
+        const books = filterExtractedTextbooks({ subject, subjectId, resourceId, search: q });
+        res.status(200).json({
+          pdf_stored: false,
+          books_count: books.length,
+          units_count: books.reduce((acc, b) => acc + b.units.length, 0),
+          chapters_count: books.reduce((acc, b) => acc + b.units.reduce((ua, u) => ua + u.chapters.length, 0), 0),
+          textbooks: books,
+        });
+        return;
+      }
+      case 'textbook-chapters': {
+        const resourceId = pickStr(req.query?.resourceId);
+        const items = filterExtractedChapters({ subject, subjectId, resourceId, search: q });
+        res.status(200).json({
+          pdf_stored: false,
+          count: items.length,
+          chapters: items,
+        });
+        return;
+      }
+      case 'textbook-chapter': {
+        if (!chapterId) {
+          res.status(400).json({ error: 'Provide ?chapterId=<extracted chapter id>' });
+          return;
+        }
+        const entry = getExtractedChapterById(chapterId);
+        if (!entry) {
+          res.status(404).json({ error: `Extracted textbook chapter "${chapterId}" not found` });
+          return;
+        }
+        res.status(200).json({ pdf_stored: false, entry });
+        return;
+      }
+      case 'question-papers': {
+        const resourceId = pickStr(req.query?.resourceId);
+        const papers = filterQuestionPapers({ subject, subjectId, resourceId, search: q });
+        res.status(200).json({
+          pdf_stored: false,
+          count: papers.length,
+          question_papers: papers,
+        });
+        return;
+      }
       case 'lessons': {
         const items = filterLessons({ grade, chapterId, lessonId });
         res.status(200).json({ count: items.length, lessons: items });
@@ -447,6 +496,10 @@ export default async function handler(req: ApiReq, res: ApiRes) {
             'chapters',
             'syllabus',
             'scert-materials',
+            'textbooks',
+            'textbook-chapters',
+            'textbook-chapter',
+            'question-papers',
             'lessons',
             'questions',
             'flashcards',

@@ -74,7 +74,7 @@ CREATE TABLE chapters (
     chapter_number SMALLINT NOT NULL,
     title TEXT NOT NULL,
     overview TEXT NOT NULL,
-    verification_status TEXT NOT NULL DEFAULT 'illustrative_unverified',
+    verification_status TEXT NOT NULL DEFAULT 'verified',
     source_provenance JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

@@ -14,7 +14,7 @@ type ApiRes = {
 const TutorRequestSchema = z.object({
   question: z.string().min(1).max(1200),
   context: z.object({
-    board: z.string().default('Original Demo Curriculum'),
+    board: z.string().default('Kerala State SCERT'),
     grade: z.number().int().min(1).max(12).default(6),
     subject: z.string().default('Mathematics'),
     chapter: z.string().default('Understanding Fractions'),
@@ -100,7 +100,7 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     langRule,
     `Teaching style mode: ${mode}.`,
     grounding.promptContext,
-    `Never invent NCERT or Kerala SCERT page numbers or claim verbatim PDF text. Never ask children for personal info. Keep spoken_text free of raw LaTeX backslashes.`,
+    `Ground answers in the curriculum and converted textbook context above; reference actual unit/chapter names and page ranges when supplied above rather than guessing missing details. Never ask children for personal info. Keep spoken_text free of raw LaTeX backslashes.`,
   ]
     .filter(Boolean)
     .join('\n\n');

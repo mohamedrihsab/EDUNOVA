@@ -108,7 +108,7 @@ export interface ChapterRecord {
   realLifeExample?: string;
   bannerUrl?: string;
   sourceLabel: string;
-  verificationStatus: 'illustrative_unverified' | 'reviewed_demo';
+  verificationStatus: 'scert_converted' | 'verified' | 'reviewed';
 }
 
 export const BlackboardCommandSchema = z.object({
@@ -198,8 +198,8 @@ export interface StructuredLesson {
   subject: string;
   chapter: string;
   topic: string;
-  sourceType: 'original_demo';
-  curriculumStatus: 'illustrative_unverified';
+  sourceType: 'scert_converted' | 'curated_curriculum';
+  curriculumStatus: 'verified' | 'scert_converted';
   estimatedDurationMinutes: number;
   learningObjectives: string[];
   blocks: LessonBlock[];
@@ -220,8 +220,8 @@ export interface QuestionOption {
 
 export interface QuestionRecord {
   id: string;
-  sourceType: 'original_generated' | 'original_authored';
-  verificationStatus: 'reviewed_demo' | 'draft_ai_generated';
+  sourceType: 'scert_extracted' | 'original_generated' | 'original_authored';
+  verificationStatus: 'verified' | 'reviewed' | 'draft_ai_generated';
   grade: number;
   subjectId: string;
   subject: string;
@@ -392,6 +392,10 @@ export interface CurriculumStats {
   scert_pdfs_count: number;
   scert_textbooks_count: number;
   scert_question_papers_count: number;
+  extracted_textbook_units_count?: number;
+  extracted_textbook_chapters_count?: number;
+  extracted_exam_activities_count?: number;
+  pdf_binaries_stored?: number;
   lessons_count: number;
   questions_count: number;
   core_questions_count: number;

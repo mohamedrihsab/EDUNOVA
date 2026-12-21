@@ -26,21 +26,29 @@ import {
   Search,
   SlidersHorizontal,
   BookMarked,
+  BookOpen,
+  Check,
   FileText,
   ExternalLink,
-  X,
+  HelpCircle,
+  Layers,
+  Printer,
 } from 'lucide-react';
 import {
   ASSETS,
   CHAPTERS,
-  DEMO_CONTENT_NOTICE,
+  CURRICULUM_EDITION_NOTICE,
   INITIAL_BADGES,
   PRIMARY_SYLLABUS_DIRECTORY,
   PRIMARY_SYLLABUS_NOTICE,
-  SCERT_CLASS1_RESOURCES,
+  SCERT_CLASS1_QUESTION_PAPERS,
+  SCERT_CLASS1_TEXTBOOKS,
+  SCERT_FLAT_CHAPTERS,
   SCERT_SOURCE_NOTICE,
   SUBJECTS,
-  type ScertResourceItem,
+  type ExtractedBookChapter,
+  type ExtractedBookUnit,
+  type ExtractedTextbookBook,
 } from '../data/curriculum';
 import { MathDisplay } from './MathDisplay';
 import type {
@@ -392,9 +400,9 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
         </div>
       </div>
 
-      {/* Quiet demo disclosure */}
+      {/* Curriculum Edition Notice */}
       <div className="text-[11px] text-slate-500 dark:text-slate-400">
-        {DEMO_CONTENT_NOTICE} · {attempts.length} recorded attempt{attempts.length === 1 ? '' : 's'} in current preview workspace.
+        {CURRICULUM_EDITION_NOTICE} · {attempts.length} recorded attempt{attempts.length === 1 ? '' : 's'}.
       </div>
     </div>
   );
@@ -408,17 +416,111 @@ interface SubjectsViewProps {
 }
 
 export const SubjectsView: React.FC<SubjectsViewProps> = ({ onNavigate }) => {
-  const [libraryMode, setLibraryMode] = useState<'chapters' | 'syllabus' | 'scert'>('chapters');
+  const [libraryMode, setLibraryMode] = useState<'textbooks' | 'papers' | 'chapters' | 'syllabus'>('textbooks');
   const [selectedGrade, setSelectedGrade] = useState<'all' | 1 | 2 | 3 | 6>('all');
   const [selectedBoard, setSelectedBoard] = useState<'all' | 'NCERT / CBSE' | 'Kerala State SCERT'>('all');
   const [selectedSubjectId, setSelectedSubjectId] = useState('all');
-  const [scertCategory, setScertCategory] = useState<'all' | 'textbook' | 'question_paper'>('all');
-  const [scertSubject, setScertSubject] = useState<string>('all');
-  const [previewPdf, setPreviewPdf] = useState<ScertResourceItem | null>(null);
+  const [textbookSubject, setTextbookSubject] = useState<string>('all');
+  const [selectedBookId, setSelectedBookId] = useState<string>(
+    SCERT_CLASS1_TEXTBOOKS[0]?.resourceId || '',
+  );
+  const [selectedChapterId, setSelectedChapterId] = useState<string>(
+    SCERT_CLASS1_TEXTBOOKS[0]?.units[0]?.chapters[0]?.id || '',
+  );
+  const [paperSubject, setPaperSubject] = useState<string>('all');
+  const [selectedPaperId, setSelectedPaperId] = useState<string>(
+    SCERT_CLASS1_QUESTION_PAPERS[0]?.resourceId || '',
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedChapterId, setExpandedChapterId] = useState<string>('c1-math-numbers');
+  const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
+  const [revealedAnswers, setRevealedAnswers] = useState<Record<string, boolean>>({});
+  const [revealedHints, setRevealedHints] = useState<Record<string, boolean>>({});
+  const [paperSelections, setPaperSelections] = useState<Record<string, string>>({});
+  const [revealedPaperAnswers, setRevealedPaperAnswers] = useState<Record<string, boolean>>({});
 
   const q = searchQuery.trim().toLowerCase();
+
+  const matchingBooks = SCERT_CLASS1_TEXTBOOKS.filter((book) => {
+    const matchSub = textbookSubject === 'all' || book.subject === textbookSubject;
+    if (!matchSub) return false;
+    if (!q) return true;
+    return (
+      book.bookTitle.toLowerCase().includes(q) ||
+      book.subject.toLowerCase().includes(q) ||
+      book.units.some(
+        (u) =>
+          u.unitTitle.toLowerCase().includes(q) ||
+          u.theme.toLowerCase().includes(q) ||
+          u.chapters.some(
+            (ch) =>
+              ch.title.toLowerCase().includes(q) ||
+              ch.summary.toLowerCase().includes(q) ||
+              ch.coreConcepts.some((c) => c.toLowerCase().includes(q)) ||
+              ch.keyVocabulary.some((v) => v.term.toLowerCase().includes(q)),
+          ),
+      )
+    );
+  });
+
+  const matchingFlatChapters = q
+    ? SCERT_FLAT_CHAPTERS.filter((entry) => {
+        const matchSub = textbookSubject === 'all' || entry.subject === textbookSubject;
+        if (!matchSub) return false;
+        const ch = entry.chapter;
+        return (
+          ch.title.toLowerCase().includes(q) ||
+          entry.unitTitle.toLowerCase().includes(q) ||
+          entry.bookTitle.toLowerCase().includes(q) ||
+          ch.summary.toLowerCase().includes(q) ||
+          ch.coreConcepts.some((c) => c.toLowerCase().includes(q)) ||
+          ch.activities.some((a) => a.toLowerCase().includes(q)) ||
+          ch.keyVocabulary.some(
+            (v) => v.term.toLowerCase().includes(q) || v.meaning.toLowerCase().includes(q),
+          )
+        );
+      })
+    : [];
+
+  const activeBook: ExtractedTextbookBook =
+    matchingBooks.find((b) => b.resourceId === selectedBookId) ||
+    matchingBooks[0] ||
+    SCERT_CLASS1_TEXTBOOKS[0];
+
+  let activeUnit: ExtractedBookUnit = activeBook.units[0];
+  let activeChapter: ExtractedBookChapter | undefined;
+  for (const unit of activeBook.units) {
+    const found = unit.chapters.find((c) => c.id === selectedChapterId);
+    if (found) {
+      activeUnit = unit;
+      activeChapter = found;
+      break;
+    }
+  }
+  if (!activeChapter) {
+    activeUnit = activeBook.units[0];
+    activeChapter = activeUnit?.chapters[0];
+  }
+
+  const matchingPapers = SCERT_CLASS1_QUESTION_PAPERS.filter((paper) => {
+    const matchSub = paperSubject === 'all' || paper.subject === paperSubject;
+    if (!matchSub) return false;
+    if (!q) return true;
+    return (
+      paper.examTitle.toLowerCase().includes(q) ||
+      paper.subject.toLowerCase().includes(q) ||
+      paper.sections.some(
+        (sec) =>
+          sec.title.toLowerCase().includes(q) ||
+          sec.questions.some((qp) => qp.prompt.toLowerCase().includes(q)),
+      )
+    );
+  });
+
+  const activePaper =
+    matchingPapers.find((p) => p.resourceId === selectedPaperId) ||
+    matchingPapers[0] ||
+    SCERT_CLASS1_QUESTION_PAPERS[0];
 
   const chapters = CHAPTERS.filter((c) => {
     const matchGrade = selectedGrade === 'all' || c.grade === selectedGrade;
@@ -443,17 +545,16 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({ onNavigate }) => {
     return matchGrade && matchBoard && matchSub && matchSearch;
   });
 
-  const scertItems = SCERT_CLASS1_RESOURCES.filter((r) => {
-    const matchCat = scertCategory === 'all' || r.category === scertCategory;
-    const matchSub = scertSubject === 'all' || r.subject === scertSubject;
-    const matchSearch =
-      !q ||
-      r.title.toLowerCase().includes(q) ||
-      r.bookOrExam.toLowerCase().includes(q) ||
-      r.subject.toLowerCase().includes(q) ||
-      r.summary.toLowerCase().includes(q);
-    return matchCat && matchSub && matchSearch;
-  });
+  const totalConvertedActivities = SCERT_CLASS1_QUESTION_PAPERS.reduce(
+    (sum, p) => sum + p.sections.reduce((sSum, s) => sSum + s.questions.length, 0),
+    0,
+  );
+
+  const handleSelectBook = (book: ExtractedTextbookBook) => {
+    setSelectedBookId(book.resourceId);
+    const firstCh = book.units[0]?.chapters[0];
+    if (firstCh) setSelectedChapterId(firstCh.id);
+  };
 
   return (
     <div className="space-y-5 animate-fade-up">
@@ -463,11 +564,31 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({ onNavigate }) => {
             Chapter-Wise Study Library (Classes 1, 2, 3 & 6)
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-3xl">
-            {CHAPTERS.length} lightweight chapter-wise packs · {PRIMARY_SYLLABUS_DIRECTORY.length} indexed syllabus entries · Zero heavy PDF files stored (optional external source links only).
+            {SCERT_CLASS1_TEXTBOOKS.length} converted SCERT Class 1 textbooks ({SCERT_FLAT_CHAPTERS.length} chapters) · {SCERT_CLASS1_QUESTION_PAPERS.length} Term-I papers ({totalConvertedActivities} activities) · {CHAPTERS.length} AI study packs · Zero PDF binaries stored.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 shrink-0 text-xs font-medium">
+          <button
+            type="button"
+            onClick={() => setLibraryMode('textbooks')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer ${
+              libraryMode === 'textbooks' ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            }`}
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            Converted Textbooks ({SCERT_CLASS1_TEXTBOOKS.length} · {SCERT_FLAT_CHAPTERS.length} Ch)
+          </button>
+          <button
+            type="button"
+            onClick={() => setLibraryMode('papers')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer ${
+              libraryMode === 'papers' ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            }`}
+          >
+            <FileText className="h-3.5 w-3.5" />
+            Term-I Exam Papers ({SCERT_CLASS1_QUESTION_PAPERS.length})
+          </button>
           <button
             type="button"
             onClick={() => setLibraryMode('chapters')}
@@ -476,7 +597,7 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({ onNavigate }) => {
             }`}
           >
             <BookMarked className="h-3.5 w-3.5" />
-            Study Chapters ({chapters.length})
+            AI Study Chapters ({chapters.length})
           </button>
           <button
             type="button"
@@ -486,97 +607,696 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({ onNavigate }) => {
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            Syllabus Index ({syllabusEntries.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setLibraryMode('scert')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer ${
-              libraryMode === 'scert' ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            <FileText className="h-3.5 w-3.5" />
-            External Links ({SCERT_CLASS1_RESOURCES.length})
+            Syllabus Directory ({syllabusEntries.length})
           </button>
         </div>
       </div>
 
-      {/* Filters Row (for Chapters & Syllabus Index) */}
-      {libraryMode !== 'scert' && (
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-1.5 text-xs">
-            {(['all', 1, 2, 3, 6] as const).map((g) => (
-              <button
-                key={String(g)}
-                type="button"
-                onClick={() => {
-                  setSelectedGrade(g);
-                  const first = CHAPTERS.find((c) => (g === 'all' || c.grade === g) && (selectedSubjectId === 'all' || c.subjectId === selectedSubjectId));
-                  if (first) setExpandedChapterId(first.id);
-                }}
-                className={`px-3 py-1.5 rounded-lg font-medium border cursor-pointer ${
-                  selectedGrade === g
-                    ? 'bg-indigo-600 text-white border-indigo-600'
-                    : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                }`}
-              >
-                {g === 'all' ? 'All Classes' : `Class ${g}`}
-              </button>
-            ))}
+      {/* Filters & Search */}
+      {(libraryMode === 'textbooks' || libraryMode === 'papers') && (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs">
+            {(libraryMode === 'textbooks'
+              ? ['all', 'Mathematics', 'English', 'ICT', 'Malayalam', 'Arabic']
+              : ['all', 'Mathematics', 'Malayalam', 'English']
+            ).map((sub) => {
+              const activeVal = libraryMode === 'textbooks' ? textbookSubject : paperSubject;
+              return (
+                <button
+                  key={sub}
+                  type="button"
+                  onClick={() =>
+                    libraryMode === 'textbooks' ? setTextbookSubject(sub) : setPaperSubject(sub)
+                  }
+                  className={`px-3 py-1.5 rounded-lg font-medium cursor-pointer ${
+                    activeVal === sub
+                      ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {sub === 'all' ? 'All Subjects' : sub}
+                </button>
+              );
+            })}
           </div>
 
-          <div className="relative flex-1 min-w-[200px] max-w-xs">
+          <div className="relative flex-1 min-w-[220px] max-w-sm">
             <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search chapters, books, or vocabulary..."
+              placeholder={
+                libraryMode === 'textbooks'
+                  ? 'Search 101 converted chapters, concepts, vocab...'
+                  : 'Search Term-I question papers and activities...'
+              }
               className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
             />
           </div>
         </div>
+      )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 w-fit">
-            <button
-              type="button"
-              onClick={() => setSelectedSubjectId('all')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg cursor-pointer ${
-                selectedSubjectId === 'all' ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              All Subjects
-            </button>
-            {SUBJECTS.map((sub) => (
-              <button
-                key={sub.id}
-                type="button"
-                onClick={() => setSelectedSubjectId(sub.id)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-lg cursor-pointer ${
-                  selectedSubjectId === sub.id ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                {sub.name}
-              </button>
-            ))}
+      {/* Filters Row (for AI Study Chapters & Syllabus Directory) */}
+      {(libraryMode === 'chapters' || libraryMode === 'syllabus') && (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-1.5 text-xs">
+              {(['all', 1, 2, 3, 6] as const).map((g) => (
+                <button
+                  key={String(g)}
+                  type="button"
+                  onClick={() => {
+                    setSelectedGrade(g);
+                    const first = CHAPTERS.find(
+                      (c) =>
+                        (g === 'all' || c.grade === g) &&
+                        (selectedSubjectId === 'all' || c.subjectId === selectedSubjectId),
+                    );
+                    if (first) setExpandedChapterId(first.id);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg font-medium border cursor-pointer ${
+                    selectedGrade === g
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {g === 'all' ? 'All Classes' : `Class ${g}`}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative flex-1 min-w-[200px] max-w-xs">
+              <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search chapters, books, or vocabulary..."
+                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
+              />
+            </div>
           </div>
 
-          {libraryMode === 'syllabus' && (
-            <select
-              aria-label="Filter syllabus board"
-              value={selectedBoard}
-              onChange={(e) => setSelectedBoard(e.target.value as typeof selectedBoard)}
-              className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 cursor-pointer"
-            >
-              <option value="all">All Boards (NCERT & SCERT)</option>
-              <option value="NCERT / CBSE">NCERT / CBSE</option>
-              <option value="Kerala State SCERT">Kerala State SCERT</option>
-            </select>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 w-fit">
+              <button
+                type="button"
+                onClick={() => setSelectedSubjectId('all')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg cursor-pointer ${
+                  selectedSubjectId === 'all' ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                All Subjects
+              </button>
+              {SUBJECTS.map((sub) => (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => setSelectedSubjectId(sub.id)}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg cursor-pointer ${
+                    selectedSubjectId === sub.id ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {sub.name}
+                </button>
+              ))}
+            </div>
+
+            {libraryMode === 'syllabus' && (
+              <select
+                aria-label="Filter syllabus board"
+                value={selectedBoard}
+                onChange={(e) => setSelectedBoard(e.target.value as typeof selectedBoard)}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 cursor-pointer"
+              >
+                <option value="all">All Boards (NCERT & SCERT)</option>
+                <option value="NCERT / CBSE">NCERT / CBSE</option>
+                <option value="Kerala State SCERT">Kerala State SCERT</option>
+              </select>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MODE 1: CONVERTED TEXTBOOKS (8 Books, 43 Units, 101 Chapters) */}
+      {libraryMode === 'textbooks' && (
+        <div className="space-y-4">
+          {/* Quick cross-book chapter search hits */}
+          {q && (
+            <div className="rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/40 dark:bg-indigo-950/20 p-4 space-y-2.5">
+              <div className="text-xs font-semibold text-indigo-800 dark:text-indigo-300">
+                Matching Textbook Chapters ({matchingFlatChapters.length})
+              </div>
+              {matchingFlatChapters.length === 0 ? (
+                <div className="text-xs text-slate-500">No converted chapters match &ldquo;{searchQuery}&rdquo;.</div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {matchingFlatChapters.slice(0, 9).map((hit) => (
+                    <button
+                      key={hit.chapter.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedBookId(hit.bookResourceId);
+                        setSelectedChapterId(hit.chapter.id);
+                      }}
+                      className={`text-left rounded-lg border p-2.5 text-xs cursor-pointer transition-colors ${
+                        activeChapter?.id === hit.chapter.id
+                          ? 'border-indigo-600 bg-white dark:bg-[#151C30]'
+                          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] hover:border-indigo-400'
+                      }`}
+                    >
+                      <div className="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium">
+                        {hit.subject} · {hit.bookTitle} · pp. {hit.chapter.pageRange}
+                      </div>
+                      <div className="font-semibold text-slate-900 dark:text-slate-100 mt-0.5 line-clamp-1">
+                        Ch {hit.chapter.chapterNumber}: {hit.chapter.title}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Book Selector Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {matchingBooks.map((book) => {
+              const chCount = book.units.reduce((s, u) => s + u.chapters.length, 0);
+              const isSelected = activeBook.resourceId === book.resourceId;
+              return (
+                <button
+                  key={book.resourceId}
+                  type="button"
+                  onClick={() => handleSelectBook(book)}
+                  className={`text-left rounded-xl border p-4 transition-colors cursor-pointer space-y-1.5 ${
+                    isSelected
+                      ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/40'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] hover:border-indigo-400'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-semibold text-indigo-600 dark:text-indigo-400">
+                      {book.subject}
+                    </span>
+                    <span className="text-slate-500 font-mono-num">{book.totalPages} pp.</span>
+                  </div>
+                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100 line-clamp-2">
+                    {book.bookTitle}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {book.medium} · {book.units.length} units · {chCount} chapters
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 2-Column Chapter Reader */}
+          {activeChapter && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* Left Column: Units & Chapters Navigation */}
+              <div className="lg:col-span-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50">
+                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                    {activeBook.bookTitle}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    {activeBook.edition} · {activeBook.units.length} units
+                  </div>
+                </div>
+                <div className="max-h-[680px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                  {activeBook.units.map((unit) => (
+                    <div key={unit.id} className="p-3 space-y-1.5">
+                      <div className="px-1">
+                        <div className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+                          Unit {unit.unitNumber} · pp. {unit.pageRange}
+                        </div>
+                        <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                          {unit.unitTitle}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {unit.theme}
+                        </div>
+                      </div>
+                      <div className="space-y-1 pt-1">
+                        {unit.chapters.map((ch) => {
+                          const isChSelected = activeChapter?.id === ch.id;
+                          return (
+                            <button
+                              key={ch.id}
+                              type="button"
+                              onClick={() => setSelectedChapterId(ch.id)}
+                              className={`w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                                isChSelected
+                                  ? 'bg-indigo-600 text-white font-semibold'
+                                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              <span className="truncate">
+                                Ch {ch.chapterNumber}: {ch.title}
+                              </span>
+                              <span
+                                className={`text-[10px] font-mono-num shrink-0 ${
+                                  isChSelected ? 'text-indigo-100' : 'text-slate-400'
+                                }`}
+                              >
+                                pp. {ch.pageRange}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Right Column: Full Converted Chapter Reader */}
+              <div className="lg:col-span-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 sm:p-6 space-y-6">
+                <div className="space-y-2 border-b border-slate-100 dark:border-slate-800 pb-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>
+                      {activeBook.bookTitle} &rsaquo; Unit {activeUnit.unitNumber}: {activeUnit.unitTitle} &middot; Pages {activeChapter.pageRange}
+                    </span>
+                    <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                      {activeBook.edition}
+                    </span>
+                  </div>
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
+                    Chapter {activeChapter.chapterNumber}: {activeChapter.title}
+                  </h2>
+
+                  <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('classroom', { lessonId: activeBook.linkedLessonId })}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      Attend AI Class
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('assessments', { chapterId: activeBook.linkedChapterId })}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg border border-emerald-200 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300 cursor-pointer hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                    >
+                      <ClipboardCheck className="h-3.5 w-3.5" />
+                      Practice Chapter Quiz
+                    </button>
+                    <a
+                      href={activeBook.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Official Source
+                    </a>
+                  </div>
+                </div>
+
+                {/* Chapter Summary */}
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Chapter Overview
+                  </div>
+                  <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                    {activeChapter.summary}
+                  </p>
+                </div>
+
+                {/* Core Concepts */}
+                {activeChapter.coreConcepts.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Core Concepts
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {activeChapter.coreConcepts.map((concept) => (
+                        <span
+                          key={concept}
+                          className="px-2.5 py-1 rounded-md border border-indigo-200 dark:border-indigo-900 bg-indigo-50/70 dark:bg-indigo-950/40 text-xs text-indigo-800 dark:text-indigo-200"
+                        >
+                          {concept}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Outcomes & Activities 2-col */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
+                  <div className="space-y-2">
+                    <div className="font-semibold text-slate-900 dark:text-slate-100">
+                      Learning Outcomes
+                    </div>
+                    <ul className="space-y-1.5 text-slate-600 dark:text-slate-300">
+                      {activeChapter.learningOutcomes.map((out, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                          <span>{out}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="font-semibold text-slate-900 dark:text-slate-100">
+                      Textbook Activities
+                    </div>
+                    <ul className="space-y-1.5 text-slate-600 dark:text-slate-300">
+                      {activeChapter.activities.map((act, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <Layers className="h-3.5 w-3.5 text-indigo-600 shrink-0 mt-0.5" />
+                          <span>{act}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                {/* Key Vocabulary */}
+                {activeChapter.keyVocabulary.length > 0 && (
+                  <div className="space-y-2.5">
+                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Key Vocabulary (English · Malayalam · Hindi)
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {activeChapter.keyVocabulary.map((v) => (
+                        <div
+                          key={v.term}
+                          className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3 text-xs space-y-1"
+                        >
+                          <div className="font-semibold text-slate-900 dark:text-slate-100">{v.term}</div>
+                          <div className="text-slate-600 dark:text-slate-300">{v.meaning}</div>
+                          {(v.malayalam || v.hindi) && (
+                            <div className="text-[11px] flex flex-wrap gap-x-3 gap-y-0.5 pt-0.5">
+                              {v.malayalam && (
+                                <span className="text-cyan-700 dark:text-cyan-400">{v.malayalam}</span>
+                              )}
+                              {v.hindi && (
+                                <span className="text-amber-700 dark:text-amber-400">{v.hindi}</span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Check Yourself (Interactive Textbook Exercises) */}
+                {activeChapter.sampleQuestions.length > 0 && (
+                  <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Check Yourself — Chapter Exercises ({activeChapter.sampleQuestions.length})
+                    </div>
+                    <div className="space-y-3">
+                      {activeChapter.sampleQuestions.map((sq, idx) => {
+                        const qKey = `${activeChapter!.id}::${idx}`;
+                        const picked = selectedAnswers[qKey];
+                        const isRevealed = Boolean(revealedAnswers[qKey]);
+                        const showHint = Boolean(revealedHints[qKey]);
+                        const isCorrect =
+                          picked && picked.trim().toLowerCase() === sq.answer.trim().toLowerCase();
+
+                        return (
+                          <div
+                            key={qKey}
+                            className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3 bg-slate-50/50 dark:bg-slate-900/30"
+                          >
+                            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {idx + 1}. {sq.question}
+                            </div>
+
+                            {sq.options && sq.options.length > 0 && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {sq.options.map((opt) => {
+                                  const isPicked = picked === opt;
+                                  const optMatchesAnswer =
+                                    opt.trim().toLowerCase() === sq.answer.trim().toLowerCase();
+                                  let btnClass =
+                                    'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-700 dark:text-slate-200 hover:border-indigo-400';
+                                  if (isPicked && optMatchesAnswer) {
+                                    btnClass =
+                                      'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 font-semibold';
+                                  } else if (isPicked && !optMatchesAnswer) {
+                                    btnClass =
+                                      'border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200';
+                                  }
+                                  return (
+                                    <button
+                                      key={opt}
+                                      type="button"
+                                      onClick={() =>
+                                        setSelectedAnswers((prev) => ({ ...prev, [qKey]: opt }))
+                                      }
+                                      className={`text-left px-3 py-2 rounded-lg border text-xs cursor-pointer transition-colors ${btnClass}`}
+                                    >
+                                      {opt}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {picked && (
+                              <div
+                                className={`text-xs font-medium ${
+                                  isCorrect
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : 'text-amber-700 dark:text-amber-400'
+                                }`}
+                              >
+                                {isCorrect
+                                  ? 'Well done! That matches the textbook answer.'
+                                  : 'Try another option or open the hint below.'}
+                              </div>
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRevealedHints((prev) => ({ ...prev, [qKey]: !prev[qKey] }))
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer hover:bg-white dark:hover:bg-slate-800"
+                              >
+                                <HelpCircle className="h-3 w-3" />
+                                {showHint ? 'Hide Hint' : 'Show Hint'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRevealedAnswers((prev) => ({ ...prev, [qKey]: !prev[qKey] }))
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 cursor-pointer hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
+                              >
+                                {isRevealed ? 'Hide Answer' : 'Show Answer'}
+                              </button>
+                            </div>
+
+                            {showHint && (
+                              <div className="text-xs text-slate-600 dark:text-slate-300 bg-white dark:bg-[#151C30] rounded-lg px-3 py-2 border border-slate-200 dark:border-slate-800">
+                                <strong>Hint:</strong> {sq.hint}
+                              </div>
+                            )}
+                            {isRevealed && (
+                              <div className="text-xs text-emerald-900 dark:text-emerald-200 bg-emerald-50/80 dark:bg-emerald-950/30 rounded-lg px-3 py-2 border border-emerald-200 dark:border-emerald-900">
+                                <strong>Answer:</strong> {sq.answer}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 pt-2">
+                  {SCERT_SOURCE_NOTICE}
+                </div>
+              </div>
+            </div>
           )}
         </div>
-      </div>
+      )}
+
+      {/* MODE 2: CONVERTED TERM-I EXAM PAPERS (4 Papers, 22 Sections, 45 Activities) */}
+      {libraryMode === 'papers' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {matchingPapers.map((paper) => {
+              const actCount = paper.sections.reduce((s, sec) => s + sec.questions.length, 0);
+              const isSelected = activePaper.resourceId === paper.resourceId;
+              return (
+                <button
+                  key={paper.resourceId}
+                  type="button"
+                  onClick={() => setSelectedPaperId(paper.resourceId)}
+                  className={`text-left rounded-xl border p-4 cursor-pointer transition-colors space-y-1.5 ${
+                    isSelected
+                      ? 'border-emerald-600 bg-emerald-50/60 dark:bg-emerald-950/30'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] hover:border-emerald-400'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                      {paper.subject}
+                    </span>
+                    <span className="text-slate-500">{paper.duration}</span>
+                  </div>
+                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100 line-clamp-2">
+                    {paper.examTitle}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {paper.medium} · {paper.sections.length} sections · {actCount} activities
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {activePaper && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 sm:p-6 space-y-6">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
+                <div className="space-y-1">
+                  <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                    Class {activePaper.grade} · {activePaper.subject} · {activePaper.medium} · Duration {activePaper.duration}
+                    {activePaper.totalMarks ? ` · ${activePaper.totalMarks} Marks` : ''}
+                  </div>
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
+                    {activePaper.examTitle}
+                  </h2>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('assessments', { chapterId: activePaper.linkedChapterId })}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                  >
+                    <ClipboardCheck className="h-3.5 w-3.5" />
+                    Practice Related Quiz
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Print Paper
+                  </button>
+                  <a
+                    href={activePaper.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Official Source
+                  </a>
+                </div>
+              </div>
+
+              <div className="space-y-5">
+                {activePaper.sections.map((sec, sIdx) => (
+                  <div
+                    key={`${activePaper.resourceId}-sec-${sIdx}`}
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3 bg-slate-50/40 dark:bg-slate-900/20"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                          {sec.title}
+                        </h3>
+                        <span className="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium">
+                          {sec.activityType}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                        {sec.instructions}
+                      </p>
+                    </div>
+
+                    <div className="space-y-3">
+                      {sec.questions.map((qp, qIdx) => {
+                        const qpKey = `${activePaper.resourceId}::${sIdx}::${qIdx}`;
+                        const chosen = paperSelections[qpKey];
+                        const showSug = Boolean(revealedPaperAnswers[qpKey]);
+                        return (
+                          <div
+                            key={qpKey}
+                            className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-3.5 space-y-2.5"
+                          >
+                            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              <span className="font-mono-num text-indigo-600 dark:text-indigo-400 mr-1.5">
+                                {qp.number}
+                              </span>
+                              {qp.prompt}
+                            </div>
+
+                            {qp.options && qp.options.length > 0 && (
+                              <div className="flex flex-wrap gap-2">
+                                {qp.options.map((opt) => (
+                                  <button
+                                    key={opt}
+                                    type="button"
+                                    onClick={() =>
+                                      setPaperSelections((prev) => ({ ...prev, [qpKey]: opt }))
+                                    }
+                                    className={`px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${
+                                      chosen === opt
+                                        ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-200 font-semibold'
+                                        : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-indigo-400'
+                                    }`}
+                                  >
+                                    {opt}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                              {qp.skillsTested ? (
+                                <span className="text-slate-500 dark:text-slate-400">
+                                  Skill tested: {qp.skillsTested}
+                                </span>
+                              ) : (
+                                <span />
+                              )}
+                              {qp.suggestedAnswer && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setRevealedPaperAnswers((prev) => ({
+                                      ...prev,
+                                      [qpKey]: !prev[qpKey],
+                                    }))
+                                  }
+                                  className="text-indigo-600 dark:text-indigo-400 font-medium hover:underline cursor-pointer"
+                                >
+                                  {showSug ? 'Hide Suggested Answer' : 'Show Suggested Answer'}
+                                </button>
+                              )}
+                            </div>
+
+                            {showSug && qp.suggestedAnswer && (
+                              <div className="text-xs text-emerald-900 dark:text-emerald-200 bg-emerald-50/80 dark:bg-emerald-950/30 rounded-lg px-3 py-2 border border-emerald-200 dark:border-emerald-900">
+                                <strong>Suggested Answer:</strong> {qp.suggestedAnswer}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {libraryMode === 'chapters' && (
@@ -706,210 +1426,60 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({ onNavigate }) => {
       )}
 
       {libraryMode === 'syllabus' && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-slate-600 dark:text-slate-400">
-              <tr>
-                <th className="px-4 py-3 font-medium">Class</th>
-                <th className="px-4 py-3 font-medium">Book & Board</th>
-                <th className="px-4 py-3 font-medium">Ch</th>
-                <th className="px-4 py-3 font-medium">Chapter Title & Theme</th>
-                <th className="px-4 py-3 font-medium">Learning Outcome</th>
-                <th className="px-4 py-3 font-medium text-right">Study</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {syllabusEntries.map((entry) => (
-                <tr key={entry.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
-                  <td className="px-4 py-3 font-mono-num font-semibold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
-                    Class {entry.grade}
-                  </td>
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    <div className="font-medium text-slate-900 dark:text-slate-100">{entry.bookTitle}</div>
-                    <div className="text-[11px] text-slate-500">{entry.subject} · {entry.board}</div>
-                  </td>
-                  <td className="px-4 py-3 font-mono-num text-slate-600 dark:text-slate-400">{entry.chapterNumber}</td>
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-slate-900 dark:text-slate-100">{entry.title}</div>
-                    <div className="text-[11px] text-slate-500">{entry.unit ? `${entry.unit} · ` : ''}{entry.theme}</div>
-                  </td>
-                  <td className="px-4 py-3 text-slate-600 dark:text-slate-300 max-w-xs">{entry.keyOutcome}</td>
-                  <td className="px-4 py-3 text-right whitespace-nowrap space-x-2">
-                    {entry.linkedLessonId && (
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('classroom', { lessonId: entry.linkedLessonId })}
-                        className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline cursor-pointer"
-                      >
-                        Class
-                      </button>
-                    )}
-                    {entry.linkedChapterId && (
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('assessments', { chapterId: entry.linkedChapterId })}
-                        className="text-emerald-700 dark:text-emerald-400 font-semibold hover:underline cursor-pointer"
-                      >
-                        Quiz
-                      </button>
-                    )}
-                  </td>
+        <div className="space-y-3">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-slate-600 dark:text-slate-400">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Class</th>
+                  <th className="px-4 py-3 font-medium">Book & Board</th>
+                  <th className="px-4 py-3 font-medium">Ch</th>
+                  <th className="px-4 py-3 font-medium">Chapter Title & Theme</th>
+                  <th className="px-4 py-3 font-medium">Learning Outcome</th>
+                  <th className="px-4 py-3 font-medium text-right">Study</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {libraryMode === 'scert' && (
-        <div className="space-y-4">
-          {/* Official SCERT filter bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex flex-wrap gap-1.5">
-              {([
-                { id: 'all', label: `All (${SCERT_CLASS1_RESOURCES.length})` },
-                { id: 'textbook', label: 'Textbooks (8)' },
-                { id: 'question_paper', label: 'Question Papers (4)' },
-              ] as const).map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setScertCategory(cat.id)}
-                  className={`px-3 py-1.5 rounded-lg font-medium border cursor-pointer ${
-                    scertCategory === cat.id
-                      ? 'bg-emerald-600 text-white border-emerald-600'
-                      : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 bg-white dark:bg-[#151C30]'
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900">
-              {['all', 'Mathematics', 'English', 'ICT', 'Malayalam', 'Arabic'].map((sub) => (
-                <button
-                  key={sub}
-                  type="button"
-                  onClick={() => setScertSubject(sub)}
-                  className={`px-2.5 py-1 rounded-lg font-medium cursor-pointer ${
-                    scertSubject === sub
-                      ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  {sub === 'all' ? 'All Subjects' : sub}
-                </button>
-              ))}
-            </div>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {syllabusEntries.map((entry) => (
+                  <tr key={entry.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                    <td className="px-4 py-3 font-mono-num font-semibold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
+                      Class {entry.grade}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <div className="font-medium text-slate-900 dark:text-slate-100">{entry.bookTitle}</div>
+                      <div className="text-[11px] text-slate-500">{entry.subject} · {entry.board}</div>
+                    </td>
+                    <td className="px-4 py-3 font-mono-num text-slate-600 dark:text-slate-400">{entry.chapterNumber}</td>
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-slate-900 dark:text-slate-100">{entry.title}</div>
+                      <div className="text-[11px] text-slate-500">{entry.unit ? `${entry.unit} · ` : ''}{entry.theme}</div>
+                    </td>
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300 max-w-xs">{entry.keyOutcome}</td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                      {entry.linkedLessonId && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('classroom', { lessonId: entry.linkedLessonId })}
+                          className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline cursor-pointer"
+                        >
+                          Class
+                        </button>
+                      )}
+                      {entry.linkedChapterId && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('assessments', { chapterId: entry.linkedChapterId })}
+                          className="text-emerald-700 dark:text-emerald-400 font-semibold hover:underline cursor-pointer"
+                        >
+                          Quiz
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">{SCERT_SOURCE_NOTICE}</p>
-
-          {/* Inline PDF Preview Panel */}
-          {previewPdf && (
-            <div className="rounded-xl border border-indigo-300 dark:border-indigo-800 bg-white dark:bg-[#151C30] overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">{previewPdf.title}</div>
-                  <div className="text-[11px] text-slate-500">
-                    If the PDF viewer appears blank due to browser embedding policies, click Open Official PDF.
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <a
-                    href={previewPdf.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Open Official PDF
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewPdf(null)}
-                    aria-label="Close PDF preview"
-                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-              <iframe
-                title={previewPdf.title}
-                src={previewPdf.url}
-                className="w-full h-[540px] bg-slate-100 dark:bg-slate-900"
-              />
-            </div>
-          )}
-
-          {/* Resource Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {scertItems.map((item) => (
-              <div
-                key={item.id}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-semibold text-indigo-600 dark:text-indigo-400">
-                      Class 1 · {item.subject} · {item.category === 'question_paper' ? 'Question Paper' : 'Textbook'}
-                    </span>
-                    <span className="text-slate-500">{item.medium}</span>
-                  </div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{item.title}</h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{item.summary}</p>
-                  {item.units && item.units.length > 0 && (
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Units: {item.units.join(' · ')}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <a
-                    href={item.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Open PDF
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewPdf(item)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-                  >
-                    <FileText className="h-3.5 w-3.5" />
-                    Preview Here
-                  </button>
-                  {item.linkedLessonId && (
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('classroom', { lessonId: item.linkedLessonId })}
-                      className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
-                    >
-                      <Play className="h-3 w-3" />
-                      AI Class
-                    </button>
-                  )}
-                  {item.linkedChapterId && (
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('assessments', { chapterId: item.linkedChapterId })}
-                      className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
-                    >
-                      <ClipboardCheck className="h-3 w-3" />
-                      Quiz
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-
           <div className="text-[11px] text-slate-500 dark:text-slate-400">{PRIMARY_SYLLABUS_NOTICE}</div>
         </div>
       )}
@@ -1002,7 +1572,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ mastery, studyData, 
       </div>
 
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-3">
-        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Weekly Study Minutes (Demo History)</h2>
+        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Weekly Study Minutes (7-Day Log)</h2>
         <div className="h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={studyData}>
@@ -1124,7 +1694,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
 interface SettingsViewProps {
   settings: PersistedEduNovaState['settings'];
   onUpdateSettings: (patch: Partial<PersistedEduNovaState['settings']>) => void;
-  onResetDemo: () => void;
+  onResetWorkspace: () => void;
 }
 
 const THEMES: { id: ThemePreset; label: string; color: string }[] = [
@@ -1136,7 +1706,7 @@ const THEMES: { id: ThemePreset; label: string; color: string }[] = [
   { id: 'minimal', label: 'Minimal Slate', color: '#1E293B' },
 ];
 
-export const SettingsView: React.FC<SettingsViewProps> = ({ settings, onUpdateSettings, onResetDemo }) => (
+export const SettingsView: React.FC<SettingsViewProps> = ({ settings, onUpdateSettings, onResetWorkspace }) => (
   <div className="space-y-5 max-w-3xl animate-fade-up">
     <div>
       <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Learning Preferences & Accessibility</h1>
@@ -1196,15 +1766,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, onUpdateSe
 
       <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4">
         <div>
-          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Reset Local Demo Data</div>
-          <div className="text-xs text-slate-500">Restore sample progress, notes, and attempts to initial demo defaults.</div>
+          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Reset Local Workspace Data</div>
+          <div className="text-xs text-slate-500">Restore initial curriculum workspace state, sample progress, and notes.</div>
         </div>
         <button
           type="button"
-          onClick={onResetDemo}
+          onClick={onResetWorkspace}
           className="px-4 py-2 text-xs font-medium rounded-lg border border-rose-200 text-rose-700 dark:border-rose-900 dark:text-rose-300 cursor-pointer hover:bg-rose-50 dark:hover:bg-rose-950/40"
         >
-          Reset Demo
+          Reset Workspace
         </button>
       </div>
     </div>

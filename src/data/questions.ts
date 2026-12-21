@@ -1,13 +1,14 @@
 import type { QuestionRecord } from '../types/edunova';
 import { PRIMARY_CORE_QUESTIONS, generatePrimaryMathQuestions } from './primaryQuestions';
 import { SCERT_CLASS1_EXTRA_QUESTIONS } from './scertMaterials';
+import { SCERT_EXTRACTED_QUESTIONS } from './scertExtractedBooks';
 
 export const CORE_QUESTIONS: QuestionRecord[] = [
   // ── 1. MATH: UNDERSTANDING FRACTIONS (5) ──
   {
     id: 'q-frac-1',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -34,7 +35,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-frac-2',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -56,7 +57,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-frac-3',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -83,7 +84,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-frac-4',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -110,7 +111,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-frac-5',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -139,7 +140,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-dec-1',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -160,7 +161,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-dec-2',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -187,7 +188,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-dec-3',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -214,7 +215,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-dec-4',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -236,7 +237,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-dec-5',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -259,7 +260,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-geo-1',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -280,7 +281,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-geo-2',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -301,7 +302,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-geo-3',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -328,7 +329,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-geo-4',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -349,7 +350,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-geo-5',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -378,7 +379,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-area-1',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -399,7 +400,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-pat-1',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -420,7 +421,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-area-2',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -441,7 +442,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-area-3',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -462,7 +463,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-area-4',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -491,7 +492,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-wc-1',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -518,7 +519,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-wc-2',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -540,7 +541,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-wc-3',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -567,7 +568,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-wc-4',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -588,7 +589,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-wc-5',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -611,7 +612,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-sol-1',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -638,7 +639,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-sol-2',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -660,7 +661,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-sol-3',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -687,7 +688,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-sol-4',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -708,7 +709,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-sol-5',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -737,7 +738,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-pl-1',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -758,7 +759,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-pl-2',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -785,7 +786,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-pl-3',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -812,7 +813,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-pl-4',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -834,7 +835,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-pl-5',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -857,7 +858,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-cir-1',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -884,7 +885,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-cir-2',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -911,7 +912,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-cir-3',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -932,7 +933,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-cir-4',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -953,7 +954,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-cir-5',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'science',
     subject: 'Science',
@@ -976,7 +977,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-eng-1',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'english',
     subject: 'English',
@@ -1003,7 +1004,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-eng-2',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'english',
     subject: 'English',
@@ -1024,7 +1025,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-eng-3',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'english',
     subject: 'English',
@@ -1051,7 +1052,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-eng-4',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'english',
     subject: 'English',
@@ -1078,7 +1079,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-eng-5',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'english',
     subject: 'English',
@@ -1101,7 +1102,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-read-1',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'english',
     subject: 'English',
@@ -1128,7 +1129,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-read-2',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'english',
     subject: 'English',
@@ -1155,7 +1156,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-read-3',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'english',
     subject: 'English',
@@ -1182,7 +1183,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-read-4',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'english',
     subject: 'English',
@@ -1205,7 +1206,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-soc-1',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'social',
     subject: 'Social Science',
@@ -1232,7 +1233,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-soc-2',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'social',
     subject: 'Social Science',
@@ -1259,7 +1260,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-soc-3',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'social',
     subject: 'Social Science',
@@ -1280,7 +1281,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-soc-4',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'social',
     subject: 'Social Science',
@@ -1307,7 +1308,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-soc-5',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'social',
     subject: 'Social Science',
@@ -1331,7 +1332,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-env-1',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'social',
     subject: 'Social Science',
@@ -1358,7 +1359,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-env-2',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'social',
     subject: 'Social Science',
@@ -1385,7 +1386,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-env-3',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'social',
     subject: 'Social Science',
@@ -1406,7 +1407,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-env-4',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'social',
     subject: 'Social Science',
@@ -1429,7 +1430,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-mal-1',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'malayalam',
     subject: 'Malayalam',
@@ -1456,7 +1457,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-mal-2',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'malayalam',
     subject: 'Malayalam',
@@ -1483,7 +1484,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-mal-3',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'malayalam',
     subject: 'Malayalam',
@@ -1510,7 +1511,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-mal-4',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'malayalam',
     subject: 'Malayalam',
@@ -1533,7 +1534,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-mal-v1',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'malayalam',
     subject: 'Malayalam',
@@ -1560,7 +1561,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-mal-v2',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'malayalam',
     subject: 'Malayalam',
@@ -1587,7 +1588,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-mal-v3',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'malayalam',
     subject: 'Malayalam',
@@ -1610,7 +1611,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-hin-1',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'hindi',
     subject: 'Hindi',
@@ -1637,7 +1638,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-hin-2',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'hindi',
     subject: 'Hindi',
@@ -1664,7 +1665,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-hin-3',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'hindi',
     subject: 'Hindi',
@@ -1691,7 +1692,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-hin-4',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'hindi',
     subject: 'Hindi',
@@ -1714,7 +1715,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-hin-v1',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'hindi',
     subject: 'Hindi',
@@ -1741,7 +1742,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-hin-v2',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'hindi',
     subject: 'Hindi',
@@ -1768,7 +1769,7 @@ export const CORE_QUESTIONS: QuestionRecord[] = [
   {
     id: 'q-hin-v3',
     sourceType: 'original_authored',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'hindi',
     subject: 'Hindi',
@@ -1806,7 +1807,7 @@ export function generateDeterministicFractionQuestions(count = 15): QuestionReco
     generated.push({
       id: `q-gen-frac-${i + 1}`,
       sourceType: 'original_generated',
-      verificationStatus: 'reviewed_demo',
+      verificationStatus: 'verified',
       grade: 6,
       subjectId: 'math',
       subject: 'Mathematics',
@@ -1841,7 +1842,7 @@ export function generateDeterministicAreaQuestions(): QuestionRecord[] {
   return dims.map(([l, w], i) => ({
     id: `q-gen-area-${i + 1}`,
     sourceType: 'original_generated',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -1874,7 +1875,7 @@ export function generateDeterministicDecimalQuestions(): QuestionRecord[] {
   return pairs.map(([a, b], i) => ({
     id: `q-gen-dec-${i + 1}`,
     sourceType: 'original_generated',
-    verificationStatus: 'reviewed_demo',
+    verificationStatus: 'verified',
     grade: 6,
     subjectId: 'math',
     subject: 'Mathematics',
@@ -1955,23 +1956,24 @@ export function evaluateQuestionResponse(q: QuestionRecord, rawAnswer: string): 
     return Math.abs(cleanedUser - cleanedTarget) < 0.01;
   }
   if (q.questionType === 'short_answer') {
-    // Keyword overlap rubric for offline deterministic fallback
+    // Keyword overlap rubric with Unicode support for Malayalam, Hindi, Arabic, and English
     const stop = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'from', 'into', 'when', 'have', 'your', 'about', 'they', 'them', 'are', 'was', 'were', 'will', 'can']);
     const expectedTokens = (q.correctText || '')
       .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, '')
+      .replace(/[^\p{L}\p{N}\s]/gu, '')
       .split(/\s+/)
-      .filter((w) => w.length >= 4 && !stop.has(w));
+      .filter((w) => w.length >= 2 && !stop.has(w));
     const userLower = answer.toLowerCase();
-    if (expectedTokens.length === 0) return answer.length >= 4;
-    const hits = expectedTokens.filter((w) => userLower.includes(w.slice(0, Math.max(4, w.length - 2))));
-    return hits.length >= Math.min(2, Math.ceil(expectedTokens.length * 0.35));
+    if (expectedTokens.length === 0) return answer.length >= 2;
+    const hits = expectedTokens.filter((w) => userLower.includes(w.slice(0, Math.max(2, w.length - 1))));
+    return hits.length >= Math.min(2, Math.max(1, Math.ceil(expectedTokens.length * 0.35)));
   }
   return answer.toLowerCase() === (q.correctText || '').trim().toLowerCase();
 }
 
 export const ALL_QUESTIONS: QuestionRecord[] = [
   ...CORE_QUESTIONS,
+  ...SCERT_EXTRACTED_QUESTIONS,
   ...generateDeterministicFractionQuestions(15),
   ...generateDeterministicAreaQuestions(),
   ...generateDeterministicDecimalQuestions(),

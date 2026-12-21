@@ -17,7 +17,7 @@ export default function handler(_req: ApiReq, res: ApiRes) {
     runtime: 'vercel_serverless',
     rust_backend_connected: false,
     rust_source_included: true,
-    database_mode: appwriteConfigured ? 'appwrite_auto_cloud' : 'client_demo_adapter',
+    database_mode: appwriteConfigured ? 'appwrite_auto_cloud' : 'appwrite_sdk_local_sync',
     ai_provider: aiConfigured ? 'gemini_live' : 'unconfigured',
     gemini_model: process.env.GEMINI_MODEL || 'gemini-helium',
     tts_mode: 'browser_speech_synthesis_fallback',

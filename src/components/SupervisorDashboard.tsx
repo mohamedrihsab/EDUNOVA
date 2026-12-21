@@ -54,7 +54,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
   const [showAddStudent, setShowAddStudent] = useState(false);
   const [newStuName, setNewStuName] = useState('');
   const [newStuGrade, setNewStuGrade] = useState(1);
-  const [newStuBoard, setNewStuBoard] = useState('NCERT / CBSE (Demo Profile)');
+  const [newStuBoard, setNewStuBoard] = useState('NCERT / CBSE');
 
   const exportCsv = () => {
     const rows = [
@@ -172,8 +172,8 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
             <option value={6}>Class 6</option>
           </select>
           <select value={newStuBoard} onChange={(e) => setNewStuBoard(e.target.value)} className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
-            <option value="NCERT / CBSE (Demo Profile)">NCERT / CBSE</option>
-            <option value="Kerala State SCERT (Demo Profile)">Kerala State SCERT</option>
+            <option value="NCERT / CBSE">NCERT / CBSE</option>
+            <option value="Kerala State SCERT">Kerala State SCERT</option>
           </select>
           <button type="submit" className="px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white cursor-pointer">
             Create Profile
@@ -186,7 +186,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4">
           <div className="text-xs text-slate-500 dark:text-slate-400">Weekly study time</div>
           <div className="text-2xl font-bold font-mono-num text-slate-900 dark:text-white mt-1">{totalMinutes}m</div>
-          <div className="text-[11px] text-slate-500 mt-1">Demo weekly log</div>
+          <div className="text-[11px] text-slate-500 mt-1">7-day study log</div>
         </div>
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4">
           <div className="text-xs text-slate-500 dark:text-slate-400">Assessments completed</div>

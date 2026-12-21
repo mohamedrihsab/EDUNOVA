@@ -23,7 +23,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { LESSONS } from '../data/lessons';
-import { DEMO_CONTENT_NOTICE } from '../data/curriculum';
+import { CURRICULUM_EDITION_NOTICE, SCERT_FLAT_CHAPTERS } from '../data/curriculum';
 import { askAiTutor, fetchChapterPack, type ChapterPackPreview } from '../services/apiClient';
 import { normalizeForSpeech, selectPreferredIndianFemaleVoice } from '../utils/speechNormalizer';
 import { InteractiveBlackboard } from './InteractiveBlackboard';
@@ -142,6 +142,12 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
   }, [isClass1, class1Lessons, lesson.lessonId]);
 
   const activePrompts = isClass1 ? CLASS1_QUICK_PROMPTS : QUICK_PROMPTS;
+  const matchedConvertedChapters = useMemo(() => {
+    if (!isClass1) return [];
+    return SCERT_FLAT_CHAPTERS.filter(
+      (item) => item.linkedChapterId === lesson.chapterId || item.linkedLessonId === lesson.lessonId,
+    );
+  }, [isClass1, lesson.chapterId, lesson.lessonId]);
 
   // Reset timeline when switching lessons
   useEffect(() => {
@@ -357,8 +363,8 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
             {currentBlock.title}
           </h1>
-          <p className="text-xs text-amber-700 dark:text-amber-400 mt-1">
-            {DEMO_CONTENT_NOTICE}
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            {CURRICULUM_EDITION_NOTICE}
           </p>
         </div>
 
@@ -781,6 +787,45 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Converted SCERT Class 1 Textbook Chapters Linked to this Lesson */}
+          {matchedConvertedChapters.length > 0 && (
+            <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-900/60 bg-white dark:bg-[#151C30] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-slate-100">
+                  <BookOpen className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  Converted SCERT Textbook Chapters ({matchedConvertedChapters.length})
+                </div>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Full chapter-wise data · No PDF download needed
+                </span>
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2 max-h-64 overflow-y-auto pr-1">
+                {matchedConvertedChapters.map((entry) => (
+                  <div
+                    key={entry.chapter.id}
+                    className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+                      <span>{entry.bookTitle} · Unit {entry.unitNumber}</span>
+                      <span className="font-mono-num text-slate-500">pp. {entry.chapter.pageRange}</span>
+                    </div>
+                    <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                      Ch {entry.chapter.chapterNumber}: {entry.chapter.title}
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
+                      {entry.chapter.summary}
+                    </p>
+                    {entry.chapter.activities[0] && (
+                      <div className="text-[11px] text-emerald-700 dark:text-emerald-300 pt-0.5 line-clamp-1">
+                        Activity: {entry.chapter.activities[0]}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

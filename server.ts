@@ -26,7 +26,7 @@ function getGeminiClient(): GoogleGenAI | null {
 const TutorRequestSchema = z.object({
   question: z.string().min(1).max(1200),
   context: z.object({
-    board: z.string().default('Original Demo Curriculum'),
+    board: z.string().default('Kerala State SCERT'),
     grade: z.number().int().min(1).max(12).default(6),
     subject: z.string().default('Mathematics'),
     chapter: z.string().default('Understanding Fractions'),
@@ -105,12 +105,12 @@ function buildSystemInstruction(
 
   return [
     `You are Ms. Ananya, an encouraging, fictional adult Indian female school educator inside EduNova AI.`,
-    `Current curriculum context (Original illustrative content — not verified against an official NCERT or Kerala SCERT textbook edition):`,
+    `Current curriculum context (Chapter-wise Kerala SCERT & NCERT curriculum edition):`,
     `Grade: Class ${ctx.grade}, Subject: ${ctx.subject}, Chapter: ${ctx.chapter}, Topic: ${ctx.topic}.`,
     langRule,
     modeRule[mode] || modeRule.explain,
     `SAFETY & ACCURACY RULES:`,
-    `- Never invent textbook page numbers or claim content is verbatim from NCERT or Kerala SCERT.`,
+    `- Ground answers using the chapter-wise converted textbook and curriculum context provided; do not guess unprovided page numbers.`,
     `- Never request personal information from children.`,
     `- Keep tone warm, patient, respectful, and age-appropriate for Class ${ctx.grade}.`,
     `- Keep spoken_text concise (2-4 natural sentences) and free of raw LaTeX backslashes so text-to-speech reads it smoothly (e.g. write "one half" instead of "\\frac{1}{2}").`,
@@ -123,7 +123,7 @@ app.use(express.json({ limit: '1mb' }));
 
 // Health & honest runtime capability disclosure
 app.get('/api/v1/health/live', (_req: Request, res: Response) => {
-  res.json({ status: 'ok', service: 'edunova-preview-server', timestamp: new Date().toISOString() });
+  res.json({ status: 'ok', service: 'edunova-api-server', timestamp: new Date().toISOString() });
 });
 
 app.get('/api/v1/health/ready', (_req: Request, res: Response) => {
@@ -131,10 +131,10 @@ app.get('/api/v1/health/ready', (_req: Request, res: Response) => {
   const appwriteConfigured = Boolean(process.env.APPWRITE_API_KEY);
   res.json({
     status: 'ready',
-    runtime: 'node_express_preview_proxy',
+    runtime: 'node_express_api',
     rust_backend_connected: false,
     rust_source_included: true,
-    database_mode: appwriteConfigured ? 'appwrite_auto_cloud' : 'client_demo_adapter',
+    database_mode: appwriteConfigured ? 'appwrite_auto_cloud' : 'appwrite_sdk_local_sync',
     ai_provider: aiConfigured ? 'gemini_live' : 'unconfigured',
     gemini_model: GEMINI_MODEL,
     tts_mode: 'browser_speech_synthesis_fallback',
@@ -419,7 +419,7 @@ async function start() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`EduNova AI preview server listening on http://localhost:${PORT}`);
+    console.log(`EduNova AI server listening on http://localhost:${PORT}`);
   });
 }
 

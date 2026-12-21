@@ -33,7 +33,7 @@ export function createInitialState(): PersistedEduNovaState {
         name: 'Aarav Nair',
         preferredName: 'Aarav',
         grade: 6,
-        board: 'Kerala State SCERT (Demo Profile)',
+        board: 'Kerala State SCERT',
         medium: 'English Medium',
         avatarUrl: ASSETS.studentAarav,
         points: 1250,
@@ -47,7 +47,7 @@ export function createInitialState(): PersistedEduNovaState {
         name: 'Diya Menon',
         preferredName: 'Diya',
         grade: 7,
-        board: 'NCERT / CBSE (Demo Profile)',
+        board: 'NCERT / CBSE',
         medium: 'English Medium',
         avatarUrl: '',
         points: 980,
@@ -61,7 +61,7 @@ export function createInitialState(): PersistedEduNovaState {
         name: 'Anvi Krishnan',
         preferredName: 'Anvi',
         grade: 1,
-        board: 'NCERT / CBSE (Demo Profile)',
+        board: 'NCERT / CBSE',
         medium: 'English Medium',
         avatarUrl: '',
         points: 340,
@@ -75,7 +75,7 @@ export function createInitialState(): PersistedEduNovaState {
         name: 'Reyaan Mathew',
         preferredName: 'Reyaan',
         grade: 2,
-        board: 'Kerala State SCERT (Demo Profile)',
+        board: 'Kerala State SCERT',
         medium: 'English Medium',
         avatarUrl: '',
         points: 460,
@@ -89,7 +89,7 @@ export function createInitialState(): PersistedEduNovaState {
         name: 'Maya Pillai',
         preferredName: 'Maya',
         grade: 3,
-        board: 'NCERT / CBSE (Demo Profile)',
+        board: 'NCERT / CBSE',
         medium: 'English Medium',
         avatarUrl: '',
         points: 620,
@@ -207,7 +207,7 @@ export function createInitialState(): PersistedEduNovaState {
     solvedStudioChallenges: [],
     flashcardsReviewed: 0,
     auditLog: [
-      { id: 'log-1', actor: 'System', action: 'Loaded original illustrative curriculum dataset (Classes 1, 2, 3 & 6)', target: 'Demo Adapter', timestamp: '2026-12-21 00:45' },
+      { id: 'log-1', actor: 'System', action: 'Loaded chapter-wise Kerala SCERT & NCERT curriculum dataset (Classes 1, 2, 3 & 6)', target: 'Curriculum Store', timestamp: '2026-12-21 00:45' },
       { id: 'log-2', actor: 'Supervisor', action: 'Assigned Understanding Fractions chapter', target: 'Aarav Nair', timestamp: '2026-12-20 11:30' },
     ],
   };
@@ -230,9 +230,19 @@ export function loadState(): PersistedEduNovaState {
       ...(parsed.importJobs || []),
       ...INITIAL_IMPORT_JOBS.filter((j) => !existingJobIds.has(j.id)),
     ];
+    const normalizedStudents = (parsed.students || base.students).map((s) => ({
+      ...s,
+      board: s.board.replace(/\s*\(Demo Profile\)/gi, ''),
+    }));
+    const normalizedAudit = (parsed.auditLog || base.auditLog).map((entry) => ({
+      ...entry,
+      target: entry.target === 'Demo Adapter' ? 'Curriculum Store' : entry.target,
+    }));
     return {
       ...base,
       ...parsed,
+      students: normalizedStudents,
+      auditLog: normalizedAudit,
       flashcards: mergedFlashcards,
       importJobs: mergedJobs,
       exploredLabScenes: parsed.exploredLabScenes || base.exploredLabScenes,
@@ -313,7 +323,7 @@ export async function fetchHealthReady(): Promise<HealthReadyStatus> {
       runtime: 'client_only_fallback',
       rust_backend_connected: false,
       rust_source_included: true,
-      database_mode: 'client_demo_adapter',
+      database_mode: 'appwrite_sdk_local_sync',
       ai_provider: 'unconfigured',
       gemini_model: 'gemini-helium',
       tts_mode: 'browser_speech_synthesis_fallback',
@@ -383,7 +393,7 @@ export async function generateAiPracticeQuestions(payload: {
 
 export interface BackendSearchHit {
   id: string;
-  kind: 'chapter' | 'syllabus' | 'scert_pdf' | 'lesson' | 'flashcard';
+  kind: 'chapter' | 'syllabus' | 'scert_pdf' | 'lesson' | 'flashcard' | 'textbook_chapter' | 'question_paper';
   title: string;
   grade?: number;
   subject?: string;

@@ -489,7 +489,11 @@ export default function App() {
                     : 'Super Admin'}
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                {state.activeRole === 'student' ? `Class ${activeStudent.grade} · Demo` : 'Demo Role'}
+                {state.activeRole === 'student'
+                  ? `Class ${activeStudent.grade} · ${activeStudent.board}`
+                  : state.activeRole === 'supervisor'
+                    ? 'Supervisor Portal'
+                    : 'Platform Admin'}
               </div>
             </div>
           </div>
@@ -569,7 +573,7 @@ export default function App() {
                   className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   <GraduationCap className="h-4 w-4" />
-                  Preview Student View
+                  Student View
                 </button>
               </>
             )}
@@ -590,19 +594,19 @@ export default function App() {
                   className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   <GraduationCap className="h-4 w-4" />
-                  Preview Student View
+                  Student View
                 </button>
               </>
             )}
           </nav>
 
-          {/* Quiet Demo Mode Note */}
+          {/* System Status */}
           <div className="pt-4 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 space-y-1 px-2">
-            <div className="font-medium text-slate-700 dark:text-slate-300">Demo Preview Mode</div>
+            <div className="font-medium text-slate-700 dark:text-slate-300">System Status</div>
             <p className="leading-snug">
-              AI tutor: {health?.ai_provider === 'gemini_live' ? 'Live Gemini proxy' : 'Key not set'}.
+              AI tutor: {health?.ai_provider === 'gemini_live' ? 'Live Gemini' : 'Key not set'}.
             </p>
-            <p className="leading-snug">Rust backend source: apps/api/</p>
+            <p className="leading-snug">Textbooks: 8 Converted (101 Ch)</p>
           </div>
         </aside>
 
@@ -736,7 +740,7 @@ export default function App() {
               onUpdateSettings={(patch) =>
                 setState((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }))
               }
-              onResetDemo={() => setState(createInitialState())}
+              onResetWorkspace={() => setState(createInitialState())}
             />
           )}
         </main>

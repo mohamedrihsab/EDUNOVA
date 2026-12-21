@@ -42,6 +42,8 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
   const [startedAt, setStartedAt] = useState<number>(Date.now());
   const [lastAttempt, setLastAttempt] = useState<AssessmentAttempt | null>(null);
 
+  const [questionLimit, setQuestionLimit] = useState<'6' | '10' | 'all'>('10');
+
   const chapter = CHAPTERS.find((c) => c.id === selectedChapterId) || CHAPTERS[0];
   const visibleChapters = CHAPTERS.filter((c) => {
     const matchGrade = selectedGrade === 'all' || c.grade === selectedGrade;
@@ -49,11 +51,18 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
     return matchGrade && matchSub;
   });
 
+  const chapterBankCount = useMemo(() => {
+    const bank = [...ALL_QUESTIONS, ...customQuestions];
+    return bank.filter((q) => q.chapterId === selectedChapterId).length;
+  }, [selectedChapterId, customQuestions]);
+
   const quizQuestions = useMemo(() => {
     const bank = [...ALL_QUESTIONS, ...customQuestions];
     const forChapter = bank.filter((q) => q.chapterId === selectedChapterId);
-    return forChapter.length > 0 ? forChapter.slice(0, 6) : bank.slice(0, 5);
-  }, [selectedChapterId, customQuestions]);
+    const source = forChapter.length > 0 ? forChapter : bank.slice(0, 5);
+    if (questionLimit === 'all') return source;
+    return source.slice(0, questionLimit === '10' ? 10 : 6);
+  }, [selectedChapterId, customQuestions, questionLimit]);
 
   const startQuiz = () => {
     const initSeq: Record<string, string> = {};
@@ -129,7 +138,7 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
             Intelligent Assessment Engine
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            {ALL_QUESTIONS.length + customQuestions.length} total questions across all 16 chapters · Exact fractions, sequences, numerical & short answers.
+            {ALL_QUESTIONS.length + customQuestions.length} total questions across {CHAPTERS.length} chapters · Includes extracted SCERT Class 1 textbook questions.
           </p>
         </div>
 
@@ -237,9 +246,21 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-              <div className="text-xs text-slate-600 dark:text-slate-400">
-                Selected: <strong className="text-slate-900 dark:text-slate-100">{chapter.title}</strong> · {quizQuestions.length} questions ·{' '}
-                {quizQuestions.reduce((acc, q) => acc + q.marks, 0)} marks
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
+                <span>
+                  Selected: <strong className="text-slate-900 dark:text-slate-100">{chapter.title}</strong> · {quizQuestions.length} of {chapterBankCount || quizQuestions.length} questions ·{' '}
+                  {quizQuestions.reduce((acc, q) => acc + q.marks, 0)} marks
+                </span>
+                <select
+                  aria-label="Quiz length"
+                  value={questionLimit}
+                  onChange={(e) => setQuestionLimit(e.target.value as '6' | '10' | 'all')}
+                  className="px-2.5 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+                >
+                  <option value="6">Quick (6 Qs)</option>
+                  <option value="10">Standard (10 Qs)</option>
+                  <option value="all">All ({chapterBankCount} Qs)</option>
+                </select>
               </div>
               <button
                 type="button"
