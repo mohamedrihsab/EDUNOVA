@@ -242,6 +242,124 @@ export function filterScertMaterials(filters: {
   });
 }
 
+export interface ChapterCatalogItem {
+  id: string;
+  grade: number;
+  subjectId: string;
+  subject: string;
+  number: number;
+  title: string;
+  durationMinutes: number;
+  topicsCount: number;
+  vocabCount: number;
+  lessonsCount: number;
+  questionsCount: number;
+  flashcardsCount: number;
+  syllabusLinksCount: number;
+  referenceUrlsCount: number;
+  estimatedPackKb: number;
+  pdfStored: false;
+}
+
+export interface ChapterWisePack {
+  chapter: ChapterRecord & { subjectName: string };
+  syllabus_alignment: SyllabusIndexEntry[];
+  lessons: StructuredLesson[];
+  flashcards: typeof INITIAL_FLASHCARDS;
+  questions: Array<
+    QuestionRecord | Omit<QuestionRecord, 'correctOptionId' | 'correctText' | 'correctFraction' | 'correctSequence'>
+  >;
+  reference_urls: Array<{ title: string; category: 'textbook' | 'question_paper'; url: string }>;
+  pdf_stored: false;
+  payload_bytes: number;
+  payload_kb: number;
+}
+
+export function getChapterWiseCatalog(filters: { grade?: number; subjectId?: string } = {}): ChapterCatalogItem[] {
+  return CHAPTERS.filter((ch) => {
+    if (filters.grade && ch.grade !== filters.grade) return false;
+    if (filters.subjectId && ch.subjectId !== filters.subjectId) return false;
+    return true;
+  })
+    .sort((a, b) => a.grade - b.grade || a.subjectId.localeCompare(b.subjectId) || a.number - b.number)
+    .map((ch) => {
+      const subject = SUBJECTS.find((s) => s.id === ch.subjectId)?.name || ch.subjectId;
+      const lessonsCount = LESSONS.filter((l) => l.chapterId === ch.id).length;
+      const questionsCount = ALL_QUESTIONS.filter((q) => q.chapterId === ch.id).length;
+      const flashcardsCount = INITIAL_FLASHCARDS.filter((f) => f.chapterId === ch.id).length;
+      const syllabusLinksCount = PRIMARY_SYLLABUS_DIRECTORY.filter((s) => s.linkedChapterId === ch.id).length;
+      const referenceUrlsCount = SCERT_CLASS1_RESOURCES.filter((r) => r.linkedChapterId === ch.id).length;
+      const packSize = Buffer.byteLength(
+        JSON.stringify({
+          ch,
+          syllabus: PRIMARY_SYLLABUS_DIRECTORY.filter((s) => s.linkedChapterId === ch.id),
+          lessonsCount,
+          questionsCount,
+          flashcardsCount,
+        }),
+        'utf8',
+      );
+      return {
+        id: ch.id,
+        grade: ch.grade,
+        subjectId: ch.subjectId,
+        subject,
+        number: ch.number,
+        title: ch.title,
+        durationMinutes: ch.durationMinutes,
+        topicsCount: ch.topics.length,
+        vocabCount: ch.keyVocabulary.length,
+        lessonsCount,
+        questionsCount,
+        flashcardsCount,
+        syllabusLinksCount,
+        referenceUrlsCount,
+        estimatedPackKb: Number((packSize / 1024).toFixed(1)),
+        pdfStored: false,
+      };
+    });
+}
+
+export function getChapterWisePack(
+  chapterId: string,
+  options: { includeAnswers?: boolean } = {},
+): ChapterWisePack | null {
+  const ch = CHAPTERS.find((c) => c.id === chapterId);
+  if (!ch) return null;
+
+  const subjectName = SUBJECTS.find((s) => s.id === ch.subjectId)?.name || ch.subjectId;
+  const syllabus_alignment = PRIMARY_SYLLABUS_DIRECTORY.filter((s) => s.linkedChapterId === ch.id);
+  const lessons = LESSONS.filter((l) => l.chapterId === ch.id);
+  const flashcards = INITIAL_FLASHCARDS.filter((f) => f.chapterId === ch.id);
+  const questions = filterQuestions({
+    chapterId: ch.id,
+    limit: 100,
+    includeAnswers: options.includeAnswers,
+  });
+  const reference_urls = SCERT_CLASS1_RESOURCES.filter((r) => r.linkedChapterId === ch.id).map((r) => ({
+    title: r.title,
+    category: r.category,
+    url: r.url,
+  }));
+
+  const basePack = {
+    chapter: { ...ch, subjectName },
+    syllabus_alignment,
+    lessons,
+    flashcards,
+    questions,
+    reference_urls,
+    pdf_stored: false as const,
+  };
+  const payload_bytes = Buffer.byteLength(JSON.stringify(basePack), 'utf8');
+
+  return {
+    ...basePack,
+    payload_bytes,
+    payload_kb: Number((payload_bytes / 1024).toFixed(1)),
+  };
+}
+
 export function filterLessons(filters: {
   grade?: number;
   chapterId?: string;

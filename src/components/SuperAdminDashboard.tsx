@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ASSETS,
   CHAPTERS,
@@ -8,13 +8,17 @@ import {
 } from '../data/curriculum';
 import { ALL_QUESTIONS } from '../data/questions';
 import {
+  fetchChapterCatalog,
+  fetchChapterPack,
   generateAiPracticeQuestions,
   searchBackendCurriculum,
   syncCurriculumToAppwrite,
   type BackendSearchHit,
+  type ChapterCatalogEntry,
+  type ChapterPackPreview,
 } from '../services/apiClient';
 import type { HealthReadyStatus, ImportJobRecord, QuestionRecord } from '../types/edunova';
-import { CheckCircle2, FileUp, Sparkles, Server, AlertCircle, Database, Search } from 'lucide-react';
+import { CheckCircle2, FileUp, Sparkles, Server, AlertCircle, Database, Search, BookOpen } from 'lucide-react';
 
 interface SuperAdminDashboardProps {
   health: HealthReadyStatus | null;
@@ -54,6 +58,39 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   const [kbBusy, setKbBusy] = useState(false);
   const [kbHits, setKbHits] = useState<BackendSearchHit[]>([]);
   const [kbError, setKbError] = useState<string | null>(null);
+  const [catalogGrade, setCatalogGrade] = useState<1 | 2 | 3 | 6>(1);
+  const [catalogItems, setCatalogItems] = useState<ChapterCatalogEntry[]>([]);
+  const [catalogTotalKb, setCatalogTotalKb] = useState(0);
+  const [selectedPack, setSelectedPack] = useState<ChapterPackPreview | null>(null);
+  const [packLoading, setPackLoading] = useState(false);
+
+  useEffect(() => {
+    if (tab !== 'runtime') return;
+    let active = true;
+    fetchChapterCatalog(catalogGrade).then((res) => {
+      if (!active || !res.ok) return;
+      setCatalogItems(res.chapters);
+      setCatalogTotalKb(res.totalKb);
+      if (res.chapters.length > 0 && (!selectedPack || selectedPack.chapter.grade !== catalogGrade)) {
+        setPackLoading(true);
+        fetchChapterPack(res.chapters[0].id).then((pack) => {
+          if (!active) return;
+          setSelectedPack(pack);
+          setPackLoading(false);
+        });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [tab, catalogGrade]);
+
+  const handleInspectChapter = async (chapterId: string) => {
+    setPackLoading(true);
+    const pack = await fetchChapterPack(chapterId);
+    setSelectedPack(pack);
+    setPackLoading(false);
+  };
 
   const handleSyncAppwrite = async () => {
     setSyncBusy(true);
@@ -479,10 +516,11 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
               <div>
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <Database className="h-4 w-4 text-indigo-600" />
-                  Infused Backend Knowledge Index (Express · Vercel · Rust/PostgreSQL)
+                  Chapter-Wise Lightweight Backend (Express · Vercel · Rust/PostgreSQL)
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Served via <span className="font-mono-num">/api/v1/curriculum/*</span> and injected into Gemini AI Tutor grounding automatically.
+                  Zero heavy PDF files stored. Every chapter is served as a compact JSON pack via{' '}
+                  <span className="font-mono-num">/api/v1/curriculum/chapter-pack</span> and grounded into Gemini AI Tutor.
                 </p>
               </div>
               <button
@@ -492,7 +530,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white disabled:opacity-50 cursor-pointer"
               >
                 <Database className="h-3.5 w-3.5" />
-                {syncBusy ? 'Seeding Appwrite...' : 'Seed Appwrite Cloud DB'}
+                {syncBusy ? 'Seeding Chapters...' : 'Seed Chapter Packs to Appwrite'}
               </button>
             </div>
 
@@ -507,10 +545,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                   <div className="text-lg font-bold font-mono-num">{health.curriculum_stats.syllabus_entries_count}</div>
                 </div>
                 <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-3">
-                  <div className="text-slate-500">Samagra PDFs</div>
-                  <div className="text-lg font-bold font-mono-num text-indigo-600 dark:text-indigo-400">
-                    {health.curriculum_stats.scert_pdfs_count}
-                  </div>
+                  <div className="text-slate-500">PDF Files Stored</div>
+                  <div className="text-lg font-bold font-mono-num text-emerald-600 dark:text-emerald-400">0</div>
                 </div>
                 <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-3">
                   <div className="text-slate-500">AI Lessons</div>
@@ -526,6 +562,105 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Chapter-Wise Pack Explorer */}
+            <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  <BookOpen className="h-3.5 w-3.5 text-indigo-600" />
+                  Live Chapter-Wise Pack Inspector ({catalogItems.length} chapters · {catalogTotalKb} KB total)
+                </div>
+                <div className="flex gap-1">
+                  {([1, 2, 3, 6] as const).map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => setCatalogGrade(g)}
+                      className={`px-2.5 py-1 text-[11px] font-medium rounded-md border cursor-pointer ${
+                        catalogGrade === g
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      Class {g}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-5 gap-3">
+                <div className="lg:col-span-2 space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                  {catalogItems.map((ch) => (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() => handleInspectChapter(ch.id)}
+                      className={`w-full text-left rounded-lg border px-3 py-2 text-xs cursor-pointer transition ${
+                        selectedPack?.chapter.id === ch.id
+                          ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
+                          : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/50'
+                      }`}
+                    >
+                      <div className="font-medium text-slate-900 dark:text-slate-100 truncate">{ch.title}</div>
+                      <div className="text-[11px] text-slate-500 font-mono-num mt-0.5">
+                        {ch.subject} · {ch.topicsCount} topics · {ch.questionsCount} Q · {ch.estimatedPackKb} KB
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="lg:col-span-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 p-3.5 text-xs space-y-2.5 max-h-64 overflow-y-auto">
+                  {packLoading && <div className="text-slate-500">Loading chapter pack...</div>}
+                  {!packLoading && selectedPack && (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">
+                          Class {selectedPack.chapter.grade} · {selectedPack.chapter.title}
+                        </div>
+                        <span className="font-mono-num text-[11px] text-emerald-700 dark:text-emerald-400">
+                          {selectedPack.payload_kb} KB · No PDF binary
+                        </span>
+                      </div>
+                      <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{selectedPack.chapter.overview}</p>
+                      <div className="flex flex-wrap gap-3 text-[11px] font-mono-num text-slate-500">
+                        <span>{selectedPack.chapter.topics.length} topics</span>
+                        <span>{selectedPack.chapter.keyVocabulary.length} vocab terms</span>
+                        <span>{selectedPack.lessons.length} lessons</span>
+                        <span>{selectedPack.questions.length} questions</span>
+                        <span>{selectedPack.flashcards.length} flashcards</span>
+                        <span>{selectedPack.syllabus_alignment.length} syllabus links</span>
+                      </div>
+                      {selectedPack.chapter.keyVocabulary.length > 0 && (
+                        <div className="space-y-1">
+                          <div className="font-semibold text-[11px] text-slate-700 dark:text-slate-300">Vocabulary (EN / ML / HI)</div>
+                          <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                            {selectedPack.chapter.keyVocabulary
+                              .map((v) => `${v.term}${v.malayalam ? ` (${v.malayalam})` : ''}${v.hindi ? ` (${v.hindi})` : ''}`)
+                              .join(' · ')}
+                          </div>
+                        </div>
+                      )}
+                      {selectedPack.reference_urls.length > 0 && (
+                        <div className="space-y-1">
+                          <div className="font-semibold text-[11px] text-slate-700 dark:text-slate-300">Optional External References (URL only)</div>
+                          {selectedPack.reference_urls.map((r) => (
+                            <a
+                              key={r.url}
+                              href={r.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="block text-[11px] text-indigo-600 hover:underline truncate"
+                            >
+                              {r.title}
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
 
             {syncMsg && (
               <div className={`flex items-start gap-2 text-xs px-3 py-2 rounded-lg border ${syncMsg.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200' : 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'}`}>

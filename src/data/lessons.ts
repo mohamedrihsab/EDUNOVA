@@ -1,5 +1,6 @@
 import type { StructuredLesson } from '../types/edunova';
 import { PRIMARY_LESSONS } from './primaryLessons';
+import { CLASS1_EXTRA_LESSONS } from './class1Lessons';
 
 export const LESSONS: StructuredLesson[] = [
   // ── 1. MATH: UNDERSTANDING FRACTIONS ──
@@ -613,4 +614,5 @@ export const LESSONS: StructuredLesson[] = [
     ],
   },
   ...PRIMARY_LESSONS,
+  ...CLASS1_EXTRA_LESSONS,
 ];

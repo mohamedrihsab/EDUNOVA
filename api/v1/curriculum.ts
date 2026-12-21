@@ -6,6 +6,8 @@ import {
   filterScertMaterials,
   filterSyllabus,
   getBoards,
+  getChapterWiseCatalog,
+  getChapterWisePack,
   getCurriculumStats,
   getFlashcards,
   getImportJobs,
@@ -14,6 +16,7 @@ import {
   searchKnowledgeBase,
 } from '../_lib/knowledgeBase.ts';
 import {
+  CHAPTERS,
   PRIMARY_SYLLABUS_DIRECTORY,
   PRIMARY_SYLLABUS_NOTICE,
   SCERT_CLASS1_RESOURCES,
@@ -33,7 +36,7 @@ type ApiRes = {
 };
 
 const DB_ID = process.env.APPWRITE_DATABASE_ID || 'edunova';
-const RESOURCES_COL_ID = process.env.APPWRITE_RESOURCES_COLLECTION_ID || 'curriculum_resources';
+const CHAPTER_CONTENT_COL_ID = process.env.APPWRITE_CHAPTER_COLLECTION_ID || 'chapter_content';
 const SYLLABUS_COL_ID = process.env.APPWRITE_SYLLABUS_COLLECTION_ID || 'syllabus_index';
 
 const PostActionSchema = z.discriminatedUnion('action', [
@@ -43,6 +46,11 @@ const PostActionSchema = z.discriminatedUnion('action', [
     grade: z.number().int().min(1).max(12).optional(),
     subjectId: z.string().max(40).optional(),
     limit: z.number().int().min(1).max(40).optional(),
+  }),
+  z.object({
+    action: z.literal('chapter_pack'),
+    chapterId: z.string().min(1).max(80),
+    includeAnswers: z.boolean().optional(),
   }),
   z.object({
     action: z.literal('grade_question'),
@@ -228,16 +236,14 @@ async function syncCurriculumToAppwrite() {
     };
   }
 
-  // 2. Ensure curriculum_resources & syllabus_index collections with utf8mb4-safe sizes
+  // 2. Ensure lightweight chapter_content & syllabus_index collections (zero PDF files)
   const schemaErrors: string[] = [];
   schemaErrors.push(
-    ...(await ensureCollection(cfg, RESOURCES_COL_ID, 'Curriculum Resources', [
-      { key: 'resourceType', size: 32, required: true },
+    ...(await ensureCollection(cfg, CHAPTER_CONTENT_COL_ID, 'Chapter-Wise Content', [
       { key: 'grade', size: 8, required: true },
-      { key: 'subject', size: 64, required: true },
+      { key: 'subjectId', size: 32, required: true },
       { key: 'title', size: 200, required: true },
-      { key: 'sourceUrl', size: 512, required: false },
-      { key: 'payload', size: 4000, required: true },
+      { key: 'payload', size: 6000, required: true },
       { key: 'updatedAt', size: 64, required: true },
     ])),
   );
@@ -256,18 +262,33 @@ async function syncCurriculumToAppwrite() {
   const now = new Date().toISOString();
   const sampleErrors: string[] = [...schemaErrors];
 
-  let scertSeeded = 0;
-  for (const item of SCERT_CLASS1_RESOURCES) {
-    const r = await upsertDoc(cfg, RESOURCES_COL_ID, item.id, {
-      resourceType: item.category === 'question_paper' ? 'scert_question_paper' : 'scert_textbook',
-      grade: String(item.grade),
-      subject: item.subject.slice(0, 64),
-      title: item.title.slice(0, 200),
-      sourceUrl: item.url.slice(0, 512),
-      payload: JSON.stringify(item).slice(0, 4000),
+  let chaptersSeeded = 0;
+  for (const ch of CHAPTERS) {
+    const compactChapter = {
+      id: ch.id,
+      grade: ch.grade,
+      subjectId: ch.subjectId,
+      number: ch.number,
+      title: ch.title,
+      overview: ch.overview,
+      durationMinutes: ch.durationMinutes,
+      learningObjectives: ch.learningObjectives,
+      keyVocabulary: ch.keyVocabulary,
+      formulas: ch.formulas,
+      commonMistakes: ch.commonMistakes,
+      topics: ch.topics,
+      realLifeExample: ch.realLifeExample,
+      referenceUrls: SCERT_CLASS1_RESOURCES.filter((r) => r.linkedChapterId === ch.id).map((r) => r.url),
+      pdfStored: false,
+    };
+    const r = await upsertDoc(cfg, CHAPTER_CONTENT_COL_ID, ch.id, {
+      grade: String(ch.grade),
+      subjectId: ch.subjectId.slice(0, 32),
+      title: ch.title.slice(0, 200),
+      payload: JSON.stringify(compactChapter).slice(0, 6000),
       updatedAt: now,
     });
-    if (r.ok) scertSeeded++;
+    if (r.ok) chaptersSeeded++;
     else if (r.error && sampleErrors.length < 4) sampleErrors.push(r.error);
   }
 
@@ -286,25 +307,17 @@ async function syncCurriculumToAppwrite() {
   }
 
   const stats = getCurriculumStats();
-  await upsertDoc(cfg, RESOURCES_COL_ID, 'dataset_summary_v1', {
-    resourceType: 'dataset_summary',
-    grade: '1-6',
-    subject: 'All',
-    title: 'EduNova Curriculum Index Summary',
-    sourceUrl: 'https://samagra.kite.kerala.gov.in/',
-    payload: JSON.stringify(stats).slice(0, 4000),
-    updatedAt: now,
-  });
-
-  const fullyFailed = scertSeeded === 0 && syllabusSeeded === 0;
+  const fullyFailed = chaptersSeeded === 0 && syllabusSeeded === 0;
   return {
     status: fullyFailed ? 502 : 200,
     body: {
       configured: true,
       synced: !fullyFailed,
       databaseId: DB_ID,
-      scert_pdfs_seeded: scertSeeded,
-      scert_pdfs_total: SCERT_CLASS1_RESOURCES.length,
+      collection_mode: 'chapter_wise_lightweight_json',
+      pdf_binaries_uploaded: 0,
+      chapters_seeded: chaptersSeeded,
+      chapters_total: CHAPTERS.length,
       syllabus_entries_seeded: syllabusSeeded,
       syllabus_entries_total: PRIMARY_SYLLABUS_DIRECTORY.length,
       ...(sampleErrors.length > 0 ? { error: sampleErrors[0], errors: sampleErrors } : {}),
@@ -344,6 +357,30 @@ export default async function handler(req: ApiReq, res: ApiRes) {
         res.status(200).json({ count: items.length, chapters: items });
         return;
       }
+      case 'chapter-catalog': {
+        const items = getChapterWiseCatalog({ grade, subjectId });
+        const totalKb = Number(items.reduce((acc, c) => acc + c.estimatedPackKb, 0).toFixed(1));
+        res.status(200).json({
+          count: items.length,
+          pdf_stored: false,
+          total_estimated_kb: totalKb,
+          chapters: items,
+        });
+        return;
+      }
+      case 'chapter-pack': {
+        if (!chapterId) {
+          res.status(400).json({ error: 'Provide ?chapterId=<chapter id>' });
+          return;
+        }
+        const pack = getChapterWisePack(chapterId, { includeAnswers });
+        if (!pack) {
+          res.status(404).json({ error: `Chapter "${chapterId}" not found` });
+          return;
+        }
+        res.status(200).json(pack);
+        return;
+      }
       case 'syllabus': {
         const items = filterSyllabus({ grade, board, subjectId, search: q });
         res.status(200).json({
@@ -357,7 +394,8 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       case 'scert': {
         const items = filterScertMaterials({ category, subject, subjectId, search: q });
         res.status(200).json({
-          notice: SCERT_SOURCE_NOTICE,
+          notice: `${SCERT_SOURCE_NOTICE} No PDF binaries are stored in EduNova.`,
+          pdf_stored: false,
           count: items.length,
           materials: items,
         });
@@ -404,6 +442,8 @@ export default async function handler(req: ApiReq, res: ApiRes) {
             'stats',
             'boards',
             'subjects',
+            'chapter-catalog',
+            'chapter-pack',
             'chapters',
             'syllabus',
             'scert-materials',
@@ -420,16 +460,18 @@ export default async function handler(req: ApiReq, res: ApiRes) {
 
   if (req.method === 'POST') {
     const resource = (req.params?.resource || pickStr(req.query?.resource) || '').toLowerCase();
-    // Allow shorthand POST /api/v1/curriculum/search or /api/v1/curriculum/sync-appwrite
+    // Allow shorthand POST /api/v1/curriculum/search, /chapter-pack, or /sync-appwrite
     const rawBody =
       req.body && typeof req.body === 'object' && !('action' in req.body)
         ? resource === 'search'
           ? { action: 'search', ...(req.body as Record<string, unknown>) }
-          : resource === 'sync-appwrite'
-            ? { action: 'sync_appwrite' }
-            : resource === 'grade'
-              ? { action: 'grade_question', ...(req.body as Record<string, unknown>) }
-              : req.body
+          : resource === 'chapter-pack'
+            ? { action: 'chapter_pack', ...(req.body as Record<string, unknown>) }
+            : resource === 'sync-appwrite'
+              ? { action: 'sync_appwrite' }
+              : resource === 'grade'
+                ? { action: 'grade_question', ...(req.body as Record<string, unknown>) }
+                : req.body
         : req.body;
 
     const parsed = PostActionSchema.safeParse(rawBody);
@@ -449,6 +491,18 @@ export default async function handler(req: ApiReq, res: ApiRes) {
         count: results.length,
         results,
       });
+      return;
+    }
+
+    if (parsed.data.action === 'chapter_pack') {
+      const pack = getChapterWisePack(parsed.data.chapterId, {
+        includeAnswers: parsed.data.includeAnswers,
+      });
+      if (!pack) {
+        res.status(404).json({ error: `Chapter "${parsed.data.chapterId}" not found` });
+        return;
+      }
+      res.status(200).json(pack);
       return;
     }
 

@@ -439,7 +439,7 @@ export async function syncCurriculumToAppwrite(): Promise<{
     return {
       ok: true,
       configured: true,
-      message: `Seeded ${json.scert_pdfs_seeded}/${json.scert_pdfs_total} Samagra SCERT PDFs and ${json.syllabus_entries_seeded}/${json.syllabus_entries_total} syllabus entries into Appwrite DB "${json.databaseId}".`,
+      message: `Seeded ${json.chapters_seeded}/${json.chapters_total} lightweight chapter packs and ${json.syllabus_entries_seeded}/${json.syllabus_entries_total} syllabus entries into Appwrite DB "${json.databaseId}" (0 PDF files uploaded).`,
     };
   } catch (err) {
     return {
@@ -447,5 +447,76 @@ export async function syncCurriculumToAppwrite(): Promise<{
       configured: false,
       message: err instanceof Error ? err.message : 'Unable to reach curriculum sync API',
     };
+  }
+}
+
+export interface ChapterCatalogEntry {
+  id: string;
+  grade: number;
+  subjectId: string;
+  subject: string;
+  number: number;
+  title: string;
+  durationMinutes: number;
+  topicsCount: number;
+  vocabCount: number;
+  lessonsCount: number;
+  questionsCount: number;
+  flashcardsCount: number;
+  syllabusLinksCount: number;
+  estimatedPackKb: number;
+  pdfStored: false;
+}
+
+export interface ChapterPackPreview {
+  chapter: {
+    id: string;
+    grade: number;
+    subjectName: string;
+    title: string;
+    overview: string;
+    learningObjectives: string[];
+    keyVocabulary: { term: string; meaning: string; malayalam?: string; hindi?: string }[];
+    topics: { id: string; title: string; summary: string }[];
+    commonMistakes: string[];
+    realLifeExample?: string;
+  };
+  lessons: { lessonId: string; topic: string }[];
+  flashcards: { id: string; front: string; back: string }[];
+  questions: { id: string; question: string; difficulty: string }[];
+  syllabus_alignment: { id: string; board: string; bookTitle: string; title: string }[];
+  reference_urls: { title: string; category: string; url: string }[];
+  pdf_stored: false;
+  payload_bytes: number;
+  payload_kb: number;
+}
+
+export async function fetchChapterCatalog(grade?: number): Promise<{
+  ok: boolean;
+  totalKb: number;
+  chapters: ChapterCatalogEntry[];
+}> {
+  try {
+    const q = grade ? `?resource=chapter-catalog&grade=${grade}` : '?resource=chapter-catalog';
+    const res = await fetch(`/api/v1/curriculum${q}`);
+    if (!res.ok) return { ok: false, totalKb: 0, chapters: [] };
+    const json = await res.json();
+    return {
+      ok: true,
+      totalKb: Number(json.total_estimated_kb || 0),
+      chapters: json.chapters || [],
+    };
+  } catch {
+    return { ok: false, totalKb: 0, chapters: [] };
+  }
+}
+
+export async function fetchChapterPack(chapterId: string): Promise<ChapterPackPreview | null> {
+  try {
+    const res = await fetch(`/api/v1/curriculum?resource=chapter-pack&chapterId=${encodeURIComponent(chapterId)}`);
+    if (!res.ok) return null;
+    return (await res.json()) as ChapterPackPreview;
+  } catch {
+    return null;
   }
 }

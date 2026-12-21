@@ -17,14 +17,19 @@ import {
   BookOpen,
   ClipboardCheck,
   AlertCircle,
+  Sparkles,
+  Star,
+  ArrowRight,
+  Layers,
 } from 'lucide-react';
 import { LESSONS } from '../data/lessons';
 import { DEMO_CONTENT_NOTICE } from '../data/curriculum';
-import { askAiTutor } from '../services/apiClient';
+import { askAiTutor, fetchChapterPack, type ChapterPackPreview } from '../services/apiClient';
 import { normalizeForSpeech, selectPreferredIndianFemaleVoice } from '../utils/speechNormalizer';
 import { InteractiveBlackboard } from './InteractiveBlackboard';
 import { TeacherAvatar } from './TeacherAvatar';
 import { FractionBuilder } from './FractionBuilder';
+import { Class1ActivityPad } from './Class1ActivityPad';
 import type { BoardStyle, LabSceneType, StructuredLesson, TutorApiResponse } from '../types/edunova';
 
 interface ClassroomViewProps {
@@ -56,6 +61,24 @@ const QUICK_PROMPTS: { label: string; mode: string; text: string }[] = [
   { label: 'Give me a hint', mode: 'hint', text: 'Give me a helpful hint to remember this.' },
   { label: 'Summarize', mode: 'summary', text: 'Summarize the key points for quick revision.' },
 ];
+
+const CLASS1_QUICK_PROMPTS: { label: string; mode: string; text: string }[] = [
+  { label: 'Tell a story', mode: 'simple', text: 'Explain this with a very short, fun story for a Class 1 child!' },
+  { label: 'In Malayalam', mode: 'malayalam', text: 'Please tell this very simply in Malayalam for a Class 1 child.' },
+  { label: 'In Hindi', mode: 'hindi', text: 'Please explain this very simply in Hindi for a Class 1 child.' },
+  { label: 'Mini game', mode: 'example', text: 'Ask me one easy playful riddle or mini game question about this lesson.' },
+  { label: 'Help slowly', mode: 'hint', text: 'Help me remember this step by step using very easy words.' },
+  { label: 'Quick recap', mode: 'summary', text: 'Give me 3 tiny points to remember from this Class 1 lesson.' },
+];
+
+const SUBJECT_DOT: Record<string, string> = {
+  math: 'bg-indigo-500',
+  english: 'bg-emerald-500',
+  science: 'bg-cyan-500',
+  social: 'bg-amber-500',
+  malayalam: 'bg-sky-500',
+  hindi: 'bg-orange-500',
+};
 
 export const ClassroomView: React.FC<ClassroomViewProps> = ({
   activeLessonId,
@@ -96,10 +119,29 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
   const [boardNote, setBoardNote] = useState<string | undefined>(undefined);
   const [listeningMic, setListeningMic] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [chapterPack, setChapterPack] = useState<ChapterPackPreview | null>(null);
   const lastSpokenBlockRef = useRef<string>('');
 
   const currentBlock = lesson.blocks[blockIndex] || lesson.blocks[0];
   const isCompleted = completedLessons.includes(lesson.lessonId);
+  const isClass1 = lesson.grade === 1;
+
+  const class1Lessons = useMemo(
+    () => LESSONS.filter((l) => l.grade === 1),
+    [],
+  );
+  const class1CompletedCount = useMemo(
+    () => class1Lessons.filter((l) => completedLessons.includes(l.lessonId)).length,
+    [class1Lessons, completedLessons],
+  );
+  const nextClass1Lesson = useMemo(() => {
+    if (!isClass1) return null;
+    const idx = class1Lessons.findIndex((l) => l.lessonId === lesson.lessonId);
+    if (idx === -1) return class1Lessons[0] || null;
+    return class1Lessons[(idx + 1) % class1Lessons.length] || null;
+  }, [isClass1, class1Lessons, lesson.lessonId]);
+
+  const activePrompts = isClass1 ? CLASS1_QUICK_PROMPTS : QUICK_PROMPTS;
 
   // Reset timeline when switching lessons
   useEffect(() => {
@@ -111,6 +153,18 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
     setTutorError(null);
     lastSpokenBlockRef.current = '';
   }, [lesson.lessonId]);
+
+  // Fetch lightweight chapter-wise pack (objectives + trilingual vocab, zero PDFs)
+  useEffect(() => {
+    let cancelled = false;
+    setChapterPack(null);
+    fetchChapterPack(lesson.chapterId).then((pack) => {
+      if (!cancelled && pack) setChapterPack(pack);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [lesson.chapterId]);
 
   // Load browser speech synthesis voices
   useEffect(() => {
@@ -238,7 +292,7 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
       question: q,
       context: {
         board,
-        grade,
+        grade: lesson.grade,
         subject: lesson.subject,
         chapter: lesson.chapter,
         topic: lesson.topic,
@@ -334,6 +388,17 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
             Teacher {teacherSide === 'right' ? 'Left' : 'Right'}
           </button>
 
+          {!isClass1 && class1Lessons.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onSelectLesson(class1Lessons[0].lessonId)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Class 1 AI Class ({class1Lessons.length})
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setFullscreenBoard((v) => !v)}
@@ -344,6 +409,58 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Dedicated Class 1 AI Class Lesson Shelf */}
+      {isClass1 && (
+        <div className="rounded-2xl border border-indigo-200/80 dark:border-indigo-900/70 bg-gradient-to-r from-indigo-50/80 via-white to-amber-50/60 dark:from-indigo-950/40 dark:via-[#151C30] dark:to-amber-950/20 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+              <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Class 1 AI Class — Complete Module ({class1Lessons.length} Lessons)
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+              <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
+              {class1CompletedCount} / {class1Lessons.length} Stars Earned
+            </div>
+          </div>
+
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {class1Lessons.map((item) => {
+              const active = item.lessonId === lesson.lessonId;
+              const done = completedLessons.includes(item.lessonId);
+              const dot = SUBJECT_DOT[item.subjectId] || 'bg-indigo-500';
+              return (
+                <button
+                  key={item.lessonId}
+                  type="button"
+                  onClick={() => onSelectLesson(item.lessonId)}
+                  className={`shrink-0 text-left px-3 py-2 rounded-xl border transition-all cursor-pointer max-w-[205px] ${
+                    active
+                      ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F172A] text-slate-800 dark:text-slate-200 hover:border-indigo-400'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide opacity-90">
+                      <span className={`h-2 w-2 rounded-full ${active ? 'bg-amber-300' : dot}`} />
+                      {item.subject}
+                    </span>
+                    {done && (
+                      <CheckCircle2 className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-amber-300' : 'text-emerald-500'}`} />
+                    )}
+                  </div>
+                  <div className="text-xs font-semibold mt-0.5 truncate">{item.chapter}</div>
+                  <div className={`text-[10px] mt-0.5 ${active ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                    {item.blocks.length} slides · {item.estimatedDurationMinutes}m
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Main Split Classroom Grid */}
       <div className={`grid gap-5 items-start ${fullscreenBoard ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'}`}>
@@ -565,12 +682,106 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
             )}
           </div>
 
+          {/* Embedded Hands-On Class 1 Play & Learn Activity Pad */}
+          {isClass1 && (
+            <Class1ActivityPad
+              chapterId={lesson.chapterId}
+              onSpeak={speakText}
+              onComplete={() => {
+                onCompleteLesson(lesson.lessonId);
+                setSavedNotice('Activity Star earned! Lesson progress saved.');
+                window.setTimeout(() => setSavedNotice(null), 4000);
+              }}
+            />
+          )}
+
+          {/* Joyful Class 1 Completion Banner with Next Lesson & Quiz */}
+          {isClass1 && isCompleted && (
+            <div className="rounded-2xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/40 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-full bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center shrink-0">
+                  <Star className="h-5 w-5 fill-amber-400 text-amber-500" />
+                </div>
+                <div>
+                  <div className="text-sm font-bold text-emerald-900 dark:text-emerald-100">
+                    Awesome job! You earned a star for {lesson.chapter}
+                  </div>
+                  <div className="text-xs text-emerald-800/80 dark:text-emerald-300">
+                    Try the playful quiz or jump right into your next Class 1 AI lesson.
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenAssessment(lesson.chapterId)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                >
+                  <ClipboardCheck className="h-3.5 w-3.5" />
+                  Play Quick Quiz
+                </button>
+                {nextClass1Lesson && nextClass1Lesson.lessonId !== lesson.lessonId && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectLesson(nextClass1Lesson.lessonId)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                  >
+                    Next Class 1 Lesson
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Embedded Fraction Builder for Fractions chapter */}
           {lesson.chapterId === 'math-fractions' && (
             <FractionBuilder
               initialTarget={currentBlock.targetFraction || { numerator: 1, denominator: 2 }}
               onCompleteSuccess={() => onCompleteLesson(lesson.lessonId)}
             />
+          )}
+
+          {/* Live Lightweight Chapter-Wise Pack Card (Zero PDFs) */}
+          {chapterPack && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100">
+                  <Layers className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                  Chapter Word Bank &amp; Objectives
+                </div>
+                <span className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
+                  {chapterPack.payload_kb} KB pack · 0 PDF stored
+                </span>
+              </div>
+
+              {chapterPack.chapter.learningObjectives.length > 0 && (
+                <ul className="list-disc list-inside text-xs text-slate-600 dark:text-slate-300 space-y-1">
+                  {chapterPack.chapter.learningObjectives.map((obj, idx) => (
+                    <li key={idx}>{obj}</li>
+                  ))}
+                </ul>
+              )}
+
+              {chapterPack.chapter.keyVocabulary.length > 0 && (
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 pt-1">
+                  {chapterPack.chapter.keyVocabulary.map((vocab) => (
+                    <div
+                      key={vocab.term}
+                      className="rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/50 p-2.5"
+                    >
+                      <div className="text-xs font-bold text-slate-900 dark:text-slate-100">{vocab.term}</div>
+                      <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">{vocab.meaning}</div>
+                      {(vocab.malayalam || vocab.hindi) && (
+                        <div className="text-[11px] text-indigo-700 dark:text-indigo-300 mt-1">
+                          {[vocab.malayalam, vocab.hindi].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
         </div>
 
@@ -604,7 +815,7 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
                 <>
                   {/* Quick interrupt buttons */}
                   <div className="flex flex-wrap gap-1.5">
-                    {QUICK_PROMPTS.map((qp) => (
+                    {activePrompts.map((qp) => (
                       <button
                         key={qp.label}
                         type="button"

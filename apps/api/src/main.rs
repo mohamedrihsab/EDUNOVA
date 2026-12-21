@@ -58,12 +58,63 @@ async fn curriculum_stats(State(state): State<Arc<AppState>>) -> impl IntoRespon
 }
 
 async fn list_scert_materials(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    let materials = state.seed.get("scert_materials").cloned().unwrap_or_else(|| json!([]));
-    let count = materials.as_array().map(|a| a.len()).unwrap_or(0);
+    let mut refs = Vec::new();
+    if let Some(chapters) = state.seed.get("chapters").and_then(|v| v.as_array()) {
+        for ch in chapters {
+            if let Some(urls) = ch.get("referenceUrls").and_then(|v| v.as_array()) {
+                for u in urls {
+                    if let Some(url) = u.as_str() {
+                        refs.push(json!({
+                            "chapterId": ch.get("id"),
+                            "chapterTitle": ch.get("title"),
+                            "grade": ch.get("grade"),
+                            "subject": ch.get("subject"),
+                            "url": url,
+                            "pdfStored": false
+                        }));
+                    }
+                }
+            }
+        }
+    }
     Json(json!({
-        "count": count,
+        "count": refs.len(),
+        "pdf_stored": false,
         "notice": state.seed.pointer("/source_notices/scert").cloned().unwrap_or_else(|| json!("")),
-        "materials": materials
+        "materials": refs
+    }))
+}
+
+async fn chapter_catalog(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let catalog: Vec<Value> = state
+        .seed
+        .get("chapters")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .map(|c| {
+                    json!({
+                        "id": c.get("id"),
+                        "grade": c.get("grade"),
+                        "subjectId": c.get("subjectId"),
+                        "subject": c.get("subject"),
+                        "number": c.get("number"),
+                        "title": c.get("title"),
+                        "durationMinutes": c.get("durationMinutes"),
+                        "lessonsCount": c.get("lessonsCount"),
+                        "questionsCount": c.get("questionsCount"),
+                        "flashcardsCount": c.get("flashcardsCount"),
+                        "syllabusLinksCount": c.get("syllabusLinksCount"),
+                        "pdfStored": false
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Json(json!({
+        "count": catalog.len(),
+        "pdf_stored": false,
+        "chapters": catalog
     }))
 }
 
@@ -82,6 +133,7 @@ async fn list_chapters(State(state): State<Arc<AppState>>) -> impl IntoResponse 
     let count = chapters.as_array().map(|a| a.len()).unwrap_or(0);
     Json(json!({
         "count": count,
+        "pdf_stored": false,
         "chapters": chapters
     }))
 }
@@ -173,6 +225,7 @@ async fn main() {
         .route("/api/v1/health/ready", get(health_ready))
         .route("/api/v1/boards", get(list_boards))
         .route("/api/v1/curriculum/stats", get(curriculum_stats))
+        .route("/api/v1/curriculum/chapter-catalog", get(chapter_catalog))
         .route("/api/v1/curriculum/scert-materials", get(list_scert_materials))
         .route("/api/v1/curriculum/syllabus", get(list_syllabus))
         .route("/api/v1/curriculum/chapters", get(list_chapters))
