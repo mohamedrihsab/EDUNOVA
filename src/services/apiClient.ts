@@ -2,6 +2,7 @@ import {
   ASSETS,
   INITIAL_FLASHCARDS,
   INITIAL_IMPORT_JOBS,
+  PRIMARY_NOTES,
 } from '../data/curriculum';
 import type {
   ConceptMasteryRecord,
@@ -54,6 +55,48 @@ export function createInitialState(): PersistedEduNovaState {
         voiceEnabled: true,
         aiChatEnabled: true,
         breakReminderMinutes: 25,
+      },
+      {
+        id: 'stu-anvi',
+        name: 'Anvi Krishnan',
+        preferredName: 'Anvi',
+        grade: 1,
+        board: 'NCERT / CBSE (Demo Profile)',
+        medium: 'English Medium',
+        avatarUrl: '',
+        points: 340,
+        dailyGoalMinutes: 25,
+        voiceEnabled: true,
+        aiChatEnabled: true,
+        breakReminderMinutes: 15,
+      },
+      {
+        id: 'stu-reyaan',
+        name: 'Reyaan Mathew',
+        preferredName: 'Reyaan',
+        grade: 2,
+        board: 'Kerala State SCERT (Demo Profile)',
+        medium: 'English Medium',
+        avatarUrl: '',
+        points: 460,
+        dailyGoalMinutes: 30,
+        voiceEnabled: true,
+        aiChatEnabled: true,
+        breakReminderMinutes: 20,
+      },
+      {
+        id: 'stu-maya',
+        name: 'Maya Pillai',
+        preferredName: 'Maya',
+        grade: 3,
+        board: 'NCERT / CBSE (Demo Profile)',
+        medium: 'English Medium',
+        avatarUrl: '',
+        points: 620,
+        dailyGoalMinutes: 35,
+        voiceEnabled: true,
+        aiChatEnabled: true,
+        breakReminderMinutes: 20,
       },
     ],
     completedLessons: {
@@ -119,6 +162,7 @@ export function createInitialState(): PersistedEduNovaState {
         updatedAt: '2026-12-19',
         bookmarked: false,
       },
+      ...PRIMARY_NOTES,
     ],
     planTasks: [
       { id: 'task-1', studentId: 'stu-aarav', title: 'Attend Equivalent Fractions AI Class', subject: 'Mathematics', chapterId: 'math-fractions', dueDate: '2026-12-21', durationMinutes: 15, type: 'lesson', completed: false },
@@ -159,8 +203,11 @@ export function createInitialState(): PersistedEduNovaState {
       reducedMotion: false,
       fontSize: 'normal',
     },
+    exploredLabScenes: ['solar'],
+    solvedStudioChallenges: [],
+    flashcardsReviewed: 0,
     auditLog: [
-      { id: 'log-1', actor: 'System', action: 'Loaded original illustrative curriculum dataset', target: 'Demo Adapter', timestamp: '2026-12-20 09:00' },
+      { id: 'log-1', actor: 'System', action: 'Loaded original illustrative curriculum dataset (Classes 1, 2, 3 & 6)', target: 'Demo Adapter', timestamp: '2026-12-21 00:45' },
       { id: 'log-2', actor: 'Supervisor', action: 'Assigned Understanding Fractions chapter', target: 'Aarav Nair', timestamp: '2026-12-20 11:30' },
     ],
   };
@@ -168,10 +215,31 @@ export function createInitialState(): PersistedEduNovaState {
 
 export function loadState(): PersistedEduNovaState {
   try {
+    const base = createInitialState();
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialState();
+    if (!raw) return base;
     const parsed = JSON.parse(raw) as Partial<PersistedEduNovaState>;
-    return { ...createInitialState(), ...parsed };
+    // Ensure newly imported flashcards and import jobs appear even if older localStorage exists
+    const existingCardIds = new Set((parsed.flashcards || []).map((c) => c.id));
+    const mergedFlashcards = [
+      ...(parsed.flashcards || []),
+      ...INITIAL_FLASHCARDS.filter((c) => !existingCardIds.has(c.id)),
+    ];
+    const existingJobIds = new Set((parsed.importJobs || []).map((j) => j.id));
+    const mergedJobs = [
+      ...(parsed.importJobs || []),
+      ...INITIAL_IMPORT_JOBS.filter((j) => !existingJobIds.has(j.id)),
+    ];
+    return {
+      ...base,
+      ...parsed,
+      flashcards: mergedFlashcards,
+      importJobs: mergedJobs,
+      exploredLabScenes: parsed.exploredLabScenes || base.exploredLabScenes,
+      solvedStudioChallenges: parsed.solvedStudioChallenges || base.solvedStudioChallenges,
+      flashcardsReviewed: parsed.flashcardsReviewed ?? base.flashcardsReviewed,
+      settings: { ...base.settings, ...(parsed.settings || {}) },
+    };
   } catch {
     return createInitialState();
   }
@@ -310,5 +378,74 @@ export async function generateAiPracticeQuestions(payload: {
     return { ok: true, questions: json.questions || [] };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Network error' };
+  }
+}
+
+export interface BackendSearchHit {
+  id: string;
+  kind: 'chapter' | 'syllabus' | 'scert_pdf' | 'lesson' | 'flashcard';
+  title: string;
+  grade?: number;
+  subject?: string;
+  board?: string;
+  snippet: string;
+  url?: string;
+  score: number;
+}
+
+export async function searchBackendCurriculum(query: string, grade?: number): Promise<{
+  ok: boolean;
+  results: BackendSearchHit[];
+  error?: string;
+}> {
+  try {
+    const res = await fetch('/api/v1/curriculum', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'search',
+        query,
+        ...(grade ? { grade } : {}),
+        limit: 8,
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok) return { ok: false, results: [], error: json.error || `HTTP ${res.status}` };
+    return { ok: true, results: json.results || [] };
+  } catch (err) {
+    return { ok: false, results: [], error: err instanceof Error ? err.message : 'Network error' };
+  }
+}
+
+export async function syncCurriculumToAppwrite(): Promise<{
+  ok: boolean;
+  configured: boolean;
+  message: string;
+}> {
+  try {
+    const res = await fetch('/api/v1/curriculum', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'sync_appwrite' }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      return {
+        ok: false,
+        configured: Boolean(json.configured),
+        message: json.error || `Sync returned HTTP ${res.status}`,
+      };
+    }
+    return {
+      ok: true,
+      configured: true,
+      message: `Seeded ${json.scert_pdfs_seeded}/${json.scert_pdfs_total} Samagra SCERT PDFs and ${json.syllabus_entries_seeded}/${json.syllabus_entries_total} syllabus entries into Appwrite DB "${json.databaseId}".`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      configured: false,
+      message: err instanceof Error ? err.message : 'Unable to reach curriculum sync API',
+    };
   }
 }

@@ -5,12 +5,25 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Play, Pause, RotateCcw, Eye, ChevronDown, ChevronUp, Power, Info } from 'lucide-react';
 import { MathDisplay } from './MathDisplay';
 
-export type LabSceneId = 'solar' | 'earth_day_night' | 'water_cycle' | 'geometry' | 'circuit';
+import type { LabSceneType } from '../types/edunova';
+
+export type LabSceneId = LabSceneType;
 
 interface Lab3DViewProps {
   initialScene?: LabSceneId;
   onSceneExplored?: (sceneId: LabSceneId) => void;
 }
+
+const PLANET_FACTS = [
+  { name: 'Mercury', order: 1, fact: 'Smallest planet and closest to the Sun. No thick atmosphere.' },
+  { name: 'Venus', order: 2, fact: 'Hottest planet due to thick carbon dioxide clouds trapping heat.' },
+  { name: 'Earth', order: 3, fact: 'Our home planet with liquid water, oxygen-rich air, and life.' },
+  { name: 'Mars', order: 4, fact: 'Known as the Red Planet because of iron-rich dust on its surface.' },
+  { name: 'Jupiter', order: 5, fact: 'Largest gas giant planet in our solar system.' },
+  { name: 'Saturn', order: 6, fact: 'Famous for its bright, wide rings made of ice and rock particles.' },
+  { name: 'Uranus', order: 7, fact: 'Ice giant tilted sideways on its axis as it orbits the Sun.' },
+  { name: 'Neptune', order: 8, fact: 'Farthest major planet, cold and swept by fast winds.' },
+];
 
 const SCENES: { id: LabSceneId; label: string; subject: string; note: string; twoDFallback: string }[] = [
   {
@@ -47,6 +60,20 @@ const SCENES: { id: LabSceneId; label: string; subject: string; note: string; tw
     subject: 'Science',
     note: 'Toggle the switch between OPEN (broken path) and CLOSED (complete loop) to observe the bulb and current flow.',
     twoDFallback: 'Electric current flows continuously only around a closed loop connecting battery, switch, wires, and bulb.',
+  },
+  {
+    id: 'plant',
+    label: 'Plant Transport',
+    subject: 'Science',
+    note: 'Watch water droplets travel upward from roots inside soil through the stem to leaves and flower petals.',
+    twoDFallback: 'Roots absorb water and minerals, the stem transports them upward, leaves make food with sunlight, and flowers make seeds.',
+  },
+  {
+    id: 'fractions3d',
+    label: 'Fraction Blocks',
+    subject: 'Mathematics',
+    note: 'Compare exact equal lengths of 1 whole, 1/2, 1/3, 1/4, 1/6, and 1/8 stacked in 3D space.',
+    twoDFallback: 'Two 1/4 blocks equal one 1/2 block; four 1/8 blocks also equal one 1/2 block.',
   },
 ];
 
@@ -134,6 +161,7 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({ initialScene = 'solar', on
   const [dimB, setDimB] = useState(1.6);
   const [dimC, setDimC] = useState(1.4);
   const [circuitClosed, setCircuitClosed] = useState(true);
+  const [selectedPlanetIdx, setSelectedPlanetIdx] = useState(2); // Earth
 
   const mountRef = useRef<HTMLDivElement | null>(null);
   const playingRef = useRef(playing);
@@ -607,6 +635,143 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({ initialScene = 'solar', on
           b.m.visible = closed;
         });
       });
+    } else if (sceneId === 'plant') {
+      scene.background = new THREE.Color('#E0F2FE');
+      setCam(0.5, 4.2, 9.6, 0, 2.0, 0);
+      resetCamRef.current = () => setCam(0.5, 4.2, 9.6, 0, 2.0, 0);
+
+      scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x78350f, 1.0));
+      const sun = new THREE.DirectionalLight(0xfffbeb, 2.4);
+      sun.position.set(5, 10, 6);
+      scene.add(sun);
+
+      // Soil block
+      const soilGeo = new THREE.CylinderGeometry(2.6, 2.2, 1.6, 24);
+      const soilMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.92, transparent: true, opacity: 0.72 });
+      const soil = new THREE.Mesh(soilGeo, soilMat);
+      soil.position.y = -0.8;
+      scene.add(soil);
+
+      // Roots
+      const rootMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.85 });
+      const rootAngles = [0, 1.2, 2.5, 3.8, 5.0];
+      rootAngles.forEach((a) => {
+        const g = new THREE.CylinderGeometry(0.06, 0.025, 1.3, 8);
+        const r = new THREE.Mesh(g, rootMat);
+        r.position.set(Math.cos(a) * 0.45, -0.7, Math.sin(a) * 0.45);
+        r.rotation.z = Math.cos(a) * 0.55;
+        r.rotation.x = Math.sin(a) * 0.55;
+        scene.add(r);
+        disposables.push(g);
+      });
+
+      // Stem
+      const stemGeo = new THREE.CylinderGeometry(0.16, 0.22, 4.0, 16);
+      const stemMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.65 });
+      const stem = new THREE.Mesh(stemGeo, stemMat);
+      stem.position.y = 2.0;
+      scene.add(stem);
+
+      // Leaves
+      const leafGeo = new THREE.SphereGeometry(0.95, 16, 12);
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.5 });
+      const leafSpecs = [
+        [-1.1, 1.8, 0, 0.45],
+        [1.1, 2.35, 0.1, -0.45],
+        [-0.95, 2.95, 0.2, 0.35],
+        [1.0, 1.55, -0.2, -0.5],
+      ];
+      leafSpecs.forEach(([x, y, z, rz]) => {
+        const leaf = new THREE.Mesh(leafGeo, leafMat);
+        leaf.scale.set(1.2, 0.18, 0.58);
+        leaf.position.set(x, y, z);
+        leaf.rotation.z = rz;
+        scene.add(leaf);
+      });
+
+      // Flower head + petals
+      const flowerGroup = new THREE.Group();
+      flowerGroup.position.set(0, 4.15, 0);
+      const centerGeo = new THREE.SphereGeometry(0.42, 16, 16);
+      const centerMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 });
+      flowerGroup.add(new THREE.Mesh(centerGeo, centerMat));
+      const petalGeo = new THREE.SphereGeometry(0.38, 12, 12);
+      const petalMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45 });
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const p = new THREE.Mesh(petalGeo, petalMat);
+        p.scale.set(1.2, 0.35, 0.7);
+        p.position.set(Math.cos(a) * 0.72, 0, Math.sin(a) * 0.72);
+        p.rotation.y = -a;
+        flowerGroup.add(p);
+      }
+      scene.add(flowerGroup);
+
+      // Rising water transport droplets
+      const dropGeo = new THREE.SphereGeometry(0.11, 10, 10);
+      const dropMat = new THREE.MeshBasicMaterial({ color: 0x0ea5e9 });
+      const droplets = Array.from({ length: 12 }).map((_, i) => {
+        const m = new THREE.Mesh(dropGeo, dropMat);
+        m.position.set(Math.cos(i) * 0.25, -1.0 + i * 0.42, Math.sin(i) * 0.25);
+        scene.add(m);
+        return m;
+      });
+
+      disposables.push(soilGeo, soilMat, rootMat, stemGeo, stemMat, leafGeo, leafMat, centerGeo, centerMat, petalGeo, petalMat, dropGeo, dropMat);
+      updaters.push((dt, elapsed) => {
+        droplets.forEach((d, idx) => {
+          d.position.y += dt * 1.15;
+          if (d.position.y > 3.9) d.position.y = -1.1;
+          d.position.x = Math.cos(elapsed * 1.5 + idx) * 0.22;
+        });
+        flowerGroup.rotation.y += dt * 0.28;
+      });
+    } else if (sceneId === 'fractions3d') {
+      scene.background = new THREE.Color('#F8FAFC');
+      setCam(0, 5.2, 10.6, 0, 1.5, 0);
+      resetCamRef.current = () => setCam(0, 5.2, 10.6, 0, 1.5, 0);
+
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x94a3b8, 1.1));
+      const key = new THREE.DirectionalLight(0xffffff, 2.0);
+      key.position.set(5, 10, 8);
+      scene.add(key);
+
+      const grid = new THREE.GridHelper(12, 12, 0xcbd5e1, 0xe2e8f0);
+      scene.add(grid);
+
+      const rows = [
+        { parts: 1, color: 0x334155, y: 3.9 },
+        { parts: 2, color: 0x635bff, y: 3.15 },
+        { parts: 3, color: 0x06b6d4, y: 2.4 },
+        { parts: 4, color: 0x10b981, y: 1.65 },
+        { parts: 6, color: 0xf59e0b, y: 0.9 },
+        { parts: 8, color: 0xea580c, y: 0.15 },
+      ];
+      const tower = new THREE.Group();
+      const totalWidth = 7.2;
+      const gap = 0.08;
+      const edgeMat = new THREE.LineBasicMaterial({ color: 0x0f172a });
+      disposables.push(edgeMat);
+
+      rows.forEach((row) => {
+        const pieceW = (totalWidth - gap * (row.parts - 1)) / row.parts;
+        const g = new THREE.BoxGeometry(pieceW, 0.56, 1.35);
+        const m = new THREE.MeshStandardMaterial({ color: row.color, roughness: 0.35, metalness: 0.08 });
+        disposables.push(g, m);
+        for (let i = 0; i < row.parts; i++) {
+          const box = new THREE.Mesh(g, m);
+          const x = -totalWidth / 2 + pieceW / 2 + i * (pieceW + gap);
+          box.position.set(x, row.y, 0);
+          tower.add(box);
+          const wire = new THREE.LineSegments(new THREE.EdgesGeometry(g), edgeMat);
+          wire.position.copy(box.position);
+          tower.add(wire);
+        }
+      });
+      scene.add(tower);
+      updaters.push((dt, elapsed) => {
+        tower.rotation.y = Math.sin(elapsed * 0.35) * 0.22;
+      });
     }
 
     let frameId = 0;
@@ -905,6 +1070,28 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({ initialScene = 'solar', on
               </div>
               <div className="text-xs text-slate-600 dark:text-slate-400">{geoStats.fev}</div>
             </div>
+          </div>
+        ) : sceneId === 'solar' ? (
+          <div className="space-y-3 pt-1">
+            <div className="flex flex-wrap gap-1.5">
+              {PLANET_FACTS.map((p, idx) => (
+                <button
+                  key={p.name}
+                  type="button"
+                  onClick={() => setSelectedPlanetIdx(idx)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer border transition-colors ${
+                    selectedPlanetIdx === idx
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {p.order}. {p.name}
+                </button>
+              ))}
+            </div>
+            <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+              <strong>{PLANET_FACTS[selectedPlanetIdx].name}:</strong> {PLANET_FACTS[selectedPlanetIdx].fact}
+            </p>
           </div>
         ) : (
           <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">

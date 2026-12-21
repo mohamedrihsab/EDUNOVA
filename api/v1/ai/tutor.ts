@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
+import { retrieveTutorGrounding } from '../../_lib/knowledgeBase.ts';
 
 type ApiReq = {
   method?: string;
@@ -84,13 +85,25 @@ export default async function handler(req: ApiReq, res: ApiRes) {
           ? 'Respond primarily in warm Indian English (en-IN) with helpful short Malayalam words in parentheses.'
           : 'Respond in warm, patient, natural Indian English (en-IN) suitable for a school child.';
 
+  const grounding = retrieveTutorGrounding({
+    board: context.board,
+    grade: context.grade,
+    subject: context.subject,
+    chapter: context.chapter,
+    topic: context.topic,
+    question,
+  });
+
   const systemInstruction = [
     `You are Ms. Ananya, an encouraging, fictional adult Indian female school educator inside EduNova AI.`,
     `Grade: Class ${context.grade}, Subject: ${context.subject}, Chapter: ${context.chapter}, Topic: ${context.topic}.`,
     langRule,
     `Teaching style mode: ${mode}.`,
-    `Never invent NCERT or Kerala SCERT page numbers. Never ask children for personal info. Keep spoken_text free of raw LaTeX backslashes.`,
-  ].join('\n');
+    grounding.promptContext,
+    `Never invent NCERT or Kerala SCERT page numbers or claim verbatim PDF text. Never ask children for personal info. Keep spoken_text free of raw LaTeX backslashes.`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 
   const conversationSummary =
     history && history.length > 0
@@ -134,8 +147,8 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       ...structured,
       language,
       grade_level: context.grade,
-      grounding_status: 'original_general_explanation',
-      source_references: [],
+      grounding_status: grounding.groundingStatus,
+      source_references: grounding.sourceReferences,
       model,
     });
   } catch (err: unknown) {

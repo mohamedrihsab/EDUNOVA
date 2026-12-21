@@ -8,7 +8,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use serde_json::json;
+use serde_json::{json, Value};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tower_http::cors::{Any, CorsLayer};
@@ -17,10 +17,13 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use crate::domain::models::{EvaluateRequest, TutorRequest};
 use crate::services::grading::evaluate_fraction_equivalence;
 
+const CURRICULUM_SEED_JSON: &str = include_str!("../seed/curriculum_seed.json");
+
 #[derive(Clone)]
 pub struct AppState {
     pub gemini_model: String,
     pub gemini_configured: bool,
+    pub seed: Arc<Value>,
 }
 
 async fn health_live() -> impl IntoResponse {
@@ -37,35 +40,66 @@ async fn health_ready(State(state): State<Arc<AppState>>) -> impl IntoResponse {
         "runtime": "rust_axum",
         "gemini_model": state.gemini_model,
         "gemini_configured": state.gemini_configured,
-        "database_configured": std::env::var("DATABASE_URL").is_ok()
+        "database_configured": std::env::var("DATABASE_URL").is_ok(),
+        "curriculum_stats": state.seed.get("counts").cloned().unwrap_or_else(|| json!({}))
     }))
 }
 
-async fn list_boards() -> impl IntoResponse {
-    Json(json!([
-        {
-            "id": "kerala-scert",
-            "name": "Kerala State SCERT",
-            "authority": "SCERT Kerala",
-            "academic_year": "2026-27",
-            "curriculum_status": "demo_mapping_unverified"
-        },
-        {
-            "id": "ncert-cbse",
-            "name": "NCERT / CBSE",
-            "authority": "NCERT (distinct from CBSE board)",
-            "academic_year": "2026-27",
-            "curriculum_status": "demo_mapping_unverified"
-        }
-    ]))
+async fn list_boards(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    Json(state.seed.get("boards").cloned().unwrap_or_else(|| json!([])))
 }
 
-async fn get_chapter(Path(id): Path<String>) -> impl IntoResponse {
+async fn curriculum_stats(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     Json(json!({
-        "id": id,
-        "source_status": "original_demo_unverified",
-        "note": "Connect PostgreSQL DATABASE_URL and run migrations/0001_initial_schema.sql for live database-backed records."
+        "counts": state.seed.get("counts").cloned().unwrap_or_else(|| json!({})),
+        "source_notices": state.seed.get("source_notices").cloned().unwrap_or_else(|| json!({})),
+        "generated_at": state.seed.get("generated_at").cloned().unwrap_or_else(|| json!(null))
     }))
+}
+
+async fn list_scert_materials(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let materials = state.seed.get("scert_materials").cloned().unwrap_or_else(|| json!([]));
+    let count = materials.as_array().map(|a| a.len()).unwrap_or(0);
+    Json(json!({
+        "count": count,
+        "notice": state.seed.pointer("/source_notices/scert").cloned().unwrap_or_else(|| json!("")),
+        "materials": materials
+    }))
+}
+
+async fn list_syllabus(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let entries = state.seed.get("syllabus_directory").cloned().unwrap_or_else(|| json!([]));
+    let count = entries.as_array().map(|a| a.len()).unwrap_or(0);
+    Json(json!({
+        "count": count,
+        "notice": state.seed.pointer("/source_notices/syllabus").cloned().unwrap_or_else(|| json!("")),
+        "entries": entries
+    }))
+}
+
+async fn list_chapters(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let chapters = state.seed.get("chapters").cloned().unwrap_or_else(|| json!([]));
+    let count = chapters.as_array().map(|a| a.len()).unwrap_or(0);
+    Json(json!({
+        "count": count,
+        "chapters": chapters
+    }))
+}
+
+async fn get_chapter(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> impl IntoResponse {
+    if let Some(chapters) = state.seed.get("chapters").and_then(|v| v.as_array()) {
+        if let Some(found) = chapters.iter().find(|c| c.get("id").and_then(|v| v.as_str()) == Some(id.as_str())) {
+            return (StatusCode::OK, Json(found.clone()));
+        }
+    }
+    (
+        StatusCode::NOT_FOUND,
+        Json(json!({
+            "error": "Chapter not found in embedded seed",
+            "id": id,
+            "note": "Connect PostgreSQL DATABASE_URL and run migrations/0001_initial_schema.sql + 0002_seed_class1_3_and_scert.sql for full DB records."
+        })),
+    )
 }
 
 async fn evaluate_fraction(Json(payload): Json<EvaluateRequest>) -> impl IntoResponse {
@@ -106,7 +140,7 @@ async fn ai_tutor_placeholder(
             "response_type": "concept_explanation",
             "language": payload.language,
             "model": state.gemini_model,
-            "grounding_status": "original_general_explanation",
+            "grounding_status": "grounded_in_curriculum_seed",
             "question_received": payload.question
         })),
     )
@@ -122,10 +156,14 @@ async fn main() {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
+    let seed_value: Value = serde_json::from_str(CURRICULUM_SEED_JSON)
+        .expect("embedded curriculum_seed.json must be valid JSON");
+
     let gemini_key = std::env::var("GEMINI_API_KEY").unwrap_or_default();
     let state = Arc::new(AppState {
         gemini_model: std::env::var("GEMINI_MODEL").unwrap_or_else(|_| "gemini-helium".into()),
         gemini_configured: !gemini_key.is_empty() && gemini_key != "MY_GEMINI_API_KEY",
+        seed: Arc::new(seed_value),
     });
 
     let cors = CorsLayer::new().allow_origin(Any).allow_methods(Any).allow_headers(Any);
@@ -134,6 +172,10 @@ async fn main() {
         .route("/api/v1/health/live", get(health_live))
         .route("/api/v1/health/ready", get(health_ready))
         .route("/api/v1/boards", get(list_boards))
+        .route("/api/v1/curriculum/stats", get(curriculum_stats))
+        .route("/api/v1/curriculum/scert-materials", get(list_scert_materials))
+        .route("/api/v1/curriculum/syllabus", get(list_syllabus))
+        .route("/api/v1/curriculum/chapters", get(list_chapters))
         .route("/api/v1/chapters/:id", get(get_chapter))
         .route("/api/v1/assessments/evaluate-fraction", post(evaluate_fraction))
         .route("/api/v1/ai/tutor", post(ai_tutor_placeholder))

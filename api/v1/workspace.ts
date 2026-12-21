@@ -24,8 +24,8 @@ const SavePayloadSchema = z.object({
 });
 
 function getConfig() {
-  const endpoint = (process.env.APPWRITE_ENDPOINT || 'https://cloud.appwrite.io/v1').replace(/\/+$/, '');
-  const projectId = process.env.APPWRITE_PROJECT_ID || '';
+  const endpoint = (process.env.APPWRITE_ENDPOINT || 'https://fra.cloud.appwrite.io/v1').replace(/\/+$/, '');
+  const projectId = process.env.APPWRITE_PROJECT_ID || '6b28dd8200289292e784';
   const apiKey = process.env.APPWRITE_API_KEY || '';
   if (!projectId || !apiKey) return null;
   try {

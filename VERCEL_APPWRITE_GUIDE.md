@@ -1,13 +1,12 @@
-# Deploy Checklist (Only 3 Values Needed!)
+# EduNova AI — Live Vercel + Appwrite Checklist
 
-All other settings already have optimal defaults built right into EduNova AI (`gemini-helium`, `https://cloud.appwrite.io/v1`, database `edunova`, collection `student_states`).
+Your live app URL: `https://edunova-ten-gamma.vercel.app`
+Pre-configured Appwrite project: `EDUNOVA AI` (`6b28dd8200289292e784` on `https://fra.cloud.appwrite.io/v1`)
 
-When you deploy on **Vercel**, just paste these **3 values** under **Environment Variables**:
+1. **In Appwrite**: Go to **Overview → Add Platform → Web App** and enter `edunova-ten-gamma.vercel.app` so the startup `client.ping()` succeeds.
+2. **Push to GitHub**: Click the **GitHub** button in AI Studio so Vercel redeploys your updated code.
+3. **In Vercel → Settings → Environment Variables**: Add just these **2 secret keys**:
+   - `GEMINI_API_KEY` *(your Gemini key)*
+   - `APPWRITE_API_KEY` *(Appwrite API key with **Databases** read/write scopes)*
 
-1. `GEMINI_API_KEY` — Your Gemini API key
-2. `APPWRITE_PROJECT_ID` — Your Appwrite Project ID
-3. `APPWRITE_API_KEY` — Your Appwrite API Key (with **Databases** read/write scopes enabled)
-
-Click **Deploy** — you're done!
-
-*(Only add `APPWRITE_ENDPOINT` if your Appwrite dashboard shows a regional URL like `https://fra.cloud.appwrite.io/v1` instead of the default `https://cloud.appwrite.io/v1`.)*
+*(Optional: you do not need to set `APPWRITE_PROJECT_ID`, `APPWRITE_ENDPOINT`, database ID, or collection ID — they are already configured.)*

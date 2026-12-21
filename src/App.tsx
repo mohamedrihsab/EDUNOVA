@@ -31,9 +31,10 @@ import {
   loadWorkspaceFromAppwrite,
   saveWorkspaceToAppwrite,
 } from './services/appwriteClient';
+import { pingAppwriteOnce } from './lib/appwrite';
 import { ClassroomView } from './components/ClassroomView';
-import { FractionBuilder } from './components/FractionBuilder';
-import { Lab3DView, type LabSceneId } from './components/Lab3DView';
+import { InteractiveStudioView } from './components/InteractiveStudioView';
+import { Lab3DView } from './components/Lab3DView';
 import { AssessmentView } from './components/AssessmentView';
 import { RevisionFlashcardsView } from './components/RevisionFlashcardsView';
 import {
@@ -48,13 +49,16 @@ import { SupervisorDashboard } from './components/SupervisorDashboard';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import type {
   AssessmentAttempt,
+  FlashcardRecord,
   HealthReadyStatus,
   ImportJobRecord,
+  LabSceneType,
   LearningPlanTask,
   PersistedEduNovaState,
   QuestionRecord,
   RouteView,
   StudentProfile,
+  StudioToolType,
   UserRole,
 } from './types/edunova';
 
@@ -74,12 +78,18 @@ export default function App() {
   const [activeView, setActiveView] = useState<RouteView>('home');
   const [activeLessonId, setActiveLessonId] = useState('lesson-math-fractions-001');
   const [activeAssessmentChapterId, setActiveAssessmentChapterId] = useState('math-fractions');
-  const [activeLabScene, setActiveLabScene] = useState<LabSceneId>('solar');
+  const [activeLabScene, setActiveLabScene] = useState<LabSceneType>('solar');
+  const [activeStudioTool, setActiveStudioTool] = useState<StudioToolType>('fractions');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [health, setHealth] = useState<HealthReadyStatus | null>(null);
   const [appwriteReady, setAppwriteReady] = useState(false);
 
-  // Optional Appwrite Cloud load on startup (only active when VITE_APPWRITE_* env vars are set)
+  // Confirm Appwrite SDK connectivity once on startup
+  useEffect(() => {
+    void pingAppwriteOnce();
+  }, []);
+
+  // Optional Appwrite Cloud load on startup (only active when server credentials are set)
   useEffect(() => {
     if (!isAppwriteConfigured()) return;
     loadWorkspaceFromAppwrite(APPWRITE_WORKSPACE_KEY).then((remote) => {
@@ -123,11 +133,12 @@ export default function App() {
 
   const handleNavigate = (
     view: RouteView,
-    payload?: { chapterId?: string; lessonId?: string; sceneId?: LabSceneId },
+    payload?: { chapterId?: string; lessonId?: string; sceneId?: LabSceneType; toolId?: StudioToolType },
   ) => {
     if (payload?.lessonId) setActiveLessonId(payload.lessonId);
     if (payload?.chapterId) setActiveAssessmentChapterId(payload.chapterId);
     if (payload?.sceneId) setActiveLabScene(payload.sceneId);
+    if (payload?.toolId) setActiveStudioTool(payload.toolId);
     setActiveView(view);
     setMobileNavOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -229,11 +240,76 @@ export default function App() {
     const nextDate = new Date(Date.now() + intervalDays * 86400000).toISOString().slice(0, 10);
     setState((prev) => ({
       ...prev,
+      flashcardsReviewed: (prev.flashcardsReviewed || 0) + 1,
       flashcards: prev.flashcards.map((c) =>
         c.id === cardId
           ? { ...c, intervalDays, nextReviewDate: nextDate, reviewsCount: c.reviewsCount + 1 }
           : c,
       ),
+    }));
+  };
+
+  const handleAddCard = (
+    card: Omit<FlashcardRecord, 'id' | 'intervalDays' | 'ease' | 'nextReviewDate' | 'reviewsCount'>,
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      flashcards: [
+        {
+          ...card,
+          id: `fc-user-${Date.now()}`,
+          intervalDays: 1,
+          ease: 2.5,
+          nextReviewDate: new Date().toISOString().slice(0, 10),
+          reviewsCount: 0,
+        },
+        ...prev.flashcards,
+      ],
+    }));
+  };
+
+  const handleSceneExplored = (sceneId: LabSceneType) => {
+    setState((prev) => {
+      const existing = prev.exploredLabScenes || [];
+      if (existing.includes(sceneId)) return prev;
+      return { ...prev, exploredLabScenes: [...existing, sceneId] };
+    });
+  };
+
+  const handleSolveChallenge = (challengeId: string) => {
+    setState((prev) => {
+      const existing = prev.solvedStudioChallenges || [];
+      if (existing.includes(challengeId)) return prev;
+      return {
+        ...prev,
+        solvedStudioChallenges: [...existing, challengeId],
+        students: prev.students.map((s) =>
+          s.id === prev.activeStudentId ? { ...s, points: s.points + 25 } : s,
+        ),
+      };
+    });
+  };
+
+  const handleAddStudent = (profile: Omit<StudentProfile, 'id' | 'avatarUrl' | 'points'>) => {
+    const id = `stu-${Date.now()}`;
+    const newStudent: StudentProfile = { ...profile, id, avatarUrl: '', points: 0 };
+    setState((prev) => ({
+      ...prev,
+      students: [...prev.students, newStudent],
+      activeStudentId: id,
+      completedLessons: { ...prev.completedLessons, [id]: [] },
+      exploredChapters: { ...prev.exploredChapters, [id]: [] },
+      mastery: { ...prev.mastery, [id]: [] },
+      studyMinutesByDay: {
+        ...prev.studyMinutesByDay,
+        [id]: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => ({
+          day,
+          math: 0,
+          science: 0,
+          languages: 0,
+          social: 0,
+        })),
+      },
     }));
   };
 
@@ -285,7 +361,7 @@ export default function App() {
     { id: 'home', label: 'Home', icon: Home },
     { id: 'subjects', label: 'Subjects', icon: BookOpen },
     { id: 'classroom', label: 'AI Classroom', icon: GraduationCap },
-    { id: 'playground', label: 'Fraction Lab', icon: Calculator },
+    { id: 'playground', label: 'Interactive Studio', icon: Calculator },
     { id: 'lab3d', label: '3D Lab', icon: Box },
     { id: 'assessments', label: 'Assessments', icon: ClipboardCheck },
     { id: 'revision', label: 'Revision', icon: RefreshCw },
@@ -418,6 +494,26 @@ export default function App() {
             </div>
           </div>
 
+          {state.activeRole === 'student' && (
+            <div className="px-2">
+              <label htmlFor="stu-switcher" className="block text-[10px] font-medium uppercase tracking-wider text-slate-400 mb-1">
+                Switch Class Profile
+              </label>
+              <select
+                id="stu-switcher"
+                value={activeStudent.id}
+                onChange={(e) => setState((prev) => ({ ...prev, activeStudentId: e.target.value }))}
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200 cursor-pointer"
+              >
+                {state.students.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    Class {s.grade} · {s.preferredName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {/* Mobile role selector */}
           <div className="md:hidden grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 text-[11px]">
             {(['student', 'supervisor', 'super_admin'] as UserRole[]).map((r) => (
@@ -523,6 +619,7 @@ export default function App() {
               studyData={studentStudyData}
               onAddTask={handleAddTask}
               onUpdateStudentSafety={handleUpdateStudentSafety}
+              onAddStudent={handleAddStudent}
             />
           ) : state.activeRole === 'super_admin' ? (
             <SuperAdminDashboard
@@ -578,19 +675,13 @@ export default function App() {
               board={activeStudent.board}
             />
           ) : activeView === 'playground' ? (
-            <div className="space-y-5 animate-fade-up">
-              <div>
-                <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-                  Mathematics Playground
-                </h1>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Hands-on visual models for equivalent fractions and addition of like fractions.
-                </p>
-              </div>
-              <FractionBuilder />
-            </div>
+            <InteractiveStudioView
+              initialTool={activeStudioTool}
+              solvedChallenges={state.solvedStudioChallenges || []}
+              onSolveChallenge={handleSolveChallenge}
+            />
           ) : activeView === 'lab3d' ? (
-            <Lab3DView initialScene={activeLabScene} />
+            <Lab3DView initialScene={activeLabScene} onSceneExplored={handleSceneExplored} />
           ) : activeView === 'assessments' ? (
             <AssessmentView
               initialChapterId={activeAssessmentChapterId}
@@ -604,6 +695,7 @@ export default function App() {
               flashcards={state.flashcards}
               mastery={studentMastery}
               onRateCard={handleRateCard}
+              onAddCard={handleAddCard}
               onPracticeChapter={(chapterId) => handleNavigate('assessments', { chapterId })}
             />
           ) : activeView === 'notes' ? (
@@ -627,7 +719,17 @@ export default function App() {
               attempts={state.attempts.filter((a) => a.studentId === activeStudent.id)}
             />
           ) : activeView === 'achievements' ? (
-            <AchievementsView hasHighScore={hasHighScore} />
+            <AchievementsView
+              hasHighScore={hasHighScore}
+              completedLessons={studentCompletedLessons}
+              attemptsCount={state.attempts.filter((a) => a.studentId === activeStudent.id).length}
+              flashcardsReviewed={state.flashcardsReviewed || 0}
+              exploredLabScenes={state.exploredLabScenes || []}
+              solvedStudioChallenges={state.solvedStudioChallenges || []}
+              notesCount={state.notes.length}
+              masteredCount={studentMastery.filter((m) => m.level === 'Mastered' || m.level === 'Proficient').length}
+              points={activeStudent.points}
+            />
           ) : (
             <SettingsView
               settings={state.settings}

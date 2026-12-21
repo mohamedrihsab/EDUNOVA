@@ -1,8 +1,18 @@
 import React, { useMemo, useState } from 'react';
-import { CHAPTERS } from '../data/curriculum';
+import { CHAPTERS, SUBJECTS } from '../data/curriculum';
 import { ALL_QUESTIONS, evaluateQuestionResponse } from '../data/questions';
 import type { AssessmentAttempt, QuestionRecord } from '../types/edunova';
-import { CheckCircle2, XCircle, Flag, Clock, Printer, HelpCircle, RotateCcw } from 'lucide-react';
+import {
+  CheckCircle2,
+  XCircle,
+  Flag,
+  Clock,
+  Printer,
+  HelpCircle,
+  RotateCcw,
+  ArrowUp,
+  ArrowDown,
+} from 'lucide-react';
 
 interface AssessmentViewProps {
   initialChapterId?: string;
@@ -19,31 +29,56 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
   attempts,
   onSubmitAttempt,
 }) => {
+  const [selectedGrade, setSelectedGrade] = useState<'all' | 1 | 2 | 3 | 6>('all');
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string>('all');
   const [selectedChapterId, setSelectedChapterId] = useState(initialChapterId);
   const [mode, setMode] = useState<'setup' | 'active' | 'result'>('setup');
+  const [practiceInstant, setPracticeInstant] = useState(false);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [responses, setResponses] = useState<Record<string, string>>({});
   const [flagged, setFlagged] = useState<Record<string, boolean>>({});
   const [showHint, setShowHint] = useState(false);
+  const [checkedIds, setCheckedIds] = useState<Record<string, boolean>>({});
   const [startedAt, setStartedAt] = useState<number>(Date.now());
   const [lastAttempt, setLastAttempt] = useState<AssessmentAttempt | null>(null);
 
   const chapter = CHAPTERS.find((c) => c.id === selectedChapterId) || CHAPTERS[0];
+  const visibleChapters = CHAPTERS.filter((c) => {
+    const matchGrade = selectedGrade === 'all' || c.grade === selectedGrade;
+    const matchSub = selectedSubjectId === 'all' || c.subjectId === selectedSubjectId;
+    return matchGrade && matchSub;
+  });
 
   const quizQuestions = useMemo(() => {
     const bank = [...ALL_QUESTIONS, ...customQuestions];
     const forChapter = bank.filter((q) => q.chapterId === selectedChapterId);
-    if (forChapter.length >= 5) return forChapter.slice(0, 5);
-    return forChapter.length > 0 ? forChapter : bank.slice(0, 5);
+    return forChapter.length > 0 ? forChapter.slice(0, 6) : bank.slice(0, 5);
   }, [selectedChapterId, customQuestions]);
 
   const startQuiz = () => {
-    setResponses({});
+    const initSeq: Record<string, string> = {};
+    quizQuestions.forEach((q) => {
+      if (q.questionType === 'sequence' && q.sequenceItems) {
+        initSeq[q.id] = q.sequenceItems.join('|');
+      }
+    });
+    setResponses(initSeq);
     setFlagged({});
+    setCheckedIds({});
     setCurrentIdx(0);
     setShowHint(false);
     setStartedAt(Date.now());
     setMode('active');
+  };
+
+  const moveSequenceItem = (qId: string, items: string[], idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= items.length) return;
+    const copy = [...items];
+    const temp = copy[idx];
+    copy[idx] = copy[target];
+    copy[target] = temp;
+    setResponses((r) => ({ ...r, [qId]: copy.join('|') }));
   };
 
   const handleSubmit = () => {
@@ -58,12 +93,13 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
       return { questionId: q.id, isCorrect, awarded, marks: q.marks, conceptTag: q.conceptTag };
     });
 
+    const subjectName = SUBJECTS.find((s) => s.id === chapter.subjectId)?.name || 'General';
     const attempt: AssessmentAttempt = {
       id: `att-${Date.now()}`,
       studentId,
       chapterId: chapter.id,
       chapterTitle: chapter.title,
-      subjectName: chapter.subjectId === 'math' ? 'Mathematics' : chapter.subjectId === 'science' ? 'Science' : chapter.subjectId === 'english' ? 'English' : 'Social Science',
+      subjectName,
       submittedAt: new Date().toISOString().slice(0, 10),
       score,
       totalMarks,
@@ -80,6 +116,10 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
 
   const activeQ = quizQuestions[currentIdx] || quizQuestions[0];
   const studentHistory = attempts.filter((a) => a.studentId === studentId);
+  const currentSeqItems =
+    activeQ?.questionType === 'sequence'
+      ? (responses[activeQ.id] || activeQ.sequenceItems?.join('|') || '').split('|').filter(Boolean)
+      : [];
 
   return (
     <div className="space-y-5 animate-fade-up">
@@ -89,7 +129,7 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
             Intelligent Assessment Engine
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Exact fraction and numerical evaluation · Detailed explanations · Automatic mastery updates.
+            {ALL_QUESTIONS.length + customQuestions.length} total questions across all 16 chapters · Exact fractions, sequences, numerical & short answers.
           </p>
         </div>
 
@@ -106,19 +146,74 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
       {mode === 'setup' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <div className="lg:col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-6 space-y-5">
-            <div>
-              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                Select Chapter Assessment
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Start with Understanding Fractions for the complete 5-question core assessment.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                  Choose Subject & Chapter
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Every subject — including Malayalam and Hindi — has chapter quizzes ready to practice.
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={practiceInstant}
+                  onChange={(e) => setPracticeInstant(e.target.checked)}
+                  className="accent-indigo-600"
+                />
+                Instant feedback mode
+              </label>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {CHAPTERS.slice(0, 8).map((c) => {
+            {/* Grade filter strip */}
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              {(['all', 1, 2, 3, 6] as const).map((g) => (
+                <button
+                  key={String(g)}
+                  type="button"
+                  onClick={() => setSelectedGrade(g)}
+                  className={`px-3 py-1.5 rounded-lg font-medium border cursor-pointer ${
+                    selectedGrade === g
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {g === 'all' ? 'All Classes' : `Class ${g}`}
+                </button>
+              ))}
+            </div>
+
+            {/* Subject filter strip */}
+            <div className="flex flex-wrap gap-1.5 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 w-fit text-xs">
+              <button
+                type="button"
+                onClick={() => setSelectedSubjectId('all')}
+                className={`px-3 py-1.5 rounded-md font-medium cursor-pointer ${
+                  selectedSubjectId === 'all' ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                All ({visibleChapters.length})
+              </button>
+              {SUBJECTS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setSelectedSubjectId(s.id)}
+                  className={`px-3 py-1.5 rounded-md font-medium cursor-pointer ${
+                    selectedSubjectId === s.id ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {s.name}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[420px] overflow-y-auto pr-1">
+              {visibleChapters.map((c) => {
                 const count = [...ALL_QUESTIONS, ...customQuestions].filter((q) => q.chapterId === c.id).length;
                 const active = c.id === selectedChapterId;
+                const subjName = SUBJECTS.find((s) => s.id === c.subjectId)?.name || '';
                 return (
                   <button
                     key={c.id}
@@ -131,7 +226,7 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
                     }`}
                   >
                     <div className="text-xs text-slate-500 dark:text-slate-400">
-                      Chapter {c.number} · {Math.min(5, Math.max(1, count))} questions
+                      Class {c.grade} · {subjName} · Ch {c.number} · {count} Qs
                     </div>
                     <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 mt-1">
                       {c.title}
@@ -165,7 +260,7 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
               <p className="text-xs text-slate-500">No attempts yet. Start your first chapter test!</p>
             ) : (
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {studentHistory.slice(0, 6).map((a) => (
+                {studentHistory.slice(0, 8).map((a) => (
                   <div key={a.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
                     <div>
                       <div className="font-medium text-slate-900 dark:text-slate-100">{a.chapterTitle}</div>
@@ -190,11 +285,11 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
           <div className="lg:col-span-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span>
-                Question {currentIdx + 1} of {quizQuestions.length} · {activeQ.difficulty} · {activeQ.marks} mark{activeQ.marks > 1 ? 's' : ''}
+                Question {currentIdx + 1} of {quizQuestions.length} · {activeQ.difficulty} · {activeQ.marks} mark{activeQ.marks > 1 ? 's' : ''} · {activeQ.questionType.replace('_', ' ')}
               </span>
               <span className="inline-flex items-center gap-1 font-mono-num">
                 <Clock className="h-3.5 w-3.5" />
-                Untimed practice mode
+                {practiceInstant ? 'Instant Feedback' : 'Test Mode'}
               </span>
             </div>
 
@@ -225,6 +320,51 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
                   );
                 })}
               </div>
+            ) : activeQ.questionType === 'sequence' ? (
+              <div className="space-y-2">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Use the Up and Down buttons to arrange items in the correct order (top = first):
+                </p>
+                {currentSeqItems.map((item, idx) => (
+                  <div
+                    key={item}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/60 text-sm"
+                  >
+                    <span className="font-medium text-slate-900 dark:text-slate-100">
+                      <span className="font-mono-num text-indigo-600 dark:text-indigo-400 mr-2">{idx + 1}.</span>
+                      {item}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveSequenceItem(activeQ.id, currentSeqItems, idx, -1)}
+                        className="p-1.5 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-30 cursor-pointer"
+                        aria-label={`Move ${item} up`}
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === currentSeqItems.length - 1}
+                        onClick={() => moveSequenceItem(activeQ.id, currentSeqItems, idx, 1)}
+                        className="p-1.5 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-30 cursor-pointer"
+                        aria-label={`Move ${item} down`}
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : activeQ.questionType === 'short_answer' ? (
+              <textarea
+                rows={3}
+                value={responses[activeQ.id] || ''}
+                onChange={(e) => setResponses((r) => ({ ...r, [activeQ.id]: e.target.value }))}
+                placeholder="Write a clear explanation in 1–2 sentences..."
+                className="w-full px-4 py-2.5 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
             ) : (
               <div className="space-y-2">
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
@@ -250,8 +390,23 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
               </div>
             )}
 
+            {practiceInstant && checkedIds[activeQ.id] && (
+              <div
+                className={`rounded-lg px-4 py-3 text-xs border leading-relaxed ${
+                  evaluateQuestionResponse(activeQ, responses[activeQ.id] || '')
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-200'
+                    : 'bg-rose-50 border-rose-200 text-rose-900 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-200'
+                }`}
+              >
+                <strong>
+                  {evaluateQuestionResponse(activeQ, responses[activeQ.id] || '') ? 'Correct! ' : 'Not quite yet. '}
+                </strong>
+                {activeQ.explanation}
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setShowHint((h) => !h)}
@@ -260,6 +415,15 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
                   <HelpCircle className="h-3.5 w-3.5" />
                   {showHint ? 'Hide Hint' : 'Need a Hint?'}
                 </button>
+                {practiceInstant && (
+                  <button
+                    type="button"
+                    onClick={() => setCheckedIds((c) => ({ ...c, [activeQ.id]: true }))}
+                    className="px-3 py-2 text-xs font-semibold rounded-lg border border-indigo-300 text-indigo-700 dark:text-indigo-300 cursor-pointer"
+                  >
+                    Check Answer
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setFlagged((f) => ({ ...f, [activeQ.id]: !f[activeQ.id] }))}
@@ -278,10 +442,7 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
                 <button
                   type="button"
                   disabled={currentIdx === 0}
-                  onClick={() => {
-                    setCurrentIdx((i) => i - 1);
-                    setShowHint(false);
-                  }}
+                  onClick={() => { setCurrentIdx((i) => i - 1); setShowHint(false); }}
                   className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 cursor-pointer"
                 >
                   Previous
@@ -289,10 +450,7 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
                 {currentIdx < quizQuestions.length - 1 ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      setCurrentIdx((i) => i + 1);
-                      setShowHint(false);
-                    }}
+                    onClick={() => { setCurrentIdx((i) => i + 1); setShowHint(false); }}
                     className="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-indigo-600 text-white cursor-pointer"
                   >
                     Next Question
@@ -323,10 +481,7 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
                   <button
                     key={q.id}
                     type="button"
-                    onClick={() => {
-                      setCurrentIdx(i);
-                      setShowHint(false);
-                    }}
+                    onClick={() => { setCurrentIdx(i); setShowHint(false); }}
                     className={`h-10 rounded-lg text-xs font-semibold font-mono-num border cursor-pointer ${
                       i === currentIdx
                         ? 'border-indigo-600 bg-indigo-600 text-white'
@@ -397,11 +552,15 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
               const expectedLabel =
                 q.questionType === 'single_choice'
                   ? q.options?.find((o) => o.id === q.correctOptionId)?.text || q.correctOptionId
-                  : q.correctText;
+                  : q.questionType === 'sequence'
+                    ? q.correctSequence?.join(' → ')
+                    : q.correctText;
               const userLabel =
                 q.questionType === 'single_choice'
                   ? q.options?.find((o) => o.id === userAns)?.text || userAns
-                  : userAns;
+                  : q.questionType === 'sequence'
+                    ? userAns.split('|').join(' → ')
+                    : userAns;
 
               return (
                 <div key={q.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-2.5">

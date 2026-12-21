@@ -7,9 +7,14 @@ import {
   SUBJECTS,
 } from '../data/curriculum';
 import { ALL_QUESTIONS } from '../data/questions';
-import { generateAiPracticeQuestions } from '../services/apiClient';
+import {
+  generateAiPracticeQuestions,
+  searchBackendCurriculum,
+  syncCurriculumToAppwrite,
+  type BackendSearchHit,
+} from '../services/apiClient';
 import type { HealthReadyStatus, ImportJobRecord, QuestionRecord } from '../types/edunova';
-import { CheckCircle2, FileUp, Sparkles, Server, AlertCircle } from 'lucide-react';
+import { CheckCircle2, FileUp, Sparkles, Server, AlertCircle, Database, Search } from 'lucide-react';
 
 interface SuperAdminDashboardProps {
   health: HealthReadyStatus | null;
@@ -34,9 +39,44 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   const [newFilename, setNewFilename] = useState('');
   const [newBoard, setNewBoard] = useState('Kerala State SCERT');
   const [newUrl, setNewUrl] = useState('https://scert.kerala.gov.in/');
-  const [genTopic, setGenTopic] = useState('Equivalent Fractions');
+  const [genTopic, setGenTopic] = useState('Making 10 (Class 1)');
   const [genBusy, setGenBusy] = useState(false);
   const [genMsg, setGenMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [qGradeFilter, setQGradeFilter] = useState<'all' | 1 | 2 | 3 | 6>('all');
+  const [qSubFilter, setQSubFilter] = useState('all');
+  const [mChapterId, setMChapterId] = useState('c1-math-numbers');
+  const [mText, setMText] = useState('');
+  const [mAnswer, setMAnswer] = useState('');
+  const [mExplain, setMExplain] = useState('');
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [kbQuery, setKbQuery] = useState('Honeybees');
+  const [kbBusy, setKbBusy] = useState(false);
+  const [kbHits, setKbHits] = useState<BackendSearchHit[]>([]);
+  const [kbError, setKbError] = useState<string | null>(null);
+
+  const handleSyncAppwrite = async () => {
+    setSyncBusy(true);
+    setSyncMsg(null);
+    const res = await syncCurriculumToAppwrite();
+    setSyncBusy(false);
+    setSyncMsg({ ok: res.ok, text: res.message });
+  };
+
+  const handleSearchKb = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!kbQuery.trim()) return;
+    setKbBusy(true);
+    setKbError(null);
+    const res = await searchBackendCurriculum(kbQuery.trim());
+    setKbBusy(false);
+    if (!res.ok) {
+      setKbError(res.error || 'Search unavailable');
+      setKbHits([]);
+      return;
+    }
+    setKbHits(res.results);
+  };
 
   const handleRegister = (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,7 +142,47 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
     setGenMsg({ ok: true, text: `Generated ${created.length} draft original questions and added them to the bank.` });
   };
 
-  const totalQuestions = ALL_QUESTIONS.length + customQuestions.length;
+  const handleManualAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mText.trim() || !mAnswer.trim()) return;
+    const ch = CHAPTERS.find((c) => c.id === mChapterId) || CHAPTERS[0];
+    const subj = SUBJECTS.find((s) => s.id === ch.subjectId)?.name || 'General';
+    onAddCustomQuestions([
+      {
+        id: `q-manual-${Date.now()}`,
+        sourceType: 'original_authored',
+        verificationStatus: 'reviewed_demo',
+        grade: ch.grade,
+        subjectId: ch.subjectId,
+        subject: subj,
+        chapterId: ch.id,
+        chapter: ch.title,
+        topic: ch.topics[0]?.title || ch.title,
+        questionType: 'short_answer',
+        difficulty: 'easy',
+        cognitiveLevel: 'understand',
+        marks: 1,
+        question: mText.trim(),
+        correctText: mAnswer.trim(),
+        explanation: mExplain.trim() || `Expected key idea: ${mAnswer.trim()}`,
+        hint: 'Read the question carefully and think of the main concept.',
+        commonMistake: 'Skipping key vocabulary.',
+        conceptTag: ch.id,
+      },
+    ]);
+    setMText('');
+    setMAnswer('');
+    setMExplain('');
+    setGenMsg({ ok: true, text: 'Manual question added to the active bank.' });
+  };
+
+  const allBank = [...customQuestions, ...ALL_QUESTIONS];
+  const filteredBank = allBank.filter((q) => {
+    const matchG = qGradeFilter === 'all' || q.grade === qGradeFilter;
+    const matchS = qSubFilter === 'all' || q.subjectId === qSubFilter;
+    return matchG && matchS;
+  });
+  const totalQuestions = allBank.length;
 
   return (
     <div className="space-y-6 animate-fade-up">
@@ -230,7 +310,17 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                   <span>{job.licenseNote}</span>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {job.sourceUrl && (
+                      <a
+                        href={job.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+                      >
+                        Open Source
+                      </a>
+                    )}
                     {job.status !== 'Approved' && job.status !== 'Published' && (
                       <button type="button" onClick={() => onApproveImport(job.id, 'Approved')} className="px-3 py-1.5 rounded-lg border border-indigo-300 text-indigo-700 dark:text-indigo-300 font-medium cursor-pointer">
                         Approve Extraction
@@ -272,10 +362,46 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             )}
           </div>
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] overflow-x-auto">
+          {/* Manual Question Creation Form */}
+          <form onSubmit={handleManualAdd} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-3">
+            <h2 className="text-sm font-semibold">Add Original Question Manually</h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+              <select value={mChapterId} onChange={(e) => setMChapterId(e.target.value)} className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
+                {CHAPTERS.map((c) => (
+                  <option key={c.id} value={c.id}>Class {c.grade} · {c.title}</option>
+                ))}
+              </select>
+              <input type="text" value={mAnswer} onChange={(e) => setMAnswer(e.target.value)} placeholder="Expected answer / keywords..." className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
+              <button type="submit" className="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-indigo-600 text-white cursor-pointer">
+                Add Question
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              <input type="text" value={mText} onChange={(e) => setMText(e.target.value)} placeholder="Question prompt..." className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
+              <input type="text" value={mExplain} onChange={(e) => setMExplain(e.target.value)} placeholder="Short explanation (optional)..." className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
+            </div>
+          </form>
+
+          {/* Filter Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap gap-1.5">
+              {(['all', 1, 2, 3, 6] as const).map((g) => (
+                <button key={String(g)} type="button" onClick={() => setQGradeFilter(g)} className={`px-3 py-1.5 rounded-lg border font-medium cursor-pointer ${qGradeFilter === g ? 'bg-indigo-600 text-white border-indigo-600' : 'border-slate-200 dark:border-slate-700'}`}>
+                  {g === 'all' ? 'All Classes' : `Class ${g}`}
+                </button>
+              ))}
+            </div>
+            <select value={qSubFilter} onChange={(e) => setQSubFilter(e.target.value)} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30]">
+              <option value="all">All Subjects ({filteredBank.length})</option>
+              {SUBJECTS.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] overflow-x-auto max-h-[520px]">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-900/60 text-slate-500">
+              <thead className="sticky top-0 bg-slate-50 dark:bg-slate-900 text-slate-500 border-b border-slate-200 dark:border-slate-800">
                 <tr>
+                  <th className="px-4 py-3">Class</th>
                   <th className="px-4 py-3">Question</th>
                   <th className="px-4 py-3">Chapter</th>
                   <th className="px-4 py-3">Type</th>
@@ -283,8 +409,9 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {[...customQuestions, ...ALL_QUESTIONS.slice(0, 12)].map((q) => (
+                {filteredBank.map((q) => (
                   <tr key={q.id}>
+                    <td className="px-4 py-3 font-mono-num font-semibold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">Cl {q.grade}</td>
                     <td className="px-4 py-3 text-slate-900 dark:text-slate-100 max-w-md">{q.question}</td>
                     <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{q.chapter}</td>
                     <td className="px-4 py-3 font-mono-num">{q.questionType}</td>
@@ -345,6 +472,109 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                 </div>
               </div>
             </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <Database className="h-4 w-4 text-indigo-600" />
+                  Infused Backend Knowledge Index (Express · Vercel · Rust/PostgreSQL)
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Served via <span className="font-mono-num">/api/v1/curriculum/*</span> and injected into Gemini AI Tutor grounding automatically.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={syncBusy}
+                onClick={handleSyncAppwrite}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white disabled:opacity-50 cursor-pointer"
+              >
+                <Database className="h-3.5 w-3.5" />
+                {syncBusy ? 'Seeding Appwrite...' : 'Seed Appwrite Cloud DB'}
+              </button>
+            </div>
+
+            {health?.curriculum_stats && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+                <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-3">
+                  <div className="text-slate-500">Chapters</div>
+                  <div className="text-lg font-bold font-mono-num">{health.curriculum_stats.chapters_count}</div>
+                </div>
+                <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-3">
+                  <div className="text-slate-500">Syllabus Entries</div>
+                  <div className="text-lg font-bold font-mono-num">{health.curriculum_stats.syllabus_entries_count}</div>
+                </div>
+                <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-3">
+                  <div className="text-slate-500">Samagra PDFs</div>
+                  <div className="text-lg font-bold font-mono-num text-indigo-600 dark:text-indigo-400">
+                    {health.curriculum_stats.scert_pdfs_count}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-3">
+                  <div className="text-slate-500">AI Lessons</div>
+                  <div className="text-lg font-bold font-mono-num">{health.curriculum_stats.lessons_count}</div>
+                </div>
+                <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-3">
+                  <div className="text-slate-500">Questions</div>
+                  <div className="text-lg font-bold font-mono-num">{health.curriculum_stats.questions_count}</div>
+                </div>
+                <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-3">
+                  <div className="text-slate-500">Flashcards</div>
+                  <div className="text-lg font-bold font-mono-num">{health.curriculum_stats.flashcards_count}</div>
+                </div>
+              </div>
+            )}
+
+            {syncMsg && (
+              <div className={`flex items-start gap-2 text-xs px-3 py-2 rounded-lg border ${syncMsg.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200' : 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'}`}>
+                {syncMsg.ok ? <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" /> : <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />}
+                <span>{syncMsg.text}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSearchKb} className="flex flex-wrap gap-2 pt-1">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={kbQuery}
+                  onChange={(e) => setKbQuery(e.target.value)}
+                  placeholder="Test live backend search (e.g. Honeybees, Kalipetti, fractions, Malayalam)..."
+                  className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={kbBusy}
+                className="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-slate-700 text-white cursor-pointer disabled:opacity-50"
+              >
+                {kbBusy ? 'Searching...' : 'Test Backend Search'}
+              </button>
+            </form>
+
+            {kbError && <div className="text-xs text-rose-600">{kbError}</div>}
+            {kbHits.length > 0 && (
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                {kbHits.map((hit) => (
+                  <div key={`${hit.kind}-${hit.id}`} className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 text-xs space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">{hit.title}</span>
+                      <span className="text-[11px] font-mono-num text-indigo-600 dark:text-indigo-400 shrink-0">
+                        {hit.kind}{hit.grade ? ` · Cl ${hit.grade}` : ''}
+                      </span>
+                    </div>
+                    <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{hit.snippet}</p>
+                    {hit.url && (
+                      <a href={hit.url} target="_blank" rel="noopener noreferrer" className="text-[11px] text-indigo-600 hover:underline inline-block">
+                        Open official Samagra PDF
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] overflow-x-auto">

@@ -1,3 +1,5 @@
+import { getCurriculumStats } from '../../_lib/knowledgeBase.ts';
+
 type ApiReq = { method?: string };
 type ApiRes = {
   status: (code: number) => ApiRes;
@@ -8,9 +10,7 @@ export default function handler(_req: ApiReq, res: ApiRes) {
   const aiConfigured = Boolean(
     process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY',
   );
-  const appwriteConfigured = Boolean(
-    process.env.APPWRITE_PROJECT_ID && process.env.APPWRITE_API_KEY,
-  );
+  const appwriteConfigured = Boolean(process.env.APPWRITE_API_KEY);
 
   res.status(200).json({
     status: 'ready',
@@ -21,5 +21,6 @@ export default function handler(_req: ApiReq, res: ApiRes) {
     ai_provider: aiConfigured ? 'gemini_live' : 'unconfigured',
     gemini_model: process.env.GEMINI_MODEL || 'gemini-helium',
     tts_mode: 'browser_speech_synthesis_fallback',
+    curriculum_stats: getCurriculumStats(),
   });
 }

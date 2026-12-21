@@ -77,6 +77,17 @@ export interface TopicRecord {
   lessonId?: string;
 }
 
+export type LabSceneType =
+  | 'solar'
+  | 'earth_day_night'
+  | 'water_cycle'
+  | 'geometry'
+  | 'circuit'
+  | 'plant'
+  | 'fractions3d';
+
+export type StudioToolType = 'fractions' | 'decimals' | 'area' | 'compass' | 'grammar';
+
 export interface ChapterRecord {
   id: string;
   subjectId: string;
@@ -87,12 +98,14 @@ export interface ChapterRecord {
   durationMinutes: number;
   learningObjectives: string[];
   prerequisites: string[];
-  keyVocabulary: { term: string; meaning: string; malayalam?: string }[];
+  keyVocabulary: { term: string; meaning: string; malayalam?: string; hindi?: string }[];
   commonMistakes: string[];
   formulas: { label: string; latex: string }[];
   topics: TopicRecord[];
-  scene3dId?: 'solar' | 'earth_day_night' | 'water_cycle' | 'geometry' | 'circuit';
+  scene3dId?: LabSceneType;
+  studioToolId?: StudioToolType;
   hasFractionBuilder?: boolean;
+  realLifeExample?: string;
   bannerUrl?: string;
   sourceLabel: string;
   verificationStatus: 'illustrative_unverified' | 'reviewed_demo';
@@ -110,6 +123,11 @@ export const BlackboardCommandSchema = z.object({
     'draw_water_cycle',
     'draw_arrow',
     'draw_rectangle_area',
+    'draw_decimal_grid',
+    'draw_compass',
+    'draw_plant_diagram',
+    'draw_circuit_diagram',
+    'draw_planet_orbits',
     'highlight',
     'underline',
     'clear',
@@ -121,8 +139,8 @@ export const BlackboardCommandSchema = z.object({
   latex: z.string().optional(),
   color: z.string().optional(),
   fontSize: z.number().optional(),
-  parts: z.number().int().min(1).max(12).optional(),
-  highlighted: z.number().int().min(0).max(12).optional(),
+  parts: z.number().int().min(1).max(100).optional(),
+  highlighted: z.number().int().min(0).max(100).optional(),
   label: z.string().optional(),
   width: z.number().optional(),
   height: z.number().optional(),
@@ -364,6 +382,24 @@ export interface TutorApiResponse {
   model?: string;
 }
 
+export interface CurriculumStats {
+  boards_count: number;
+  subjects_count: number;
+  chapters_count: number;
+  chapters_by_grade: Record<string, number>;
+  syllabus_entries_count: number;
+  syllabus_by_board: Record<string, number>;
+  scert_pdfs_count: number;
+  scert_textbooks_count: number;
+  scert_question_papers_count: number;
+  lessons_count: number;
+  questions_count: number;
+  core_questions_count: number;
+  flashcards_count: number;
+  import_jobs_count: number;
+  source_policy: string;
+}
+
 export interface HealthReadyStatus {
   status: string;
   runtime: string;
@@ -373,6 +409,7 @@ export interface HealthReadyStatus {
   ai_provider: 'gemini_live' | 'unconfigured';
   gemini_model: string;
   tts_mode: string;
+  curriculum_stats?: CurriculumStats;
 }
 
 export interface PersistedEduNovaState {
@@ -399,5 +436,9 @@ export interface PersistedEduNovaState {
     reducedMotion: boolean;
     fontSize: 'normal' | 'large';
   };
+  exploredLabScenes?: string[];
+  solvedStudioChallenges?: string[];
+  flashcardsReviewed?: number;
+  activeBoardId?: string;
   auditLog: { id: string; actor: string; action: string; target: string; timestamp: string }[];
 }

@@ -25,7 +25,7 @@ import { normalizeForSpeech, selectPreferredIndianFemaleVoice } from '../utils/s
 import { InteractiveBlackboard } from './InteractiveBlackboard';
 import { TeacherAvatar } from './TeacherAvatar';
 import { FractionBuilder } from './FractionBuilder';
-import type { BoardStyle, StructuredLesson, TutorApiResponse } from '../types/edunova';
+import type { BoardStyle, LabSceneType, StructuredLesson, TutorApiResponse } from '../types/edunova';
 
 interface ClassroomViewProps {
   activeLessonId: string;
@@ -42,7 +42,7 @@ interface ClassroomViewProps {
   completedLessons: string[];
   onCompleteLesson: (lessonId: string) => void;
   onOpenAssessment: (chapterId: string) => void;
-  onOpenLab: (sceneId: 'solar' | 'earth_day_night' | 'water_cycle' | 'geometry' | 'circuit') => void;
+  onOpenLab: (sceneId: LabSceneType) => void;
   onAddNote: (title: string, content: string, chapterId: string, chapterTitle: string, subject: string) => void;
   grade: number;
   board: string;
@@ -315,10 +315,14 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
             onChange={(e) => onSelectLesson(e.target.value)}
             className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-800 dark:text-slate-200 cursor-pointer"
           >
-            {LESSONS.map((l) => (
-              <option key={l.lessonId} value={l.lessonId}>
-                {l.subject} — {l.chapter}
-              </option>
+            {[1, 2, 3, 6].map((g) => (
+              <optgroup key={g} label={`Class ${g}`}>
+                {LESSONS.filter((l) => l.grade === g).map((l) => (
+                  <option key={l.lessonId} value={l.lessonId}>
+                    Class {l.grade} · {l.subject} — {l.chapter}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
 
@@ -493,6 +497,46 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
               >
                 <Box className="h-3.5 w-3.5" />
                 Open 3D Day & Night
+              </button>
+            )}
+            {lesson.chapterId === 'sci-plants' && (
+              <button
+                type="button"
+                onClick={() => onOpenLab('plant')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-800 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <Box className="h-3.5 w-3.5" />
+                Open 3D Plant Lab
+              </button>
+            )}
+            {lesson.chapterId === 'sci-circuits' && (
+              <button
+                type="button"
+                onClick={() => onOpenLab('circuit')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-800 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <Box className="h-3.5 w-3.5" />
+                Open 3D Circuit Lab
+              </button>
+            )}
+            {lesson.chapterId === 'math-geometry' && (
+              <button
+                type="button"
+                onClick={() => onOpenLab('geometry')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-800 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <Box className="h-3.5 w-3.5" />
+                Open 3D Geometry
+              </button>
+            )}
+            {lesson.chapterId === 'math-fractions' && (
+              <button
+                type="button"
+                onClick={() => onOpenLab('fractions3d')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-800 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <Box className="h-3.5 w-3.5" />
+                Open 3D Fraction Blocks
               </button>
             )}
             <button

@@ -8,8 +8,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Download, Plus, ShieldCheck, CheckCircle2, Circle } from 'lucide-react';
-import { CHAPTERS } from '../data/curriculum';
+import { Download, Plus, ShieldCheck, CheckCircle2, Circle, UserPlus } from 'lucide-react';
+import { CHAPTERS, SUBJECTS } from '../data/curriculum';
 import type {
   AssessmentAttempt,
   ConceptMasteryRecord,
@@ -27,6 +27,7 @@ interface SupervisorDashboardProps {
   studyData: { day: string; math: number; science: number; languages: number; social: number }[];
   onAddTask: (task: Omit<LearningPlanTask, 'id' | 'completed'>) => void;
   onUpdateStudentSafety: (studentId: string, patch: Partial<StudentProfile>) => void;
+  onAddStudent?: (profile: Omit<StudentProfile, 'id' | 'avatarUrl' | 'points'>) => void;
 }
 
 export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
@@ -39,6 +40,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
   studyData,
   onAddTask,
   onUpdateStudentSafety,
+  onAddStudent,
 }) => {
   const student = students.find((s) => s.id === activeStudentId) || students[0];
   const stuAttempts = attempts.filter((a) => a.studentId === student.id);
@@ -47,8 +49,12 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
   const totalMinutes = studyData.reduce((acc, d) => acc + d.math + d.science + d.languages + d.social, 0);
 
   const [newTaskTitle, setNewTaskTitle] = useState('');
-  const [newTaskChapterId, setNewTaskChapterId] = useState('math-fractions');
+  const [newTaskChapterId, setNewTaskChapterId] = useState('c1-math-numbers');
   const [newTaskType, setNewTaskType] = useState<LearningPlanTask['type']>('practice');
+  const [showAddStudent, setShowAddStudent] = useState(false);
+  const [newStuName, setNewStuName] = useState('');
+  const [newStuGrade, setNewStuGrade] = useState(1);
+  const [newStuBoard, setNewStuBoard] = useState('NCERT / CBSE (Demo Profile)');
 
   const exportCsv = () => {
     const rows = [
@@ -71,16 +77,36 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
     e.preventDefault();
     if (!newTaskTitle.trim()) return;
     const ch = CHAPTERS.find((c) => c.id === newTaskChapterId) || CHAPTERS[0];
+    const subjName = SUBJECTS.find((s) => s.id === ch.subjectId)?.name || 'General';
     onAddTask({
       studentId: student.id,
       title: newTaskTitle.trim(),
-      subject: ch.subjectId === 'math' ? 'Mathematics' : ch.subjectId === 'science' ? 'Science' : ch.subjectId === 'english' ? 'English' : 'Social Science',
+      subject: subjName,
       chapterId: ch.id,
       dueDate: '2026-12-23',
       durationMinutes: 15,
       type: newTaskType,
     });
     setNewTaskTitle('');
+  };
+
+  const handleCreateStudent = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newStuName.trim() || !onAddStudent) return;
+    const trimmed = newStuName.trim();
+    onAddStudent({
+      name: trimmed,
+      preferredName: trimmed.split(' ')[0],
+      grade: newStuGrade,
+      board: newStuBoard,
+      medium: 'English Medium',
+      dailyGoalMinutes: newStuGrade <= 2 ? 25 : 40,
+      voiceEnabled: true,
+      aiChatEnabled: true,
+      breakReminderMinutes: 20,
+    });
+    setNewStuName('');
+    setShowAddStudent(false);
   };
 
   return (
@@ -112,6 +138,15 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
 
           <button
             type="button"
+            onClick={() => setShowAddStudent((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+          >
+            <UserPlus className="h-3.5 w-3.5" />
+            Add Child
+          </button>
+
+          <button
+            type="button"
             onClick={exportCsv}
             className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-indigo-600 text-white cursor-pointer"
           >
@@ -120,6 +155,31 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
           </button>
         </div>
       </div>
+
+      {showAddStudent && onAddStudent && (
+        <form onSubmit={handleCreateStudent} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4 flex flex-wrap items-center gap-3">
+          <input
+            type="text"
+            value={newStuName}
+            onChange={(e) => setNewStuName(e.target.value)}
+            placeholder="Child full name..."
+            className="flex-1 min-w-[180px] px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
+          />
+          <select value={newStuGrade} onChange={(e) => setNewStuGrade(Number(e.target.value))} className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
+            <option value={1}>Class 1</option>
+            <option value={2}>Class 2</option>
+            <option value={3}>Class 3</option>
+            <option value={6}>Class 6</option>
+          </select>
+          <select value={newStuBoard} onChange={(e) => setNewStuBoard(e.target.value)} className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
+            <option value="NCERT / CBSE (Demo Profile)">NCERT / CBSE</option>
+            <option value="Kerala State SCERT (Demo Profile)">Kerala State SCERT</option>
+          </select>
+          <button type="submit" className="px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white cursor-pointer">
+            Create Profile
+          </button>
+        </form>
+      )}
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -199,8 +259,12 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
               placeholder="Task title (e.g., Practice 5 Fraction problems)"
               className="flex-1 min-w-[200px] px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
             />
-            <select value={newTaskChapterId} onChange={(e) => setNewTaskChapterId(e.target.value)} className="px-2.5 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
-              {CHAPTERS.slice(0, 8).map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+            <select value={newTaskChapterId} onChange={(e) => setNewTaskChapterId(e.target.value)} className="px-2.5 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 max-w-[260px]">
+              {CHAPTERS.map((c) => (
+                <option key={c.id} value={c.id}>
+                  Class {c.grade} · {c.title}
+                </option>
+              ))}
             </select>
             <select value={newTaskType} onChange={(e) => setNewTaskType(e.target.value as LearningPlanTask['type'])} className="px-2.5 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
               <option value="lesson">Lesson</option>

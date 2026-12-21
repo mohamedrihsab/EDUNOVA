@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
+import { getCurriculumStats, retrieveTutorGrounding } from './api/_lib/knowledgeBase.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -127,7 +128,7 @@ app.get('/api/v1/health/live', (_req: Request, res: Response) => {
 
 app.get('/api/v1/health/ready', (_req: Request, res: Response) => {
   const aiConfigured = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY');
-  const appwriteConfigured = Boolean(process.env.APPWRITE_PROJECT_ID && process.env.APPWRITE_API_KEY);
+  const appwriteConfigured = Boolean(process.env.APPWRITE_API_KEY);
   res.json({
     status: 'ready',
     runtime: 'node_express_preview_proxy',
@@ -137,6 +138,7 @@ app.get('/api/v1/health/ready', (_req: Request, res: Response) => {
     ai_provider: aiConfigured ? 'gemini_live' : 'unconfigured',
     gemini_model: GEMINI_MODEL,
     tts_mode: 'browser_speech_synthesis_fallback',
+    curriculum_stats: getCurriculumStats(),
   });
 });
 
@@ -147,6 +149,32 @@ app.all('/api/v1/workspace', async (req: Request, res: Response) => {
     {
       method: req.method,
       query: req.query as Record<string, string | string[] | undefined>,
+      body: req.body,
+    },
+    res,
+  );
+});
+
+// Infused curriculum, syllabus index, Class 1 SCERT Samagra PDFs, search & Appwrite seed (shared with Vercel route)
+app.all('/api/v1/curriculum', async (req: Request, res: Response) => {
+  const { default: handler } = await import('./api/v1/curriculum.ts');
+  await handler(
+    {
+      method: req.method,
+      query: req.query as Record<string, string | string[] | undefined>,
+      body: req.body,
+    },
+    res,
+  );
+});
+
+app.all('/api/v1/curriculum/:resource', async (req: Request, res: Response) => {
+  const { default: handler } = await import('./api/v1/curriculum.ts');
+  await handler(
+    {
+      method: req.method,
+      query: req.query as Record<string, string | string[] | undefined>,
+      params: { resource: String(req.params.resource || '') },
       body: req.body,
     },
     res,
@@ -180,10 +208,26 @@ app.post('/api/v1/ai/tutor', async (req: Request, res: Response) => {
       : '';
   const slideContext = context.currentSlideText ? `Current board lesson text: ${context.currentSlideText}\n\n` : '';
 
+  const grounding = retrieveTutorGrounding({
+    board: context.board,
+    grade: context.grade,
+    subject: context.subject,
+    chapter: context.chapter,
+    topic: context.topic,
+    question,
+  });
+
+  const groundedSystemInstruction = [
+    buildSystemInstruction(context, language, mode),
+    grounding.promptContext,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
   try {
     const interaction = await ai.interactions.create({
       model: GEMINI_MODEL,
-      system_instruction: buildSystemInstruction(context, language, mode),
+      system_instruction: groundedSystemInstruction,
       input: `${slideContext}${conversationSummary}Student question: ${question}`,
       store: false,
       response_format: {
@@ -220,8 +264,8 @@ app.post('/api/v1/ai/tutor', async (req: Request, res: Response) => {
       ...structured,
       language,
       grade_level: context.grade,
-      grounding_status: 'original_general_explanation',
-      source_references: [],
+      grounding_status: grounding.groundingStatus,
+      source_references: grounding.sourceReferences,
       model: GEMINI_MODEL,
     });
   } catch (err: unknown) {

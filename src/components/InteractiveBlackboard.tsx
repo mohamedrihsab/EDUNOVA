@@ -412,6 +412,162 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
               );
             }
 
+            if (cmd.action === 'draw_decimal_grid') {
+              const shaded = cmd.highlighted || 0;
+              return (
+                <div key={cmd.id} style={{ ...style, width: `${(cmd.width || 0.36) * 100}%`, height: `${(cmd.height || 0.56) * 100}%` }} className="flex flex-col items-center gap-1.5">
+                  <div className="grid grid-cols-10 gap-[2px] w-full flex-1 p-1 rounded-md border border-white/40 bg-black/15">
+                    {Array.from({ length: 100 }).map((_, idx) => {
+                      const active = idx < shaded && progress >= idx / 100;
+                      return (
+                        <div
+                          key={idx}
+                          className="rounded-[1px] transition-colors"
+                          style={{
+                            backgroundColor: active ? cmd.color || '#06B6D4' : isLight ? '#E2E8F0' : 'rgba(255,255,255,0.12)',
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                  {cmd.label && (
+                    <span className="text-xs sm:text-sm font-bold font-mono-num" style={{ color: isLight ? '#172033' : '#F8FAFC' }}>
+                      {cmd.label}
+                    </span>
+                  )}
+                </div>
+              );
+            }
+
+            if (cmd.action === 'draw_rectangle_area') {
+              const cols = cmd.parts || 6;
+              const rows = cmd.highlighted || 4;
+              return (
+                <div key={cmd.id} style={{ ...style, width: `${(cmd.width || 0.44) * 100}%`, height: `${(cmd.height || 0.48) * 100}%` }} className="flex flex-col items-center gap-1.5">
+                  <div
+                    className="w-full flex-1 grid gap-[2px] p-1 rounded-lg border-2"
+                    style={{
+                      borderColor: isLight ? '#B45309' : '#FDE68A',
+                      gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+                      gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
+                    }}
+                  >
+                    {Array.from({ length: cols * rows }).map((_, idx) => (
+                      <div
+                        key={idx}
+                        style={{
+                          backgroundColor: progress > idx / (cols * rows) ? cmd.color || '#10B981' : 'rgba(255,255,255,0.08)',
+                          opacity: 0.85,
+                        }}
+                        className="rounded-[2px]"
+                      />
+                    ))}
+                  </div>
+                  {cmd.label && (
+                    <span className="text-xs font-semibold font-mono-num" style={{ color: isLight ? '#172033' : '#F8FAFC' }}>
+                      {cmd.label} · {cols * rows} sq. units
+                    </span>
+                  )}
+                </div>
+              );
+            }
+
+            if (cmd.action === 'draw_compass') {
+              const ink = isLight ? '#1E293B' : '#F8FAFC';
+              return (
+                <div key={cmd.id} style={{ ...style, width: `${(cmd.width || 0.68) * 100}%`, height: `${(cmd.height || 0.64) * 100}%` }}>
+                  <svg viewBox="0 0 260 220" className="w-full h-full">
+                    <circle cx="130" cy="110" r="78" fill="none" stroke={ink} strokeWidth="2" opacity={0.45 * progress} />
+                    <line x1="130" y1="24" x2="130" y2="196" stroke="#38BDF8" strokeWidth="2.5" opacity={progress} />
+                    <line x1="44" y1="110" x2="216" y2="110" stroke="#F59E0B" strokeWidth="2.5" opacity={progress} />
+                    <polygon points="130,30 122,52 138,52" fill="#EF4444" opacity={progress} />
+                    <text x="130" y="18" textAnchor="middle" fill="#EF4444" fontSize="14" fontWeight="700">North (N)</text>
+                    <text x="130" y="213" textAnchor="middle" fill={ink} fontSize="13" fontWeight="600">South (S)</text>
+                    <text x="226" y="114" textAnchor="start" fill="#F59E0B" fontSize="13" fontWeight="700">East</text>
+                    <text x="34" y="114" textAnchor="end" fill="#67E8F9" fontSize="13" fontWeight="700">West</text>
+                    <text x="188" y="55" textAnchor="middle" fill={ink} fontSize="11">NE</text>
+                    <text x="72" y="55" textAnchor="middle" fill={ink} fontSize="11">NW</text>
+                    <text x="188" y="172" textAnchor="middle" fill={ink} fontSize="11">SE</text>
+                    <text x="72" y="172" textAnchor="middle" fill={ink} fontSize="11">SW</text>
+                  </svg>
+                </div>
+              );
+            }
+
+            if (cmd.action === 'draw_plant_diagram') {
+              const ink = isLight ? '#1E293B' : '#F8FAFC';
+              return (
+                <div key={cmd.id} style={{ ...style, width: `${(cmd.width || 0.84) * 100}%`, height: `${(cmd.height || 0.66) * 100}%` }}>
+                  <svg viewBox="0 0 560 260" className="w-full h-full">
+                    <rect x="20" y="188" width="520" height="58" rx="6" fill="#78350F" opacity={0.65} />
+                    <line x1="250" y1="190" x2="250" y2="62" stroke="#10B981" strokeWidth="10" strokeLinecap="round" opacity={progress} />
+                    <path d="M250 192 Q218 214 195 232 M250 192 Q284 218 310 232 M250 192 L248 238" stroke="#D97706" strokeWidth="4" fill="none" opacity={progress} />
+                    <ellipse cx="204" cy="128" rx="38" ry="16" transform="rotate(-22 204 128)" fill="#22C55E" opacity={progress} />
+                    <ellipse cx="296" cy="116" rx="38" ry="16" transform="rotate(20 296 116)" fill="#22C55E" opacity={progress} />
+                    <circle cx="250" cy="54" r="18" fill="#F59E0B" opacity={progress} />
+                    <circle cx="250" cy="54" r="7" fill="#78350F" opacity={progress} />
+                    <text x="370" y="58" fill="#FDE68A" fontSize="14" fontWeight="600">Flower → Reproduction & Seeds</text>
+                    <text x="370" y="120" fill="#6EE7B7" fontSize="14" fontWeight="600">Leaves → Make food (sunlight)</text>
+                    <text x="370" y="164" fill="#67E8F9" fontSize="14" fontWeight="600">Stem → Transports water upward</text>
+                    <text x="370" y="220" fill={ink} fontSize="14" fontWeight="600">Roots → Absorb water & minerals</text>
+                  </svg>
+                </div>
+              );
+            }
+
+            if (cmd.action === 'draw_circuit_diagram') {
+              const ink = isLight ? '#1E293B' : '#F8FAFC';
+              return (
+                <div key={cmd.id} style={{ ...style, width: `${(cmd.width || 0.84) * 100}%`, height: `${(cmd.height || 0.64) * 100}%` }}>
+                  <svg viewBox="0 0 560 240" className="w-full h-full">
+                    <rect x="80" y="50" width="400" height="145" rx="18" fill="none" stroke="#06B6D4" strokeWidth="6" opacity={progress} />
+                    <rect x="64" y="96" width="32" height="52" rx="6" fill="#0F766E" stroke={ink} strokeWidth="2" />
+                    <text x="115" y="126" fill={ink} fontSize="14" fontWeight="600">Battery (+ / −)</text>
+                    <circle cx="280" cy="50" r="26" fill="#FBBF24" opacity={0.95 * progress} />
+                    <text x="280" y="55" textAnchor="middle" fill="#1E293B" fontSize="12" fontWeight="700">Bulb</text>
+                    <rect x="235" y="182" width="90" height="24" rx="5" fill="#10B981" />
+                    <text x="280" y="198" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="700">Switch CLOSED</text>
+                    <text x="280" y="128" textAnchor="middle" fill="#67E8F9" fontSize="14" fontWeight="600">Complete closed loop → Current flows!</text>
+                  </svg>
+                </div>
+              );
+            }
+
+            if (cmd.action === 'draw_planet_orbits') {
+              const ink = isLight ? '#1E293B' : '#F8FAFC';
+              const planets = [
+                { name: 'Me', r: 44, c: '#9CA3AF', sz: 4 },
+                { name: 'Ve', r: 64, c: '#EAB308', sz: 6 },
+                { name: 'Ea', r: 86, c: '#3B82F6', sz: 7 },
+                { name: 'Ma', r: 108, c: '#EF4444', sz: 5 },
+                { name: 'Ju', r: 140, c: '#D97706', sz: 12 },
+                { name: 'Sa', r: 172, c: '#FDE047', sz: 10 },
+                { name: 'Ur', r: 202, c: '#38BDF8', sz: 7 },
+                { name: 'Ne', r: 228, c: '#6366F1', sz: 7 },
+              ];
+              return (
+                <div key={cmd.id} style={{ ...style, width: `${(cmd.width || 0.84) * 100}%`, height: `${(cmd.height || 0.62) * 100}%` }}>
+                  <svg viewBox="0 0 560 220" className="w-full h-full">
+                    <circle cx="52" cy="110" r="24" fill="#F59E0B" />
+                    <text x="52" y="114" textAnchor="middle" fill="#1E293B" fontSize="10" fontWeight="700">Sun</text>
+                    {planets.map((p, i) => {
+                      const cx = 52 + p.r * 2.0;
+                      const show = progress > i * 0.08;
+                      return (
+                        <g key={p.name} opacity={show ? 1 : 0}>
+                          <line x1="76" y1="110" x2={cx} y2="110" stroke="rgba(148,163,184,0.22)" strokeDasharray="4 4" />
+                          <circle cx={cx} cy="110" r={p.sz} fill={p.c} />
+                          <text x={cx} y={i % 2 === 0 ? 84 : 142} textAnchor="middle" fill={ink} fontSize="11" fontWeight="600">
+                            {p.name}
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+              );
+            }
+
             return null;
           })}
 
