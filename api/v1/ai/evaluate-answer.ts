@@ -1,14 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
-
-type ApiReq = {
-  method?: string;
-  body?: unknown;
-};
-type ApiRes = {
-  status: (code: number) => ApiRes;
-  json: (body: unknown) => void;
-};
+import { type ApiRequestLike, type ApiResponseLike, requireAuth } from '../../_lib/auth.ts';
 
 const EvaluateAnswerSchema = z.object({
   question: z.string().min(1).max(1000),
@@ -18,11 +10,13 @@ const EvaluateAnswerSchema = z.object({
   maxMarks: z.number().min(1).max(20).default(5),
 });
 
-export default async function handler(req: ApiReq, res: ApiRes) {
+export default async function handler(req: ApiRequestLike, res: ApiResponseLike) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
     return;
   }
+  const session = requireAuth(req, res);
+  if (!session) return;
 
   const apiKey = (
     process.env.GEMINI_API_KEY ||

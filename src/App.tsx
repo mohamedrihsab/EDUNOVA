@@ -34,7 +34,7 @@ import {
   loadWorkspaceFromAppwrite,
   saveWorkspaceToAppwrite,
 } from './services/appwriteClient';
-import { getCurrentAuthSession, signOut } from './services/authService';
+import { restoreCurrentAuthSession, signOut } from './services/authService';
 import { pingAppwriteOnce } from './lib/appwrite';
 import { ClassroomView } from './components/ClassroomView';
 import { InteractiveStudioView } from './components/InteractiveStudioView';
@@ -77,7 +77,19 @@ const THEME_CLASS: Record<string, string> = {
   minimal: 'theme-minimal',
 };
 
-const APPWRITE_WORKSPACE_KEY = 'default_family';
+const ROLE_RANK: Record<UserRole, number> = {
+  student: 1,
+  supervisor: 2,
+  super_admin: 3,
+};
+
+function getWorkspaceKey(user: AuthSessionUser | null | undefined): string {
+  if (!user) return 'default_family';
+  if (user.role === 'student') {
+    return `usr_${user.userId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 28)}`;
+  }
+  return 'default_family';
+}
 
 export default function App() {
   const [state, setState] = useState<PersistedEduNovaState>(() => loadState());
@@ -101,6 +113,7 @@ export default function App() {
   );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
   const [health, setHealth] = useState<HealthReadyStatus | null>(null);
   const [appwriteReady, setAppwriteReady] = useState(false);
 
@@ -116,34 +129,61 @@ export default function App() {
     setActiveLabScene(stu.grade === 1 ? 'plant' : stu.grade <= 3 ? 'water_cycle' : 'solar');
   };
 
-  // Confirm Appwrite SDK connectivity & check active Appwrite session once on startup
+  // Confirm Appwrite SDK connectivity & restore verified Appwrite JWT session once on startup
   useEffect(() => {
     void pingAppwriteOnce();
-    getCurrentAuthSession().then((user) => {
-      if (user) {
+    restoreCurrentAuthSession()
+      .then((user) => {
+        if (user) {
+          setState((prev) => {
+            const matchedId =
+              user.studentId && prev.students.some((s) => s.id === user.studentId)
+                ? user.studentId
+                : prev.activeStudentId;
+            return {
+              ...prev,
+              activeRole: user.role,
+              activeStudentId: user.role === 'student' && user.studentId ? matchedId : prev.activeStudentId,
+              authUser: user,
+            };
+          });
+          if (user.role === 'supervisor') setActiveView('supervisor_overview');
+          else if (user.role === 'super_admin') setActiveView('admin_overview');
+          else setActiveView('home');
+        }
+      })
+      .finally(() => setAuthChecked(true));
+  }, []);
+
+  // Load workspace from Appwrite Cloud only after authenticated with a verified Bearer token
+  useEffect(() => {
+    if (!state.authUser || !isAppwriteConfigured()) return;
+    const key = getWorkspaceKey(state.authUser);
+    loadWorkspaceFromAppwrite(key).then((remote) => {
+      if (remote) {
         setState((prev) => ({
           ...prev,
-          authUser: prev.authUser?.provider === 'appwrite' ? prev.authUser : user,
+          ...remote,
+          // Always preserve server-verified authUser and role
+          activeRole: prev.activeRole,
+          authUser: prev.authUser,
+          activeStudentId:
+            prev.authUser?.role === 'student' && prev.authUser.studentId
+              ? prev.authUser.studentId
+              : remote.activeStudentId || prev.activeStudentId,
         }));
       }
-    });
-  }, []);
-
-  // Optional Appwrite Cloud load on startup (only active when server credentials are set)
-  useEffect(() => {
-    if (!isAppwriteConfigured()) return;
-    loadWorkspaceFromAppwrite(APPWRITE_WORKSPACE_KEY).then((remote) => {
-      if (remote) setState((prev) => ({ ...prev, ...remote }));
       setAppwriteReady(true);
     });
-  }, []);
+  }, [state.authUser]);
 
-  // Save locally immediately; debounce sync to Appwrite Cloud if configured
+  // Save non-sensitive preferences locally; debounce sync to user-scoped Appwrite workspace when signed in
   useEffect(() => {
     saveState(state);
-    if (!appwriteReady || !isAppwriteConfigured()) return;
+    if (!appwriteReady || !state.authUser || !isAppwriteConfigured()) return;
+    const key = getWorkspaceKey(state.authUser);
     const timer = window.setTimeout(() => {
-      void saveWorkspaceToAppwrite(APPWRITE_WORKSPACE_KEY, state);
+      void saveWorkspaceToAppwrite(key, state);
     }, 1200);
     return () => window.clearTimeout(timer);
   }, [state, appwriteReady]);
@@ -155,10 +195,19 @@ export default function App() {
 
   useEffect(() => {
     fetchHealthReady().then(setHealth);
-  }, []);
+  }, [state.authUser]);
+
+  const maxAllowedRole: UserRole = state.authUser?.role || 'student';
+  const canAccessSupervisor = ROLE_RANK[maxAllowedRole] >= ROLE_RANK.supervisor;
+  const canAccessAdmin = ROLE_RANK[maxAllowedRole] >= ROLE_RANK.super_admin;
+  const canSwitchGrade = maxAllowedRole !== 'student';
 
   const activeStudent =
-    state.students.find((s) => s.id === state.activeStudentId) || state.students[0];
+    (state.authUser?.role === 'student' && state.authUser.studentId
+      ? state.students.find((s) => s.id === state.authUser?.studentId)
+      : undefined) ||
+    state.students.find((s) => s.id === state.activeStudentId) ||
+    state.students[0];
   const studentCompletedLessons = state.completedLessons[activeStudent.id] || [];
   const studentCompletedPlay = state.completedPlayChapters?.[activeStudent.id] || [];
   const studentExploredChapters = state.exploredChapters[activeStudent.id] || [];
@@ -166,6 +215,11 @@ export default function App() {
   const studentStudyData = state.studyMinutesByDay[activeStudent.id] || [];
 
   const handleRoleSwitch = (role: UserRole) => {
+    // Enforce server-verified role ceiling — never allow escalating above signed-in role
+    if (!state.authUser || ROLE_RANK[role] > ROLE_RANK[state.authUser.role]) {
+      setSignInOpen(true);
+      return;
+    }
     setState((prev) => ({ ...prev, activeRole: role }));
     if (role === 'student') setActiveView('home');
     else if (role === 'supervisor') setActiveView('supervisor_overview');
@@ -174,6 +228,8 @@ export default function App() {
   };
 
   const handleSwitchStudent = (studentId: string) => {
+    // Only Supervisor or Super Admin can switch between student profiles
+    if (!canSwitchGrade) return;
     const target = state.students.find((s) => s.id === studentId);
     setState((prev) => ({ ...prev, activeStudentId: studentId }));
     if (target) syncDefaultsForStudent(target);
@@ -185,7 +241,7 @@ export default function App() {
     targetStudentId?: string;
     role?: UserRole;
   }) => {
-    const nextRole = payload.role || 'student';
+    const nextRole = payload.user.role;
     const nextStu =
       payload.newStudent ||
       state.students.find((s) => s.id === payload.targetStudentId) ||
@@ -237,14 +293,18 @@ export default function App() {
   };
 
   const handleSignOut = () => {
+    const prevActor = state.authUser?.name || activeStudent.name;
     void signOut(state.authUser?.provider);
+    setAppwriteReady(false);
+    setActiveView('home');
     setState((prev) => ({
       ...prev,
+      activeRole: 'student',
       authUser: null,
       auditLog: [
         {
           id: `log-${Date.now()}`,
-          actor: activeStudent.name,
+          actor: prevActor,
           action: 'Signed out of account session',
           target: 'Auth Session',
           timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
@@ -533,6 +593,37 @@ export default function App() {
     (a) => a.studentId === activeStudent.id && a.percentage >= 80,
   );
 
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-[#F7F9FC] dark:bg-[#0B1020] flex items-center justify-center p-4">
+        <div className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+          Checking session access...
+        </div>
+      </div>
+    );
+  }
+
+  // Enforce strict authentication gate before showing any student, supervisor, or admin workspace
+  if (!state.authUser) {
+    return (
+      <div
+        className={`min-h-screen bg-[#F7F9FC] dark:bg-[#0B1020] text-[#172033] dark:text-[#F8FAFC] ${
+          THEME_CLASS[state.settings.theme] || ''
+        }`}
+      >
+        <SignInModal
+          open
+          required
+          onClose={() => undefined}
+          activeRole="student"
+          authUser={null}
+          onAuthenticated={handleAuthenticated}
+          onSignOut={handleSignOut}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       className={`min-h-screen bg-[#F7F9FC] dark:bg-[#0B1020] text-[#172033] dark:text-[#F8FAFC] ${
@@ -559,7 +650,7 @@ export default function App() {
           </button>
         </div>
 
-        {/* Clean single-line role links */}
+        {/* Clean single-line role links — strictly filtered by verified role */}
         <nav className="hidden md:flex items-center gap-6 text-sm font-medium" aria-label="Portal switcher">
           <button
             type="button"
@@ -570,30 +661,34 @@ export default function App() {
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            Student
+            {canSwitchGrade ? 'Student Preview' : 'My Learning'}
           </button>
-          <button
-            type="button"
-            onClick={() => handleRoleSwitch('supervisor')}
-            className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-              state.activeRole === 'supervisor'
-                ? 'text-indigo-600 dark:text-indigo-400 underline underline-offset-8 decoration-2'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            Supervisor
-          </button>
-          <button
-            type="button"
-            onClick={() => handleRoleSwitch('super_admin')}
-            className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-              state.activeRole === 'super_admin'
-                ? 'text-indigo-600 dark:text-indigo-400 underline underline-offset-8 decoration-2'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            Super Admin
-          </button>
+          {canAccessSupervisor && (
+            <button
+              type="button"
+              onClick={() => handleRoleSwitch('supervisor')}
+              className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                state.activeRole === 'supervisor'
+                  ? 'text-indigo-600 dark:text-indigo-400 underline underline-offset-8 decoration-2'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Supervisor
+            </button>
+          )}
+          {canAccessAdmin && (
+            <button
+              type="button"
+              onClick={() => handleRoleSwitch('super_admin')}
+              className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                state.activeRole === 'super_admin'
+                  ? 'text-indigo-600 dark:text-indigo-400 underline underline-offset-8 decoration-2'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Super Admin
+            </button>
+          )}
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -673,10 +768,11 @@ export default function App() {
             </div>
           </div>
 
-          {state.activeRole === 'student' && (
+          {/* Student switcher visible strictly to Supervisor / Super Admin */}
+          {state.activeRole === 'student' && canSwitchGrade && (
             <div className="px-2">
               <label htmlFor="stu-switcher" className="block text-[10px] font-medium uppercase tracking-wider text-slate-400 mb-1">
-                Switch Class Profile
+                Preview Class Profile
               </label>
               <select
                 id="stu-switcher"
@@ -693,21 +789,23 @@ export default function App() {
             </div>
           )}
 
-          {/* Mobile role selector */}
-          <div className="md:hidden grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 text-[11px]">
-            {(['student', 'supervisor', 'super_admin'] as UserRole[]).map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => handleRoleSwitch(r)}
-                className={`py-1.5 rounded-md font-medium cursor-pointer ${
-                  state.activeRole === r ? 'bg-white dark:bg-[#151C30] shadow-sm' : 'text-slate-500'
-                }`}
-              >
-                {r === 'super_admin' ? 'Admin' : r === 'supervisor' ? 'Parent' : 'Child'}
-              </button>
-            ))}
-          </div>
+          {/* Mobile role selector — strictly filtered by verified role */}
+          {canAccessSupervisor && (
+            <div className="md:hidden flex gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 text-[11px]">
+              {(['student', ...(canAccessSupervisor ? ['supervisor'] : []), ...(canAccessAdmin ? ['super_admin'] : [])] as UserRole[]).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => handleRoleSwitch(r)}
+                  className={`flex-1 py-1.5 rounded-md font-medium cursor-pointer ${
+                    state.activeRole === r ? 'bg-white dark:bg-[#151C30] shadow-sm' : 'text-slate-500'
+                  }`}
+                >
+                  {r === 'super_admin' ? 'Admin' : r === 'supervisor' ? 'Parent' : 'Student'}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Navigation Links */}
           <nav className="space-y-1">
@@ -784,7 +882,7 @@ export default function App() {
 
         {/* Main Viewport */}
         <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
-          {state.activeRole === 'supervisor' ? (
+          {state.activeRole === 'supervisor' && canAccessSupervisor ? (
             <SupervisorDashboard
               students={state.students}
               activeStudentId={state.activeStudentId}
@@ -797,7 +895,7 @@ export default function App() {
               onUpdateStudentSafety={handleUpdateStudentSafety}
               onAddStudent={handleAddStudent}
             />
-          ) : state.activeRole === 'super_admin' ? (
+          ) : state.activeRole === 'super_admin' && canAccessAdmin ? (
             <SuperAdminDashboard
               health={health}
               importJobs={state.importJobs}
@@ -827,6 +925,7 @@ export default function App() {
           ) : activeView === 'subjects' ? (
             <SubjectsView
               student={activeStudent}
+              canSwitchGrade={canSwitchGrade}
               completedLessons={studentCompletedLessons}
               completedPlayChapters={studentCompletedPlay}
               exploredChapters={studentExploredChapters}
@@ -865,12 +964,14 @@ export default function App() {
               onAddNote={handleAddNote}
               grade={activeStudent.grade}
               board={activeStudent.board}
+              canSwitchGrade={canSwitchGrade}
             />
           ) : activeView === 'playground' ? (
             <InteractiveStudioView
               initialTool={activeStudioTool}
               initialChapterId={activeStudioChapterId}
               studentGrade={activeStudent.grade}
+              canSwitchGrade={canSwitchGrade}
               completedPlayChapters={studentCompletedPlay}
               onCompletePlayChapter={handleCompletePlayChapter}
               solvedChallenges={state.solvedStudioChallenges || []}
@@ -880,12 +981,14 @@ export default function App() {
             <Lab3DView
               initialScene={activeLabScene}
               studentGrade={activeStudent.grade}
+              canSwitchGrade={canSwitchGrade}
               onSceneExplored={handleSceneExplored}
             />
           ) : activeView === 'assessments' ? (
             <AssessmentView
               initialChapterId={activeAssessmentChapterId}
               studentGrade={activeStudent.grade}
+              canSwitchGrade={canSwitchGrade}
               customQuestions={state.customQuestions}
               studentId={activeStudent.id}
               attempts={state.attempts}
@@ -894,6 +997,7 @@ export default function App() {
           ) : activeView === 'revision' ? (
             <RevisionFlashcardsView
               studentGrade={activeStudent.grade}
+              canSwitchGrade={canSwitchGrade}
               flashcards={state.flashcards}
               mastery={studentMastery}
               onRateCard={handleRateCard}
@@ -903,6 +1007,7 @@ export default function App() {
           ) : activeView === 'notes' ? (
             <NotesView
               studentGrade={activeStudent.grade}
+              canSwitchGrade={canSwitchGrade}
               notes={state.notes}
               onAddNote={handleAddNote}
               onToggleBookmark={(id) =>
@@ -939,7 +1044,14 @@ export default function App() {
               onUpdateSettings={(patch) =>
                 setState((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }))
               }
-              onResetWorkspace={() => setState(createInitialState())}
+              onResetWorkspace={() => {
+                if (!canSwitchGrade) return;
+                setState((prev) => ({
+                  ...createInitialState(),
+                  authUser: prev.authUser,
+                  activeRole: prev.activeRole,
+                }));
+              }}
             />
           )}
         </main>
@@ -948,8 +1060,6 @@ export default function App() {
       <SignInModal
         open={signInOpen}
         onClose={() => setSignInOpen(false)}
-        students={state.students}
-        activeStudentId={activeStudent.id}
         activeRole={state.activeRole}
         authUser={state.authUser}
         onAuthenticated={handleAuthenticated}

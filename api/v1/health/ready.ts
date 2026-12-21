@@ -1,13 +1,14 @@
 import { getCurriculumStats } from '../../_lib/knowledgeBase.ts';
+import { type ApiHeaders, extractBearerToken, verifyBearerToken } from '../../_lib/auth.ts';
 
-type ApiReq = { method?: string };
+type ApiReq = { method?: string; headers?: ApiHeaders };
 type ApiRes = {
   setHeader?: (name: string, value: string) => void;
   status: (code: number) => ApiRes;
   json: (body: unknown) => void;
 };
 
-export default function handler(_req: ApiReq, res: ApiRes) {
+export default function handler(req: ApiReq, res: ApiRes) {
   const rawKey = (
     process.env.GEMINI_API_KEY ||
     process.env.GOOGLE_API_KEY ||
@@ -16,6 +17,7 @@ export default function handler(_req: ApiReq, res: ApiRes) {
   ).trim();
   const aiConfigured = Boolean(rawKey && rawKey !== 'MY_GEMINI_API_KEY');
   const appwriteConfigured = Boolean(process.env.APPWRITE_API_KEY);
+  const session = verifyBearerToken(extractBearerToken(req.headers));
 
   res.setHeader?.('Cache-Control', 'no-store');
   res.status(200).json({
@@ -27,6 +29,6 @@ export default function handler(_req: ApiReq, res: ApiRes) {
     ai_provider: aiConfigured ? 'gemini_live' : 'unconfigured',
     gemini_model: process.env.GEMINI_MODEL || 'gemini-4-hydrogen',
     tts_mode: 'browser_speech_synthesis_fallback',
-    curriculum_stats: getCurriculumStats(),
+    ...(session ? { curriculum_stats: getCurriculumStats() } : {}),
   });
 }

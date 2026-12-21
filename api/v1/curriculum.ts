@@ -26,18 +26,7 @@ import {
   SCERT_CLASS1_RESOURCES,
   SCERT_SOURCE_NOTICE,
 } from '../../src/data/curriculum.ts';
-
-type ApiReq = {
-  method?: string;
-  query?: Record<string, string | string[] | undefined>;
-  body?: unknown;
-  params?: Record<string, string | undefined>;
-};
-
-type ApiRes = {
-  status: (code: number) => ApiRes;
-  json: (body: unknown) => void;
-};
+import { type ApiRequestLike, type ApiResponseLike, requireAuth } from '../_lib/auth.ts';
 
 const DB_ID = process.env.APPWRITE_DATABASE_ID || 'edunova';
 const CHAPTER_CONTENT_COL_ID = process.env.APPWRITE_CHAPTER_COLLECTION_ID || 'chapter_content';
@@ -331,10 +320,25 @@ async function syncCurriculumToAppwrite() {
   };
 }
 
-export default async function handler(req: ApiReq, res: ApiRes) {
+export default async function handler(req: ApiRequestLike, res: ApiResponseLike) {
+  const session = requireAuth(req, res);
+  if (!session) return;
+
+  const isPrivileged = session.role === 'supervisor' || session.role === 'super_admin';
+  const isAdmin = session.role === 'super_admin';
+  const studentLockedGrade = session.role === 'student' && session.grade ? session.grade : undefined;
+
   if (req.method === 'GET') {
     const resource = (req.params?.resource || pickStr(req.query?.resource) || 'stats').toLowerCase();
-    const grade = pickInt(req.query?.grade);
+    const requestedGrade = pickInt(req.query?.grade);
+    if (studentLockedGrade && requestedGrade && requestedGrade !== studentLockedGrade) {
+      res.status(403).json({
+        error: `Students can only access curriculum for Class ${studentLockedGrade}.`,
+        code: 'FORBIDDEN_GRADE',
+      });
+      return;
+    }
+    const grade = studentLockedGrade ?? requestedGrade;
     const subjectId = pickStr(req.query?.subjectId);
     const subject = pickStr(req.query?.subject);
     const board = pickStr(req.query?.board);
@@ -344,7 +348,15 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     const difficulty = pickStr(req.query?.difficulty);
     const limit = pickInt(req.query?.limit);
     const q = pickStr(req.query?.q) || pickStr(req.query?.search);
-    const includeAnswers = pickStr(req.query?.includeAnswers) === 'true';
+    const requestedAnswers = pickStr(req.query?.includeAnswers) === 'true';
+    if (requestedAnswers && !isPrivileged) {
+      res.status(403).json({
+        error: 'Answer keys are restricted to Supervisors and Admins.',
+        code: 'FORBIDDEN',
+      });
+      return;
+    }
+    const includeAnswers = requestedAnswers && isPrivileged;
 
     switch (resource) {
       case 'stats':
@@ -380,6 +392,13 @@ export default async function handler(req: ApiReq, res: ApiRes) {
         const pack = getChapterWisePack(chapterId, { includeAnswers });
         if (!pack) {
           res.status(404).json({ error: `Chapter "${chapterId}" not found` });
+          return;
+        }
+        if (studentLockedGrade && pack.chapter.grade !== studentLockedGrade) {
+          res.status(403).json({
+            error: `This chapter belongs to Class ${pack.chapter.grade}. Students can only access Class ${studentLockedGrade}.`,
+            code: 'FORBIDDEN_GRADE',
+          });
           return;
         }
         res.status(200).json(pack);
@@ -470,6 +489,13 @@ export default async function handler(req: ApiReq, res: ApiRes) {
         return;
       }
       case 'imports': {
+        if (!isAdmin) {
+          res.status(403).json({
+            error: 'Curriculum import jobs are restricted to Super Admin.',
+            code: 'FORBIDDEN',
+          });
+          return;
+        }
         const items = getImportJobs();
         res.status(200).json({ count: items.length, import_jobs: items });
         return;
@@ -534,8 +560,15 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     }
 
     if (parsed.data.action === 'search') {
+      if (studentLockedGrade && parsed.data.grade && parsed.data.grade !== studentLockedGrade) {
+        res.status(403).json({
+          error: `Students can only search curriculum for Class ${studentLockedGrade}.`,
+          code: 'FORBIDDEN_GRADE',
+        });
+        return;
+      }
       const results = searchKnowledgeBase(parsed.data.query, {
-        grade: parsed.data.grade,
+        grade: studentLockedGrade ?? parsed.data.grade,
         subjectId: parsed.data.subjectId,
         limit: parsed.data.limit,
       });
@@ -548,11 +581,25 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     }
 
     if (parsed.data.action === 'chapter_pack') {
+      if (parsed.data.includeAnswers && !isPrivileged) {
+        res.status(403).json({
+          error: 'Answer keys are restricted to Supervisors and Admins.',
+          code: 'FORBIDDEN',
+        });
+        return;
+      }
       const pack = getChapterWisePack(parsed.data.chapterId, {
-        includeAnswers: parsed.data.includeAnswers,
+        includeAnswers: Boolean(parsed.data.includeAnswers && isPrivileged),
       });
       if (!pack) {
         res.status(404).json({ error: `Chapter "${parsed.data.chapterId}" not found` });
+        return;
+      }
+      if (studentLockedGrade && pack.chapter.grade !== studentLockedGrade) {
+        res.status(403).json({
+          error: `This chapter belongs to Class ${pack.chapter.grade}. Students can only access Class ${studentLockedGrade}.`,
+          code: 'FORBIDDEN_GRADE',
+        });
         return;
       }
       res.status(200).json(pack);
@@ -570,6 +617,13 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     }
 
     if (parsed.data.action === 'sync_appwrite') {
+      if (!isAdmin) {
+        res.status(403).json({
+          error: 'Only Super Admin can sync curriculum packs to Appwrite.',
+          code: 'FORBIDDEN',
+        });
+        return;
+      }
       try {
         const result = await syncCurriculumToAppwrite();
         res.status(result.status).json(result.body);

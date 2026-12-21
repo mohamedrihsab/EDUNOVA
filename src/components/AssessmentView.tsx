@@ -18,6 +18,7 @@ import {
 interface AssessmentViewProps {
   initialChapterId?: string;
   studentGrade?: number;
+  canSwitchGrade?: boolean;
   customQuestions: QuestionRecord[];
   studentId: string;
   attempts: AssessmentAttempt[];
@@ -27,6 +28,7 @@ interface AssessmentViewProps {
 export const AssessmentView: React.FC<AssessmentViewProps> = ({
   initialChapterId,
   studentGrade = 6,
+  canSwitchGrade = false,
   customQuestions,
   studentId,
   attempts,
@@ -63,7 +65,7 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
 
   const chapter = CHAPTERS.find((c) => c.id === selectedChapterId) || CHAPTERS[0];
   const visibleChapters = CHAPTERS.filter((c) => {
-    const matchGrade = showOtherClasses
+    const matchGrade = canSwitchGrade && showOtherClasses
       ? selectedGrade === 'all' || c.grade === selectedGrade
       : c.grade === studentGrade;
     const matchSub = selectedSubjectId === 'all' || c.subjectId === selectedSubjectId;
@@ -196,7 +198,7 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
 
             {/* Grade filter strip */}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              {showOtherClasses ? (
+              {canSwitchGrade && showOtherClasses ? (
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(['all', 1, 2, 3, 6] as const).map((g) => (
                     <button
@@ -218,19 +220,21 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
                   Class {studentGrade} Chapters ({visibleChapters.length})
                 </span>
               )}
-              <label className="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={showOtherClasses}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setShowOtherClasses(checked);
-                    setSelectedGrade(checked ? 'all' : (studentGrade as 1 | 2 | 3 | 6));
-                  }}
-                  className="accent-indigo-600"
-                />
-                Show other classes
-              </label>
+              {canSwitchGrade && (
+                <label className="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showOtherClasses}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setShowOtherClasses(checked);
+                      setSelectedGrade(checked ? 'all' : (studentGrade as 1 | 2 | 3 | 6));
+                    }}
+                    className="accent-indigo-600"
+                  />
+                  Show other classes
+                </label>
+              )}
             </div>
 
             {/* Subject filter strip */}

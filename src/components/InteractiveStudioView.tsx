@@ -22,6 +22,7 @@ interface InteractiveStudioViewProps {
   initialTool?: StudioToolType;
   initialChapterId?: string;
   studentGrade?: number;
+  canSwitchGrade?: boolean;
   completedPlayChapters?: string[];
   onCompletePlayChapter?: (chapterId: string) => void;
   solvedChallenges: string[];
@@ -790,15 +791,17 @@ const NumberLineAndBundlesStudio: React.FC<{ studentGrade: number; onSolve: (id:
 // ── 6. PLAY & LEARN GAME ARENA (EVERY CHAPTER ACROSS CLASSES 1, 2, 3 & 6) ──
 const PlayAndLearnStudio: React.FC<{
   studentGrade: number;
+  canSwitchGrade: boolean;
   initialChapterId?: string;
   completedPlayChapters: string[];
   onCompletePlayChapter?: (chapterId: string) => void;
-}> = ({ studentGrade, initialChapterId, completedPlayChapters, onCompletePlayChapter }) => {
+}> = ({ studentGrade, canSwitchGrade, initialChapterId, completedPlayChapters, onCompletePlayChapter }) => {
   const [showAllGrades, setShowAllGrades] = useState(false);
+  const allowAllGrades = canSwitchGrade && showAllGrades;
 
   const visibleChapters = useMemo(
-    () => (showAllGrades ? CHAPTERS : CHAPTERS.filter((c) => c.grade === studentGrade)),
-    [showAllGrades, studentGrade],
+    () => (allowAllGrades ? CHAPTERS : CHAPTERS.filter((c) => c.grade === studentGrade)),
+    [allowAllGrades, studentGrade],
   );
 
   const defaultChapter = useMemo(() => {
@@ -828,15 +831,17 @@ const PlayAndLearnStudio: React.FC<{
               Every chapter has hands-on interactive games, vocabulary matching, and step-by-step worked examples ({doneCount}/{visibleChapters.length} completed).
             </p>
           </div>
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={showAllGrades}
-              onChange={(e) => setShowAllGrades(e.target.checked)}
-              className="accent-indigo-600"
-            />
-            Show other classes
-          </label>
+          {canSwitchGrade && (
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showAllGrades}
+                onChange={(e) => setShowAllGrades(e.target.checked)}
+                className="accent-indigo-600"
+              />
+              Show other classes
+            </label>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
@@ -882,6 +887,7 @@ export const InteractiveStudioView: React.FC<InteractiveStudioViewProps> = ({
   initialTool,
   initialChapterId,
   studentGrade = 6,
+  canSwitchGrade = false,
   completedPlayChapters = [],
   onCompletePlayChapter,
   solvedChallenges,
@@ -905,9 +911,10 @@ export const InteractiveStudioView: React.FC<InteractiveStudioViewProps> = ({
     { id: 'grammar', label: 'Grammar & Plant', icon: BookOpen, grades: [1, 2, 3, 6] },
   ];
 
-  const tools = showAllTools
-    ? allTools
-    : allTools.filter((t) => t.grades.includes(studentGrade) || t.id === tool);
+  const tools =
+    canSwitchGrade && showAllTools
+      ? allTools
+      : allTools.filter((t) => t.grades.includes(studentGrade) || t.id === tool);
 
   return (
     <div className="space-y-5 animate-fade-up">
@@ -921,15 +928,17 @@ export const InteractiveStudioView: React.FC<InteractiveStudioViewProps> = ({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-4">
-          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={showAllTools}
-              onChange={(e) => setShowAllTools(e.target.checked)}
-              className="accent-indigo-600"
-            />
-            Show all class tools
-          </label>
+          {canSwitchGrade && (
+            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showAllTools}
+                onChange={(e) => setShowAllTools(e.target.checked)}
+                className="accent-indigo-600"
+              />
+              Show all class tools
+            </label>
+          )}
           <div className="inline-flex items-center gap-1.5 text-xs text-indigo-700 dark:text-indigo-300 font-medium">
             <Sparkles className="h-3.5 w-3.5" />
             <span className="font-mono-num">{solvedChallenges.length}</span> studio challenges solved
@@ -962,6 +971,7 @@ export const InteractiveStudioView: React.FC<InteractiveStudioViewProps> = ({
       {tool === 'play' && (
         <PlayAndLearnStudio
           studentGrade={studentGrade}
+          canSwitchGrade={canSwitchGrade}
           initialChapterId={initialChapterId}
           completedPlayChapters={completedPlayChapters}
           onCompletePlayChapter={onCompletePlayChapter}

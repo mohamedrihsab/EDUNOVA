@@ -11,6 +11,7 @@ import type {
   PersistedEduNovaState,
   TutorApiResponse,
 } from '../types/edunova';
+import { getAuthHeaders } from './authService';
 
 const STORAGE_KEY = 'edunova_ai_demo_state_v1';
 
@@ -310,6 +311,9 @@ export function loadState(): PersistedEduNovaState {
     return {
       ...base,
       ...parsed,
+      // Never trust role or auth session persisted in localStorage
+      activeRole: 'student',
+      authUser: null,
       students: normalizedStudents,
       auditLog: normalizedAudit,
       completedLessons: { ...base.completedLessons, ...(parsed.completedLessons || {}) },
@@ -332,7 +336,13 @@ export function loadState(): PersistedEduNovaState {
 
 export function saveState(state: PersistedEduNovaState): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    // Strip authUser and activeRole before writing to localStorage so client storage cannot grant privileges
+    const safeSnapshot: PersistedEduNovaState = {
+      ...state,
+      activeRole: 'student',
+      authUser: null,
+    };
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(safeSnapshot));
   } catch {
     // ignore storage quota errors gracefully
   }
@@ -389,7 +399,9 @@ export function updateConceptMasteryList(
 // Strictly separated API client calling server-side Express proxy (same contract as Rust Axum backend)
 export async function fetchHealthReady(): Promise<HealthReadyStatus> {
   try {
-    const res = await fetch('/api/v1/health/ready');
+    const res = await fetch('/api/v1/health/ready', {
+      headers: { ...getAuthHeaders() },
+    });
     if (!res.ok) throw new Error('Health check unavailable');
     return (await res.json()) as HealthReadyStatus;
   } catch {
@@ -423,7 +435,10 @@ export async function askAiTutor(payload: {
   try {
     const res = await fetch('/api/v1/ai/tutor', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
       body: JSON.stringify(payload),
     });
     const json = await res.json();
@@ -455,7 +470,10 @@ export async function generateAiPracticeQuestions(payload: {
   try {
     const res = await fetch('/api/v1/ai/generate-questions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
       body: JSON.stringify(payload),
     });
     const json = await res.json();
@@ -486,7 +504,10 @@ export async function searchBackendCurriculum(query: string, grade?: number): Pr
   try {
     const res = await fetch('/api/v1/curriculum', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
       body: JSON.stringify({
         action: 'search',
         query,
@@ -510,7 +531,10 @@ export async function syncCurriculumToAppwrite(): Promise<{
   try {
     const res = await fetch('/api/v1/curriculum', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
       body: JSON.stringify({ action: 'sync_appwrite' }),
     });
     const json = await res.json();
@@ -583,7 +607,9 @@ export async function fetchChapterCatalog(grade?: number): Promise<{
 }> {
   try {
     const q = grade ? `?resource=chapter-catalog&grade=${grade}` : '?resource=chapter-catalog';
-    const res = await fetch(`/api/v1/curriculum${q}`);
+    const res = await fetch(`/api/v1/curriculum${q}`, {
+      headers: { ...getAuthHeaders() },
+    });
     if (!res.ok) return { ok: false, totalKb: 0, chapters: [] };
     const json = await res.json();
     return {
@@ -598,7 +624,9 @@ export async function fetchChapterCatalog(grade?: number): Promise<{
 
 export async function fetchChapterPack(chapterId: string): Promise<ChapterPackPreview | null> {
   try {
-    const res = await fetch(`/api/v1/curriculum?resource=chapter-pack&chapterId=${encodeURIComponent(chapterId)}`);
+    const res = await fetch(`/api/v1/curriculum?resource=chapter-pack&chapterId=${encodeURIComponent(chapterId)}`, {
+      headers: { ...getAuthHeaders() },
+    });
     if (!res.ok) return null;
     return (await res.json()) as ChapterPackPreview;
   } catch {

@@ -1,12 +1,11 @@
 import { ID } from 'appwrite';
 import { account } from '../lib/appwrite';
 import { ASSETS } from '../data/curriculum';
-import type { AuthSessionUser, StudentProfile, UserRole } from '../types/edunova';
+import type { AuthSessionUser, StudentProfile } from '../types/edunova';
 
 export interface SignInParams {
   email: string;
   password: string;
-  students?: StudentProfile[];
 }
 
 export interface SignUpParams {
@@ -16,6 +15,15 @@ export interface SignUpParams {
   grade: number;
   board: string;
   medium: string;
+}
+
+export interface AuthConfigStatus {
+  adminConfigured: boolean;
+  supervisorConfigured: boolean;
+  needsAdminSetup: boolean;
+  needsSupervisorSetup: boolean;
+  adminSource: 'env' | 'claimed' | 'unconfigured';
+  supervisorSource: 'env' | 'claimed' | 'unconfigured';
 }
 
 export type AuthResult =
@@ -29,17 +37,168 @@ export type AuthResult =
       error: string;
     };
 
-function extractAuthError(err: unknown, fallback: string): string {
+// Hold server-verified Bearer token strictly in memory (never in localStorage or sessionStorage).
+let memoryBearerToken: string | null = null;
+
+export function getAuthToken(): string | null {
+  return memoryBearerToken;
+}
+
+export function setAuthToken(token: string | null): void {
+  memoryBearerToken = token;
+}
+
+export function getAuthHeaders(): Record<string, string> {
+  return memoryBearerToken ? { Authorization: `Bearer ${memoryBearerToken}` } : {};
+}
+
+function extractError(err: unknown, fallback: string): string {
   if (err && typeof err === 'object' && 'message' in err && typeof err.message === 'string') {
     return err.message;
   }
   return fallback;
 }
 
+function buildStudentProfileFromUser(
+  user: AuthSessionUser,
+  overrides?: { grade?: number; board?: string; medium?: string },
+): StudentProfile {
+  const grade = overrides?.grade ?? user.grade ?? 6;
+  const board = overrides?.board ?? user.board ?? 'Kerala State SCERT';
+  const medium = overrides?.medium ?? user.medium ?? 'English Medium';
+  const firstName = user.name.trim().split(/\s+/)[0] || user.name;
+  return {
+    id: user.studentId || `stu-${user.userId.slice(0, 12)}`,
+    name: user.name,
+    preferredName: firstName,
+    grade,
+    board,
+    medium,
+    avatarUrl: grade >= 6 ? ASSETS.studentAarav : '',
+    points: 100,
+    dailyGoalMinutes: grade <= 2 ? 25 : grade === 3 ? 35 : 45,
+    voiceEnabled: true,
+    aiChatEnabled: true,
+    breakReminderMinutes: grade <= 2 ? 15 : 25,
+  };
+}
+
+async function exchangeAppwriteJwtForSession(): Promise<AuthResult> {
+  try {
+    const jwtRes = await account.createJWT();
+    if (!jwtRes?.jwt) {
+      return { ok: false, error: 'Could not obtain a verified Appwrite session token.' };
+    }
+    const resp = await fetch('/api/v1/auth/appwrite-session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jwt: jwtRes.jwt }),
+    });
+    const json = (await resp.json()) as { token?: string; user?: AuthSessionUser; error?: string };
+    if (!resp.ok || !json.token || !json.user) {
+      return { ok: false, error: json.error || 'Server could not verify your Appwrite session.' };
+    }
+    setAuthToken(json.token);
+    return { ok: true, user: json.user };
+  } catch (err: unknown) {
+    return { ok: false, error: extractError(err, 'Unable to verify Appwrite session.') };
+  }
+}
+
+export async function fetchAuthStatus(): Promise<AuthConfigStatus | null> {
+  try {
+    const resp = await fetch('/api/v1/auth/status');
+    if (!resp.ok) return null;
+    return (await resp.json()) as AuthConfigStatus;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Authenticates an existing user via Appwrite Account email/password session.
+ * First-run setup for Admin or Supervisor password (permanently locks once claimed or env-configured).
  */
-export async function signIn({ email, password, students = [] }: SignInParams): Promise<AuthResult> {
+export async function setupRolePassword(params: {
+  role: 'super_admin' | 'supervisor';
+  password: string;
+  displayName?: string;
+}): Promise<AuthResult> {
+  if (!params.password || params.password.length < 8) {
+    return { ok: false, error: 'Password must be at least 8 characters long.' };
+  }
+  try {
+    const resp = await fetch('/api/v1/auth/setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    const json = (await resp.json()) as { token?: string; user?: AuthSessionUser; error?: string };
+    if (!resp.ok || !json.token || !json.user) {
+      return { ok: false, error: json.error || 'Could not complete role setup.' };
+    }
+    setAuthToken(json.token);
+    return { ok: true, user: json.user };
+  } catch (err: unknown) {
+    return { ok: false, error: extractError(err, 'Network error during role setup.') };
+  }
+}
+
+/**
+ * Server-verified password login for Admin or Supervisor.
+ */
+export async function loginWithRolePassword(params: {
+  role: 'super_admin' | 'supervisor';
+  password: string;
+}): Promise<AuthResult> {
+  if (!params.password) {
+    return { ok: false, error: 'Please enter the password.' };
+  }
+  try {
+    const resp = await fetch('/api/v1/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    const json = (await resp.json()) as { token?: string; user?: AuthSessionUser; error?: string };
+    if (!resp.ok || !json.token || !json.user) {
+      return { ok: false, error: json.error || 'Incorrect password.' };
+    }
+    setAuthToken(json.token);
+    return { ok: true, user: json.user };
+  } catch (err: unknown) {
+    return { ok: false, error: extractError(err, 'Unable to sign in right now.') };
+  }
+}
+
+/**
+ * Allows an authenticated Super Admin to set or rotate the Supervisor password.
+ */
+export async function updateSupervisorPasscode(
+  password: string,
+): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  try {
+    const resp = await fetch('/api/v1/auth/supervisor-passcode', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify({ password }),
+    });
+    const json = (await resp.json()) as { message?: string; error?: string };
+    if (!resp.ok) {
+      return { ok: false, error: json.error || `HTTP ${resp.status}` };
+    }
+    return { ok: true, message: json.message || 'Supervisor password updated.' };
+  } catch (err: unknown) {
+    return { ok: false, error: extractError(err, 'Network error updating password.') };
+  }
+}
+
+/**
+ * Authenticates an existing user via Appwrite Account email/password and verifies via server JWT exchange.
+ */
+export async function signIn({ email, password }: SignInParams): Promise<AuthResult> {
   const trimmedEmail = email.trim();
   if (!trimmedEmail || !trimmedEmail.includes('@')) {
     return { ok: false, error: 'Please enter a valid email address.' };
@@ -53,33 +212,22 @@ export async function signIn({ email, password, students = [] }: SignInParams): 
       email: trimmedEmail,
       password,
     });
-    const appwriteUser = await account.get();
-    const matchedStudent = students.find(
-      (s) =>
-        s.name.toLowerCase() === (appwriteUser.name || '').toLowerCase() ||
-        s.preferredName.toLowerCase() === (appwriteUser.name || '').toLowerCase(),
-    );
+    const exchanged = await exchangeAppwriteJwtForSession();
+    if (!exchanged.ok) return exchanged;
 
-    const user: AuthSessionUser = {
-      userId: appwriteUser.$id,
-      name: appwriteUser.name || trimmedEmail.split('@')[0],
-      email: appwriteUser.email || trimmedEmail,
-      role: 'student',
-      studentId: matchedStudent?.id,
-      provider: 'appwrite',
-      signedInAt: new Date().toISOString(),
-    };
-    return { ok: true, user };
+    const studentProfile =
+      exchanged.user.role === 'student' ? buildStudentProfileFromUser(exchanged.user) : undefined;
+    return { ok: true, user: exchanged.user, newStudent: studentProfile };
   } catch (err: unknown) {
     return {
       ok: false,
-      error: extractAuthError(err, 'Unable to sign in. Check your email and password.'),
+      error: extractError(err, 'Unable to sign in. Check your email and password.'),
     };
   }
 }
 
 /**
- * Registers a new Appwrite user and provisions a class-scoped student profile.
+ * Registers a new Appwrite user with least-privilege student role and class preferences.
  */
 export async function signUp({
   name,
@@ -112,85 +260,54 @@ export async function signUp({
       email: trimmedEmail,
       password,
     });
-    const created = await account.get();
-    const studentId = `stu-${created.$id.slice(0, 12)}`;
-    const firstName = trimmedName.split(/\s+/)[0] || trimmedName;
+    try {
+      await account.updatePrefs({ prefs: { grade, board, medium } });
+    } catch {
+      // prefs update is best-effort
+    }
 
-    const newStudent: StudentProfile = {
-      id: studentId,
-      name: trimmedName,
-      preferredName: firstName,
-      grade,
-      board,
-      medium,
-      avatarUrl: grade >= 6 ? ASSETS.studentAarav : '',
-      points: 100,
-      dailyGoalMinutes: grade <= 2 ? 25 : grade === 3 ? 35 : 45,
-      voiceEnabled: true,
-      aiChatEnabled: true,
-      breakReminderMinutes: grade <= 2 ? 15 : 25,
-    };
+    const exchanged = await exchangeAppwriteJwtForSession();
+    if (!exchanged.ok) return exchanged;
 
-    const user: AuthSessionUser = {
-      userId: created.$id,
-      name: trimmedName,
-      email: created.email || trimmedEmail,
-      role: 'student',
-      studentId,
-      provider: 'appwrite',
-      signedInAt: new Date().toISOString(),
-    };
-    return { ok: true, user, newStudent };
+    const newStudent = buildStudentProfileFromUser(exchanged.user, { grade, board, medium });
+    return { ok: true, user: exchanged.user, newStudent };
   } catch (err: unknown) {
     return {
       ok: false,
-      error: extractAuthError(err, 'Could not create your Appwrite account right now.'),
+      error: extractError(err, 'Could not create your Appwrite account right now.'),
     };
   }
 }
 
 /**
- * Classroom profile sign-in for one-tap switching between student/educator workspace profiles.
+ * Attempts to restore an existing Appwrite session on page refresh by verifying a fresh JWT with the server.
  */
-export function signInWithStudentProfile(
-  student: StudentProfile,
-  role: UserRole = 'student',
-): AuthSessionUser {
-  const emailHandle = student.preferredName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'learner';
-  return {
-    userId: `profile-${student.id}`,
-    name: role === 'student' ? student.name : role === 'supervisor' ? 'Parent / Supervisor' : 'Curriculum Admin',
-    email: `${emailHandle}@edunova.local`,
-    role,
-    studentId: student.id,
-    provider: 'workspace_profile',
-    signedInAt: new Date().toISOString(),
-  };
-}
-
-/**
- * Inspects active Appwrite session if present without throwing for guest visitors.
- */
-export async function getCurrentAuthSession(): Promise<AuthSessionUser | null> {
+export async function restoreCurrentAuthSession(): Promise<AuthSessionUser | null> {
   try {
-    const user = await account.get();
-    return {
-      userId: user.$id,
-      name: user.name || user.email || 'Student',
-      email: user.email || '',
-      role: 'student',
-      provider: 'appwrite',
-      signedInAt: new Date().toISOString(),
-    };
+    await account.get();
+    const exchanged = await exchangeAppwriteJwtForSession();
+    return exchanged.ok ? exchanged.user : null;
   } catch {
     return null;
   }
 }
 
 /**
- * Ends the active Appwrite session when signed in via Appwrite and returns cleared status.
+ * Signs out on both the backend session revocation list and Appwrite (when applicable).
  */
-export async function signOut(provider?: 'appwrite' | 'workspace_profile'): Promise<void> {
+export async function signOut(provider?: 'appwrite' | 'server_auth'): Promise<void> {
+  const token = getAuthToken();
+  if (token) {
+    try {
+      await fetch('/api/v1/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch {
+      // ignore network errors during logout
+    }
+  }
+  setAuthToken(null);
   if (provider === 'appwrite') {
     try {
       await account.deleteSession({ sessionId: 'current' });

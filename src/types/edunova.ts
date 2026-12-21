@@ -432,7 +432,10 @@ export interface AuthSessionUser {
   email: string;
   role: UserRole;
   studentId?: string;
-  provider: 'appwrite' | 'workspace_profile';
+  grade?: number;
+  board?: string;
+  medium?: string;
+  provider: 'appwrite' | 'server_auth';
   signedInAt: string;
 }
 

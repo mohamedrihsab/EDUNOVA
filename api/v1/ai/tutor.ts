@@ -1,15 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
 import { retrieveTutorGrounding } from '../../_lib/knowledgeBase.ts';
-
-type ApiReq = {
-  method?: string;
-  body?: unknown;
-};
-type ApiRes = {
-  status: (code: number) => ApiRes;
-  json: (body: unknown) => void;
-};
+import { type ApiRequestLike, type ApiResponseLike, requireAuth } from '../../_lib/auth.ts';
 
 const TutorRequestSchema = z.object({
   question: z.string().min(1).max(1200),
@@ -47,11 +39,13 @@ const TutorRequestSchema = z.object({
     .optional(),
 });
 
-export default async function handler(req: ApiReq, res: ApiRes) {
+export default async function handler(req: ApiRequestLike, res: ApiResponseLike) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
     return;
   }
+  const session = requireAuth(req, res);
+  if (!session) return;
 
   const apiKey = (
     process.env.GEMINI_API_KEY ||

@@ -1,15 +1,11 @@
 import { z } from 'zod';
-
-type ApiReq = {
-  method?: string;
-  query?: Record<string, string | string[] | undefined>;
-  body?: unknown;
-};
-
-type ApiRes = {
-  status: (code: number) => ApiRes;
-  json: (body: unknown) => void;
-};
+import {
+  type ApiRequestLike,
+  type ApiResponseLike,
+  canAccessWorkspaceKey,
+  getAllowedWorkspaceKeyForStudent,
+  requireAuth,
+} from '../_lib/auth.ts';
 
 const DB_ID = process.env.APPWRITE_DATABASE_ID || 'edunova';
 const COL_ID = process.env.APPWRITE_STATE_COLLECTION_ID || 'student_states';
@@ -125,7 +121,18 @@ function sanitizePlainValue(val: unknown, depth = 0): unknown {
   return undefined;
 }
 
-export default async function handler(req: ApiReq, res: ApiRes) {
+function stripAuthorityFields(state: unknown): unknown {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
+  const copy = { ...(state as Record<string, unknown>) };
+  delete copy.activeRole;
+  delete copy.authUser;
+  return copy;
+}
+
+export default async function handler(req: ApiRequestLike, res: ApiResponseLike) {
+  const session = requireAuth(req, res);
+  if (!session) return;
+
   const cfg = getConfig();
   if (!cfg) {
     res.status(503).json({
@@ -140,9 +147,15 @@ export default async function handler(req: ApiReq, res: ApiRes) {
 
     if (req.method === 'GET') {
       const rawKey = Array.isArray(req.query?.key) ? req.query?.key[0] : req.query?.key;
-      const keyResult = WorkspaceKeySchema.safeParse(rawKey || 'default_family');
+      const defaultKey =
+        session.role === 'student' ? getAllowedWorkspaceKeyForStudent(session.userId) : 'default_family';
+      const keyResult = WorkspaceKeySchema.safeParse(rawKey || defaultKey);
       if (!keyResult.success) {
         res.status(400).json({ error: 'Invalid workspace key' });
+        return;
+      }
+      if (!canAccessWorkspaceKey(session, keyResult.data)) {
+        res.status(403).json({ error: 'You can only access your own workspace.' });
         return;
       }
       const docRes = await appwriteFetch(
@@ -161,7 +174,7 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       const doc = (await docRes.json()) as { payload?: string };
       res.status(200).json({
         configured: true,
-        state: doc.payload ? sanitizePlainValue(JSON.parse(doc.payload)) : null,
+        state: doc.payload ? stripAuthorityFields(sanitizePlainValue(JSON.parse(doc.payload))) : null,
       });
       return;
     }
@@ -172,7 +185,11 @@ export default async function handler(req: ApiReq, res: ApiRes) {
         res.status(400).json({ error: 'Invalid workspace save payload' });
         return;
       }
-      const sanitizedState = sanitizePlainValue(parsed.data.state);
+      if (!canAccessWorkspaceKey(session, parsed.data.workspaceKey)) {
+        res.status(403).json({ error: 'You can only save to your own workspace.' });
+        return;
+      }
+      const sanitizedState = stripAuthorityFields(sanitizePlainValue(parsed.data.state));
       const serialized = JSON.stringify(sanitizedState);
       if (serialized.length > 98000) {
         res.status(413).json({ error: 'Workspace state exceeds storage limit' });

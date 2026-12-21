@@ -19,8 +19,9 @@ import {
   type ChapterPackPreview,
 } from '../services/apiClient';
 import type { HealthReadyStatus, ImportJobRecord, QuestionRecord } from '../types/edunova';
+import { updateSupervisorPasscode } from '../services/authService';
 import { safeHttpUrl } from '../utils/urlSafety';
-import { CheckCircle2, FileUp, Sparkles, Server, AlertCircle, Database, Search, BookOpen } from 'lucide-react';
+import { CheckCircle2, FileUp, Sparkles, Server, AlertCircle, Database, Search, BookOpen, KeyRound } from 'lucide-react';
 
 interface SuperAdminDashboardProps {
   health: HealthReadyStatus | null;
@@ -43,6 +44,9 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
 }) => {
   const [tab, setTab] = useState<'overview' | 'imports' | 'questions' | 'teachers' | 'runtime'>('overview');
   const [newFilename, setNewFilename] = useState('');
+  const [newSupPass, setNewSupPass] = useState('');
+  const [supPassMsg, setSupPassMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [supPassBusy, setSupPassBusy] = useState(false);
   const [newBoard, setNewBoard] = useState('Kerala State SCERT');
   const [newUrl, setNewUrl] = useState('https://scert.kerala.gov.in/');
   const [genTopic, setGenTopic] = useState('Making 10 (Class 1)');
@@ -719,13 +723,62 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                       </span>
                     </div>
                     <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{hit.snippet}</p>
-                    {hit.url && (
-                      <a href={hit.url} target="_blank" rel="noopener noreferrer" className="text-[11px] text-indigo-600 hover:underline inline-block">
+                    {safeHttpUrl(hit.url) && (
+                      <a href={safeHttpUrl(hit.url)!} target="_blank" rel="noopener noreferrer" className="text-[11px] text-indigo-600 hover:underline inline-block">
                         Open official Samagra PDF
                       </a>
                     )}
                   </div>
                 ))}
+              </div>
+            )}
+          </div>
+
+          {/* Role Access Control — Supervisor Password */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-3">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <KeyRound className="h-4 w-4 text-indigo-600" />
+              Access Control — Supervisor Passcode
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Set or rotate the server-verified password for Parent / Supervisor access. For persistent production setups, set <code>SUPERVISOR_PASSCODE</code> in server secrets.
+            </p>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSupPassBusy(true);
+                setSupPassMsg(null);
+                const r = await updateSupervisorPasscode(newSupPass);
+                setSupPassBusy(false);
+                if (r.ok) {
+                  setSupPassMsg({ ok: true, text: r.message });
+                  setNewSupPass('');
+                } else {
+                  setSupPassMsg({ ok: false, text: r.error });
+                }
+              }}
+              className="flex flex-wrap items-center gap-2"
+            >
+              <input
+                type="password"
+                minLength={8}
+                required
+                value={newSupPass}
+                onChange={(e) => setNewSupPass(e.target.value)}
+                placeholder="New Supervisor password (min 8 chars)"
+                className="flex-1 min-w-[220px] px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
+              />
+              <button
+                type="submit"
+                disabled={supPassBusy}
+                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+              >
+                {supPassBusy ? 'Updating...' : 'Save Passcode'}
+              </button>
+            </form>
+            {supPassMsg && (
+              <div className={`text-xs font-medium ${supPassMsg.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>
+                {supPassMsg.text}
               </div>
             )}
           </div>

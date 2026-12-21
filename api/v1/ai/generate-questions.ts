@@ -1,14 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
-
-type ApiReq = {
-  method?: string;
-  body?: unknown;
-};
-type ApiRes = {
-  status: (code: number) => ApiRes;
-  json: (body: unknown) => void;
-};
+import { type ApiRequestLike, type ApiResponseLike, requireRole } from '../../_lib/auth.ts';
 
 const GeneratePracticeSchema = z.object({
   subject: z.string().min(1).max(80),
@@ -19,11 +11,13 @@ const GeneratePracticeSchema = z.object({
   count: z.number().int().min(1).max(5).default(3),
 });
 
-export default async function handler(req: ApiReq, res: ApiRes) {
+export default async function handler(req: ApiRequestLike, res: ApiResponseLike) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
     return;
   }
+  const session = requireRole(req, res, ['supervisor', 'super_admin']);
+  if (!session) return;
 
   const apiKey = (
     process.env.GEMINI_API_KEY ||

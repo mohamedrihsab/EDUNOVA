@@ -5,6 +5,12 @@ import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
 import { getCurriculumStats, retrieveTutorGrounding } from './api/_lib/knowledgeBase.ts';
+import {
+  extractBearerToken,
+  requireAuth,
+  requireRole,
+  verifyBearerToken,
+} from './api/_lib/auth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -145,9 +151,10 @@ app.get('/api/v1/health/live', (_req: Request, res: Response) => {
   res.json({ status: 'ok', service: 'edunova-api-server', timestamp: new Date().toISOString() });
 });
 
-app.get('/api/v1/health/ready', (_req: Request, res: Response) => {
+app.get('/api/v1/health/ready', (req: Request, res: Response) => {
   const aiConfigured = Boolean(resolveGeminiApiKey());
   const appwriteConfigured = Boolean(process.env.APPWRITE_API_KEY);
+  const session = verifyBearerToken(extractBearerToken(req.headers));
   res.setHeader('Cache-Control', 'no-store');
   res.json({
     status: 'ready',
@@ -158,8 +165,38 @@ app.get('/api/v1/health/ready', (_req: Request, res: Response) => {
     ai_provider: aiConfigured ? 'gemini_live' : 'unconfigured',
     gemini_model: GEMINI_MODEL,
     tts_mode: 'browser_speech_synthesis_fallback',
-    curriculum_stats: getCurriculumStats(),
+    ...(session ? { curriculum_stats: getCurriculumStats() } : {}),
   });
+});
+
+// Authentication & Role Access Control routes
+app.all('/api/v1/auth', async (req: Request, res: Response) => {
+  const { default: handler } = await import('./api/v1/auth.ts');
+  await handler(
+    {
+      method: req.method,
+      query: req.query as Record<string, string | string[] | undefined>,
+      body: req.body,
+      headers: req.headers,
+      ip: req.ip,
+    },
+    res,
+  );
+});
+
+app.all('/api/v1/auth/:action', async (req: Request, res: Response) => {
+  const { default: handler } = await import('./api/v1/auth.ts');
+  await handler(
+    {
+      method: req.method,
+      query: req.query as Record<string, string | string[] | undefined>,
+      params: { action: String(req.params.action || '') },
+      body: req.body,
+      headers: req.headers,
+      ip: req.ip,
+    },
+    res,
+  );
 });
 
 // Zero-setup server-side Appwrite workspace sync (shared with Vercel route)
@@ -170,6 +207,8 @@ app.all('/api/v1/workspace', async (req: Request, res: Response) => {
       method: req.method,
       query: req.query as Record<string, string | string[] | undefined>,
       body: req.body,
+      headers: req.headers,
+      ip: req.ip,
     },
     res,
   );
@@ -183,6 +222,8 @@ app.all('/api/v1/curriculum', async (req: Request, res: Response) => {
       method: req.method,
       query: req.query as Record<string, string | string[] | undefined>,
       body: req.body,
+      headers: req.headers,
+      ip: req.ip,
     },
     res,
   );
@@ -196,6 +237,8 @@ app.all('/api/v1/curriculum/:resource', async (req: Request, res: Response) => {
       query: req.query as Record<string, string | string[] | undefined>,
       params: { resource: String(req.params.resource || '') },
       body: req.body,
+      headers: req.headers,
+      ip: req.ip,
     },
     res,
   );
@@ -203,6 +246,9 @@ app.all('/api/v1/curriculum/:resource', async (req: Request, res: Response) => {
 
 // Live AI Tutor endpoint (server-side Gemini Interactions API)
 app.post('/api/v1/ai/tutor', async (req: Request, res: Response) => {
+  const session = requireAuth({ headers: req.headers }, res);
+  if (!session) return;
+
   const parsed = TutorRequestSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
@@ -299,6 +345,9 @@ app.post('/api/v1/ai/tutor', async (req: Request, res: Response) => {
 
 // Written answer rubric evaluation
 app.post('/api/v1/ai/evaluate-answer', async (req: Request, res: Response) => {
+  const session = requireAuth({ headers: req.headers }, res);
+  if (!session) return;
+
   const parsed = EvaluateAnswerSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid evaluation payload', details: parsed.error.flatten() });
@@ -350,6 +399,9 @@ app.post('/api/v1/ai/evaluate-answer', async (req: Request, res: Response) => {
 
 // Generate original practice questions
 app.post('/api/v1/ai/generate-questions', async (req: Request, res: Response) => {
+  const session = requireRole({ headers: req.headers }, res, ['supervisor', 'super_admin']);
+  if (!session) return;
+
   const parsed = GeneratePracticeSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid question generation request', details: parsed.error.flatten() });

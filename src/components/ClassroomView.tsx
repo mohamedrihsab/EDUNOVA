@@ -65,6 +65,7 @@ interface ClassroomViewProps {
   onAddNote: (title: string, content: string, chapterId: string, chapterTitle: string, subject: string) => void;
   grade: number;
   board: string;
+  canSwitchGrade?: boolean;
 }
 
 const QUICK_PROMPTS: { label: string; mode: string; text: string }[] = [
@@ -118,8 +119,10 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
   onAddNote,
   grade,
   board,
+  canSwitchGrade = false,
 }) => {
   const [showAllGrades, setShowAllGrades] = useState(false);
+  const allowAllGrades = canSwitchGrade && showAllGrades;
 
   const gradeLessons = useMemo(
     () => LESSONS.filter((l) => l.grade === grade),
@@ -127,8 +130,8 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
   );
 
   const visibleLessons = useMemo(
-    () => (showAllGrades ? LESSONS : gradeLessons.length > 0 ? gradeLessons : LESSONS),
-    [showAllGrades, gradeLessons],
+    () => (allowAllGrades ? LESSONS : gradeLessons.length > 0 ? gradeLessons : LESSONS),
+    [allowAllGrades, gradeLessons],
   );
 
   const lesson: StructuredLesson = useMemo(
@@ -417,15 +420,17 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer mr-1">
-            <input
-              type="checkbox"
-              checked={showAllGrades}
-              onChange={(e) => setShowAllGrades(e.target.checked)}
-              className="accent-indigo-600"
-            />
-            All classes
-          </label>
+          {canSwitchGrade && (
+            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer mr-1">
+              <input
+                type="checkbox"
+                checked={showAllGrades}
+                onChange={(e) => setShowAllGrades(e.target.checked)}
+                className="accent-indigo-600"
+              />
+              All classes
+            </label>
+          )}
           <select
             aria-label="Select interactive lesson"
             value={lesson.lessonId}

@@ -12,6 +12,7 @@ export type LabSceneId = LabSceneType;
 interface Lab3DViewProps {
   initialScene?: LabSceneId;
   studentGrade?: number;
+  canSwitchGrade?: boolean;
   onSceneExplored?: (sceneId: LabSceneId) => void;
 }
 
@@ -158,6 +159,7 @@ function createEarthTexture(): THREE.CanvasTexture {
 export const Lab3DView: React.FC<Lab3DViewProps> = ({
   initialScene,
   studentGrade = 6,
+  canSwitchGrade = false,
   onSceneExplored,
 }) => {
   const defaultSceneForGrade: LabSceneId =
@@ -898,9 +900,10 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
     };
   })();
 
-  const visibleScenes = showAllScenes
-    ? SCENES
-    : SCENES.filter((s) => s.grades.includes(studentGrade) || s.id === sceneId);
+  const visibleScenes =
+    canSwitchGrade && showAllScenes
+      ? SCENES
+      : SCENES.filter((s) => s.grades.includes(studentGrade) || s.id === sceneId);
 
   return (
     <div className="space-y-4 animate-fade-up">
@@ -915,15 +918,17 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={showAllScenes}
-              onChange={(e) => setShowAllScenes(e.target.checked)}
-              className="accent-indigo-600"
-            />
-            Show all class scenes
-          </label>
+          {canSwitchGrade && (
+            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showAllScenes}
+                onChange={(e) => setShowAllScenes(e.target.checked)}
+                className="accent-indigo-600"
+              />
+              Show all class scenes
+            </label>
+          )}
           <button
             type="button"
             onClick={() => setShow2D((v) => !v)}

@@ -484,6 +484,7 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
 
 interface SubjectsViewProps {
   student?: StudentProfile;
+  canSwitchGrade?: boolean;
   completedLessons?: string[];
   completedPlayChapters?: string[];
   exploredChapters?: string[];
@@ -497,6 +498,7 @@ interface SubjectsViewProps {
 
 export const SubjectsView: React.FC<SubjectsViewProps> = ({
   student,
+  canSwitchGrade = false,
   completedLessons = [],
   completedPlayChapters = [],
   exploredChapters = [],
@@ -667,31 +669,33 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-            {showOtherClasses ? 'All Study Library (Classes 1, 2, 3 & 6)' : `Class ${studentGrade} Study Library`}
+            {canSwitchGrade && showOtherClasses ? 'All Study Library (Classes 1, 2, 3 & 6)' : `Class ${studentGrade} Study Library`}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-3xl">
-            {studentGrade === 1 || showOtherClasses
+            {studentGrade === 1 || (canSwitchGrade && showOtherClasses)
               ? `${SCERT_CLASS1_TEXTBOOKS.length} converted SCERT Class 1 textbooks (${SCERT_FLAT_CHAPTERS.length} chapters) · ${SCERT_CLASS1_QUESTION_PAPERS.length} Term-I papers (${totalConvertedActivities} activities) · ${chapters.length} relevant chapters.`
               : `Showing ${chapters.length} Class ${studentGrade} AI study chapters, visual diagrams, worked examples, and syllabus outcomes (${student?.board || 'CBSE / SCERT'}).`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer mr-2">
-            <input
-              type="checkbox"
-              checked={showOtherClasses}
-              onChange={(e) => {
-                const checked = e.target.checked;
-                setShowOtherClasses(checked);
-                setSelectedGrade(checked ? 'all' : studentGrade);
-              }}
-              className="accent-indigo-600"
-            />
-            Show other classes
-          </label>
+          {canSwitchGrade && (
+            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer mr-2">
+              <input
+                type="checkbox"
+                checked={showOtherClasses}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setShowOtherClasses(checked);
+                  setSelectedGrade(checked ? 'all' : studentGrade);
+                }}
+                className="accent-indigo-600"
+              />
+              Show other classes
+            </label>
+          )}
           <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 shrink-0 text-xs font-medium">
-            {(studentGrade === 1 || showOtherClasses) && (
+            {(studentGrade === 1 || (canSwitchGrade && showOtherClasses)) && (
               <>
                 <button
                   type="button"
@@ -788,7 +792,7 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({
       {(libraryMode === 'chapters' || libraryMode === 'syllabus') && (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {showOtherClasses ? (
+            {canSwitchGrade && showOtherClasses ? (
               <div className="flex flex-wrap gap-1.5 text-xs">
                 {(['all', 1, 2, 3, 6] as const).map((g) => (
                   <button
@@ -1707,6 +1711,7 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({
 
 interface NotesViewProps {
   studentGrade?: number;
+  canSwitchGrade?: boolean;
   notes: StudentNote[];
   onAddNote: (title: string, content: string, chapterId: string, chapterTitle: string, subject: string) => void;
   onToggleBookmark: (noteId: string) => void;
@@ -1715,6 +1720,7 @@ interface NotesViewProps {
 
 export const NotesView: React.FC<NotesViewProps> = ({
   studentGrade = 6,
+  canSwitchGrade = false,
   notes,
   onAddNote,
   onToggleBookmark,
@@ -1725,7 +1731,8 @@ export const NotesView: React.FC<NotesViewProps> = ({
   const [showAllGrades, setShowAllGrades] = useState(false);
 
   const gradeChapters = CHAPTERS.filter((c) => c.grade === studentGrade);
-  const selectableChapters = showAllGrades ? CHAPTERS : gradeChapters;
+  const allowAllGrades = canSwitchGrade && showAllGrades;
+  const selectableChapters = allowAllGrades ? CHAPTERS : gradeChapters;
   const [chapterId, setChapterId] = useState(gradeChapters[0]?.id || CHAPTERS[0].id);
 
   useEffect(() => {
@@ -1734,7 +1741,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
   }, [studentGrade]);
 
   const gradeChapterIds = new Set(gradeChapters.map((c) => c.id));
-  const visibleNotes = showAllGrades ? notes : notes.filter((n) => gradeChapterIds.has(n.chapterId));
+  const visibleNotes = allowAllGrades ? notes : notes.filter((n) => gradeChapterIds.has(n.chapterId));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1757,15 +1764,17 @@ export const NotesView: React.FC<NotesViewProps> = ({
             Personal Class {studentGrade} study reminders saved for quick revision.
           </p>
         </div>
-        <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={showAllGrades}
-            onChange={(e) => setShowAllGrades(e.target.checked)}
-            className="accent-indigo-600"
-          />
-          Show all class notes
-        </label>
+        {canSwitchGrade && (
+          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showAllGrades}
+              onChange={(e) => setShowAllGrades(e.target.checked)}
+              className="accent-indigo-600"
+            />
+            Show all class notes
+          </label>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
