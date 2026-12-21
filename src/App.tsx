@@ -1,0 +1,621 @@
+import { useEffect, useState } from 'react';
+import {
+  Home,
+  BookOpen,
+  GraduationCap,
+  Box,
+  Calculator,
+  ClipboardCheck,
+  RefreshCw,
+  FileText,
+  BarChart3,
+  Award,
+  Settings,
+  Users,
+  Shield,
+  Menu,
+  X,
+  Sun,
+  Moon,
+} from 'lucide-react';
+import { ASSETS } from './data/curriculum';
+import {
+  createInitialState,
+  fetchHealthReady,
+  loadState,
+  saveState,
+  updateConceptMasteryList,
+} from './services/apiClient';
+import { ClassroomView } from './components/ClassroomView';
+import { FractionBuilder } from './components/FractionBuilder';
+import { Lab3DView, type LabSceneId } from './components/Lab3DView';
+import { AssessmentView } from './components/AssessmentView';
+import { RevisionFlashcardsView } from './components/RevisionFlashcardsView';
+import {
+  AchievementsView,
+  NotesView,
+  ProgressView,
+  SettingsView,
+  StudentHomeView,
+  SubjectsView,
+} from './components/StudentViews';
+import { SupervisorDashboard } from './components/SupervisorDashboard';
+import { SuperAdminDashboard } from './components/SuperAdminDashboard';
+import type {
+  AssessmentAttempt,
+  HealthReadyStatus,
+  ImportJobRecord,
+  LearningPlanTask,
+  PersistedEduNovaState,
+  QuestionRecord,
+  RouteView,
+  StudentProfile,
+  UserRole,
+} from './types/edunova';
+
+const THEME_CLASS: Record<string, string> = {
+  indigo: '',
+  ocean: 'theme-ocean',
+  forest: 'theme-forest',
+  space: 'theme-space',
+  amber: 'theme-amber',
+  minimal: 'theme-minimal',
+};
+
+export default function App() {
+  const [state, setState] = useState<PersistedEduNovaState>(() => loadState());
+  const [activeView, setActiveView] = useState<RouteView>('home');
+  const [activeLessonId, setActiveLessonId] = useState('lesson-math-fractions-001');
+  const [activeAssessmentChapterId, setActiveAssessmentChapterId] = useState('math-fractions');
+  const [activeLabScene, setActiveLabScene] = useState<LabSceneId>('solar');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [health, setHealth] = useState<HealthReadyStatus | null>(null);
+
+  useEffect(() => {
+    saveState(state);
+  }, [state]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', state.settings.darkMode);
+  }, [state.settings.darkMode]);
+
+  useEffect(() => {
+    fetchHealthReady().then(setHealth);
+  }, []);
+
+  const activeStudent =
+    state.students.find((s) => s.id === state.activeStudentId) || state.students[0];
+  const studentCompletedLessons = state.completedLessons[activeStudent.id] || [];
+  const studentMastery = state.mastery[activeStudent.id] || [];
+  const studentStudyData = state.studyMinutesByDay[activeStudent.id] || [];
+
+  const handleRoleSwitch = (role: UserRole) => {
+    setState((prev) => ({ ...prev, activeRole: role }));
+    if (role === 'student') setActiveView('home');
+    else if (role === 'supervisor') setActiveView('supervisor_overview');
+    else setActiveView('admin_overview');
+    setMobileNavOpen(false);
+  };
+
+  const handleNavigate = (
+    view: RouteView,
+    payload?: { chapterId?: string; lessonId?: string; sceneId?: LabSceneId },
+  ) => {
+    if (payload?.lessonId) setActiveLessonId(payload.lessonId);
+    if (payload?.chapterId) setActiveAssessmentChapterId(payload.chapterId);
+    if (payload?.sceneId) setActiveLabScene(payload.sceneId);
+    setActiveView(view);
+    setMobileNavOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCompleteLesson = (lessonId: string) => {
+    setState((prev) => {
+      const existing = prev.completedLessons[prev.activeStudentId] || [];
+      if (existing.includes(lessonId)) return prev;
+      return {
+        ...prev,
+        completedLessons: {
+          ...prev.completedLessons,
+          [prev.activeStudentId]: [...existing, lessonId],
+        },
+        students: prev.students.map((s) =>
+          s.id === prev.activeStudentId ? { ...s, points: s.points + 50 } : s,
+        ),
+        auditLog: [
+          {
+            id: `log-${Date.now()}`,
+            actor: activeStudent.name,
+            action: 'Completed interactive classroom lesson',
+            target: lessonId,
+            timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+          },
+          ...prev.auditLog.slice(0, 20),
+        ],
+      };
+    });
+  };
+
+  const handleSubmitAttempt = (attempt: AssessmentAttempt, questionMeta: QuestionRecord[]) => {
+    setState((prev) => {
+      const updates = attempt.results.map((r) => {
+        const meta = questionMeta.find((q) => q.id === r.questionId);
+        return {
+          conceptTag: r.conceptTag,
+          subjectId: meta?.subjectId || 'math',
+          subject: meta?.subject || attempt.subjectName,
+          chapterId: attempt.chapterId,
+          isCorrect: r.isCorrect,
+        };
+      });
+      const updatedMastery = updateConceptMasteryList(prev.mastery[attempt.studentId] || [], updates);
+      return {
+        ...prev,
+        attempts: [attempt, ...prev.attempts],
+        mastery: { ...prev.mastery, [attempt.studentId]: updatedMastery },
+        students: prev.students.map((s) =>
+          s.id === attempt.studentId ? { ...s, points: s.points + attempt.score * 20 } : s,
+        ),
+        auditLog: [
+          {
+            id: `log-${Date.now()}`,
+            actor: activeStudent.name,
+            action: `Submitted assessment (${attempt.score}/${attempt.totalMarks})`,
+            target: attempt.chapterTitle,
+            timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+          },
+          ...prev.auditLog.slice(0, 20),
+        ],
+      };
+    });
+  };
+
+  const handleToggleTask = (taskId: string) => {
+    setState((prev) => ({
+      ...prev,
+      planTasks: prev.planTasks.map((t) => (t.id === taskId ? { ...t, completed: !t.completed } : t)),
+    }));
+  };
+
+  const handleAddTask = (task: Omit<LearningPlanTask, 'id' | 'completed'>) => {
+    setState((prev) => ({
+      ...prev,
+      planTasks: [{ ...task, id: `task-${Date.now()}`, completed: false }, ...prev.planTasks],
+      auditLog: [
+        {
+          id: `log-${Date.now()}`,
+          actor: 'Supervisor',
+          action: `Assigned task: ${task.title}`,
+          target: task.studentId,
+          timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        },
+        ...prev.auditLog.slice(0, 20),
+      ],
+    }));
+  };
+
+  const handleUpdateStudentSafety = (studentId: string, patch: Partial<StudentProfile>) => {
+    setState((prev) => ({
+      ...prev,
+      students: prev.students.map((s) => (s.id === studentId ? { ...s, ...patch } : s)),
+    }));
+  };
+
+  const handleRateCard = (cardId: string, intervalDays: number) => {
+    const nextDate = new Date(Date.now() + intervalDays * 86400000).toISOString().slice(0, 10);
+    setState((prev) => ({
+      ...prev,
+      flashcards: prev.flashcards.map((c) =>
+        c.id === cardId
+          ? { ...c, intervalDays, nextReviewDate: nextDate, reviewsCount: c.reviewsCount + 1 }
+          : c,
+      ),
+    }));
+  };
+
+  const handleAddNote = (
+    title: string,
+    content: string,
+    chapterId: string,
+    chapterTitle: string,
+    subject: string,
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      notes: [
+        {
+          id: `note-${Date.now()}`,
+          chapterId,
+          chapterTitle,
+          subject,
+          title,
+          content,
+          updatedAt: new Date().toISOString().slice(0, 10),
+          bookmarked: false,
+        },
+        ...prev.notes,
+      ],
+    }));
+  };
+
+  const handleApproveImport = (jobId: string, nextStatus: ImportJobRecord['status']) => {
+    setState((prev) => ({
+      ...prev,
+      importJobs: prev.importJobs.map((j) =>
+        j.id === jobId ? { ...j, status: nextStatus, updatedAt: new Date().toISOString().slice(0, 16).replace('T', ' ') } : j,
+      ),
+      auditLog: [
+        {
+          id: `log-${Date.now()}`,
+          actor: 'Super Admin',
+          action: `Changed import job status to ${nextStatus}`,
+          target: jobId,
+          timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        },
+        ...prev.auditLog.slice(0, 20),
+      ],
+    }));
+  };
+
+  const studentNav: { id: RouteView; label: string; icon: typeof Home }[] = [
+    { id: 'home', label: 'Home', icon: Home },
+    { id: 'subjects', label: 'Subjects', icon: BookOpen },
+    { id: 'classroom', label: 'AI Classroom', icon: GraduationCap },
+    { id: 'playground', label: 'Fraction Lab', icon: Calculator },
+    { id: 'lab3d', label: '3D Lab', icon: Box },
+    { id: 'assessments', label: 'Assessments', icon: ClipboardCheck },
+    { id: 'revision', label: 'Revision', icon: RefreshCw },
+    { id: 'notes', label: 'My Notes', icon: FileText },
+    { id: 'progress', label: 'Progress', icon: BarChart3 },
+    { id: 'achievements', label: 'Achievements', icon: Award },
+    { id: 'settings', label: 'Settings', icon: Settings },
+  ];
+
+  const hasHighScore = state.attempts.some(
+    (a) => a.studentId === activeStudent.id && a.percentage >= 80,
+  );
+
+  return (
+    <div
+      className={`min-h-screen bg-[#F7F9FC] dark:bg-[#0B1020] text-[#172033] dark:text-[#F8FAFC] ${
+        THEME_CLASS[state.settings.theme] || ''
+      } ${state.settings.fontSize === 'large' ? 'text-[17px]' : ''}`}
+    >
+      {/* Top Bar — Clean 3-zone contract */}
+      <header className="no-print sticky top-0 z-30 h-15 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0B1020]/95 px-4 sm:px-6 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen((o) => !o)}
+            aria-label="Toggle navigation menu"
+            className="lg:hidden p-2 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            {mobileNavOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleRoleSwitch('student')}
+            className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            EduNova AI
+          </button>
+        </div>
+
+        {/* Clean single-line role links */}
+        <nav className="hidden md:flex items-center gap-6 text-sm font-medium" aria-label="Portal switcher">
+          <button
+            type="button"
+            onClick={() => handleRoleSwitch('student')}
+            className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              state.activeRole === 'student'
+                ? 'text-indigo-600 dark:text-indigo-400 underline underline-offset-8 decoration-2'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            Student
+          </button>
+          <button
+            type="button"
+            onClick={() => handleRoleSwitch('supervisor')}
+            className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              state.activeRole === 'supervisor'
+                ? 'text-indigo-600 dark:text-indigo-400 underline underline-offset-8 decoration-2'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            Supervisor
+          </button>
+          <button
+            type="button"
+            onClick={() => handleRoleSwitch('super_admin')}
+            className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              state.activeRole === 'super_admin'
+                ? 'text-indigo-600 dark:text-indigo-400 underline underline-offset-8 decoration-2'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            Super Admin
+          </button>
+        </nav>
+
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() =>
+              setState((prev) => ({
+                ...prev,
+                settings: { ...prev.settings, darkMode: !prev.settings.darkMode },
+              }))
+            }
+            aria-label="Toggle dark mode"
+            className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            {state.settings.darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+        </div>
+      </header>
+
+      <div className="flex max-w-[1440px] mx-auto">
+        {/* Desktop & Mobile Sidebar */}
+        <aside
+          className={`no-print ${
+            mobileNavOpen ? 'fixed inset-y-15 left-0 z-40 block shadow-xl' : 'hidden'
+          } lg:block lg:sticky lg:top-15 lg:h-[calc(100vh-3.75rem)] w-60 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1020] overflow-y-auto p-4 space-y-6`}
+        >
+          {/* Active profile summary */}
+          <div className="flex items-center gap-3 px-2">
+            {state.activeRole === 'student' && activeStudent.avatarUrl ? (
+              <img
+                src={activeStudent.avatarUrl}
+                alt={activeStudent.name}
+                referrerPolicy="no-referrer"
+                className="w-9 h-9 rounded-full object-cover shrink-0 border border-slate-200 dark:border-slate-700"
+              />
+            ) : (
+              <div className="w-9 h-9 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-bold shrink-0">
+                {state.activeRole === 'student'
+                  ? activeStudent.preferredName.slice(0, 2).toUpperCase()
+                  : state.activeRole === 'supervisor'
+                    ? 'SV'
+                    : 'SA'}
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="text-xs font-semibold truncate text-slate-900 dark:text-slate-100">
+                {state.activeRole === 'student'
+                  ? activeStudent.name
+                  : state.activeRole === 'supervisor'
+                    ? 'Parent / Supervisor'
+                    : 'Super Admin'}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {state.activeRole === 'student' ? `Class ${activeStudent.grade} · Demo` : 'Demo Role'}
+              </div>
+            </div>
+          </div>
+
+          {/* Mobile role selector */}
+          <div className="md:hidden grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 text-[11px]">
+            {(['student', 'supervisor', 'super_admin'] as UserRole[]).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => handleRoleSwitch(r)}
+                className={`py-1.5 rounded-md font-medium cursor-pointer ${
+                  state.activeRole === r ? 'bg-white dark:bg-[#151C30] shadow-sm' : 'text-slate-500'
+                }`}
+              >
+                {r === 'super_admin' ? 'Admin' : r === 'supervisor' ? 'Parent' : 'Child'}
+              </button>
+            ))}
+          </div>
+
+          {/* Navigation Links */}
+          <nav className="space-y-1">
+            {state.activeRole === 'student' &&
+              studentNav.map((item) => {
+                const Icon = item.icon;
+                const active = activeView === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleNavigate(item.id)}
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+
+            {state.activeRole === 'supervisor' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('supervisor_overview')}
+                  className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 cursor-pointer"
+                >
+                  <Users className="h-4 w-4" />
+                  Student Progress
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRoleSwitch('student')}
+                  className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <GraduationCap className="h-4 w-4" />
+                  Preview Student View
+                </button>
+              </>
+            )}
+
+            {state.activeRole === 'super_admin' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('admin_overview')}
+                  className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 cursor-pointer"
+                >
+                  <Shield className="h-4 w-4" />
+                  Platform Admin
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRoleSwitch('student')}
+                  className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <GraduationCap className="h-4 w-4" />
+                  Preview Student View
+                </button>
+              </>
+            )}
+          </nav>
+
+          {/* Quiet Demo Mode Note */}
+          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 space-y-1 px-2">
+            <div className="font-medium text-slate-700 dark:text-slate-300">Demo Preview Mode</div>
+            <p className="leading-snug">
+              AI tutor: {health?.ai_provider === 'gemini_live' ? 'Live Gemini proxy' : 'Key not set'}.
+            </p>
+            <p className="leading-snug">Rust backend source: apps/api/</p>
+          </div>
+        </aside>
+
+        {/* Main Viewport */}
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
+          {state.activeRole === 'supervisor' ? (
+            <SupervisorDashboard
+              students={state.students}
+              activeStudentId={state.activeStudentId}
+              onSelectStudent={(id) => setState((prev) => ({ ...prev, activeStudentId: id }))}
+              mastery={studentMastery}
+              attempts={state.attempts}
+              planTasks={state.planTasks}
+              studyData={studentStudyData}
+              onAddTask={handleAddTask}
+              onUpdateStudentSafety={handleUpdateStudentSafety}
+            />
+          ) : state.activeRole === 'super_admin' ? (
+            <SuperAdminDashboard
+              health={health}
+              importJobs={state.importJobs}
+              customQuestions={state.customQuestions}
+              auditLog={state.auditLog}
+              onApproveImport={handleApproveImport}
+              onRegisterImport={(job) =>
+                setState((prev) => ({ ...prev, importJobs: [job, ...prev.importJobs] }))
+              }
+              onAddCustomQuestions={(qs) =>
+                setState((prev) => ({ ...prev, customQuestions: [...qs, ...prev.customQuestions] }))
+              }
+            />
+          ) : activeView === 'home' ? (
+            <StudentHomeView
+              student={activeStudent}
+              completedLessons={studentCompletedLessons}
+              attempts={state.attempts}
+              mastery={studentMastery}
+              planTasks={state.planTasks}
+              onToggleTask={handleToggleTask}
+              onNavigate={handleNavigate}
+            />
+          ) : activeView === 'subjects' ? (
+            <SubjectsView onNavigate={handleNavigate} />
+          ) : activeView === 'classroom' ? (
+            <ClassroomView
+              activeLessonId={activeLessonId}
+              onSelectLesson={setActiveLessonId}
+              boardStyle={state.settings.boardStyle}
+              onChangeBoardStyle={(boardStyle) =>
+                setState((prev) => ({ ...prev, settings: { ...prev.settings, boardStyle } }))
+              }
+              speechRate={state.settings.speechRate}
+              onChangeSpeechRate={(speechRate) =>
+                setState((prev) => ({ ...prev, settings: { ...prev.settings, speechRate } }))
+              }
+              preferredLanguage={state.settings.preferredLanguage}
+              onChangeLanguage={(preferredLanguage) =>
+                setState((prev) => ({ ...prev, settings: { ...prev.settings, preferredLanguage } }))
+              }
+              aiChatEnabled={activeStudent.aiChatEnabled}
+              voiceEnabled={activeStudent.voiceEnabled}
+              reducedMotion={state.settings.reducedMotion}
+              completedLessons={studentCompletedLessons}
+              onCompleteLesson={handleCompleteLesson}
+              onOpenAssessment={(chapterId) => handleNavigate('assessments', { chapterId })}
+              onOpenLab={(sceneId) => handleNavigate('lab3d', { sceneId })}
+              onAddNote={handleAddNote}
+              grade={activeStudent.grade}
+              board={activeStudent.board}
+            />
+          ) : activeView === 'playground' ? (
+            <div className="space-y-5 animate-fade-up">
+              <div>
+                <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+                  Mathematics Playground
+                </h1>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Hands-on visual models for equivalent fractions and addition of like fractions.
+                </p>
+              </div>
+              <FractionBuilder />
+            </div>
+          ) : activeView === 'lab3d' ? (
+            <Lab3DView initialScene={activeLabScene} />
+          ) : activeView === 'assessments' ? (
+            <AssessmentView
+              initialChapterId={activeAssessmentChapterId}
+              customQuestions={state.customQuestions}
+              studentId={activeStudent.id}
+              attempts={state.attempts}
+              onSubmitAttempt={handleSubmitAttempt}
+            />
+          ) : activeView === 'revision' ? (
+            <RevisionFlashcardsView
+              flashcards={state.flashcards}
+              mastery={studentMastery}
+              onRateCard={handleRateCard}
+              onPracticeChapter={(chapterId) => handleNavigate('assessments', { chapterId })}
+            />
+          ) : activeView === 'notes' ? (
+            <NotesView
+              notes={state.notes}
+              onAddNote={handleAddNote}
+              onToggleBookmark={(id) =>
+                setState((prev) => ({
+                  ...prev,
+                  notes: prev.notes.map((n) => (n.id === id ? { ...n, bookmarked: !n.bookmarked } : n)),
+                }))
+              }
+              onDeleteNote={(id) =>
+                setState((prev) => ({ ...prev, notes: prev.notes.filter((n) => n.id !== id) }))
+              }
+            />
+          ) : activeView === 'progress' ? (
+            <ProgressView
+              mastery={studentMastery}
+              studyData={studentStudyData}
+              attempts={state.attempts.filter((a) => a.studentId === activeStudent.id)}
+            />
+          ) : activeView === 'achievements' ? (
+            <AchievementsView hasHighScore={hasHighScore} />
+          ) : (
+            <SettingsView
+              settings={state.settings}
+              onUpdateSettings={(patch) =>
+                setState((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }))
+              }
+              onResetDemo={() => setState(createInitialState())}
+            />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

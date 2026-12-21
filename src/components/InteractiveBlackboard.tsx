@@ -1,0 +1,444 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { MathDisplay } from './MathDisplay';
+import type { BlackboardCommand, BoardStyle } from '../types/edunova';
+import { Eraser, PenTool, Trash2, RotateCcw } from 'lucide-react';
+
+interface InteractiveBlackboardProps {
+  commands: BlackboardCommand[];
+  elapsedMs: number;
+  boardStyle: BoardStyle;
+  onChangeBoardStyle: (style: BoardStyle) => void;
+  extraNote?: string;
+}
+
+const BOARD_STYLES: { id: BoardStyle; label: string; className: string; isLight: boolean }[] = [
+  { id: 'chalk', label: 'Chalkboard', className: 'chalk-board text-[#F8FAFC]', isLight: false },
+  { id: 'grid', label: 'Grid', className: 'grid-board text-[#F8FAFC]', isLight: false },
+  { id: 'white', label: 'Whiteboard', className: 'white-board text-[#172033]', isLight: true },
+  { id: 'ruled', label: 'Notebook', className: 'ruled-board text-[#172033]', isLight: true },
+];
+
+export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
+  commands,
+  elapsedMs,
+  boardStyle,
+  onChangeBoardStyle,
+  extraNote,
+}) => {
+  const styleMeta = BOARD_STYLES.find((s) => s.id === boardStyle) || BOARD_STYLES[0];
+  const isLight = styleMeta.isLight;
+
+  // Student freehand annotation canvas
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [drawMode, setDrawMode] = useState<'none' | 'pen' | 'eraser'>('none');
+  const [inkColor, setInkColor] = useState<string>('#FDE68A');
+  const isDrawingRef = useRef(false);
+
+  useEffect(() => {
+    setInkColor(isLight ? '#4F46E5' : '#FDE68A');
+  }, [isLight]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      canvas.width = rect.width * window.devicePixelRatio;
+      canvas.height = rect.height * window.devicePixelRatio;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+      }
+    };
+    resize();
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
+
+  const getPointerPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (drawMode === 'none') return;
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    isDrawingRef.current = true;
+    const { x, y } = getPointerPos(e);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isDrawingRef.current || drawMode === 'none') return;
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const { x, y } = getPointerPos(e);
+    if (drawMode === 'eraser') {
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.lineWidth = 22;
+    } else {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = inkColor;
+      ctx.lineWidth = 3;
+    }
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  };
+
+  const handlePointerUp = () => {
+    isDrawingRef.current = false;
+  };
+
+  const clearCanvas = () => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  };
+
+  const colorForTheme = (hex?: string) => {
+    if (!hex) return isLight ? '#172033' : '#F8FAFC';
+    if (!isLight) return hex;
+    const map: Record<string, string> = {
+      '#F8FAFC': '#172033',
+      '#E2E8F0': '#334155',
+      '#FDE68A': '#B45309',
+      '#67E8F9': '#0E7490',
+      '#6EE7B7': '#047857',
+      '#FCA5A5': '#B91C1C',
+    };
+    return map[hex.toUpperCase()] || hex;
+  };
+
+  return (
+    <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#151C30]">
+      {/* Blackboard Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70">
+        <div className="flex items-center gap-1" role="group" aria-label="Board surface style">
+          {BOARD_STYLES.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => onChangeBoardStyle(s.id)}
+              className={`px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                boardStyle === s.id
+                  ? 'bg-slate-900 text-white dark:bg-indigo-600 dark:text-white'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setDrawMode((m) => (m === 'pen' ? 'none' : 'pen'))}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              drawMode === 'pen'
+                ? 'bg-indigo-600 text-white'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+            }`}
+          >
+            <PenTool className="h-3.5 w-3.5" />
+            {drawMode === 'pen' ? 'Drawing' : 'Write'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setDrawMode((m) => (m === 'eraser' ? 'none' : 'eraser'))}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              drawMode === 'eraser'
+                ? 'bg-amber-600 text-white'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Eraser className="h-3.5 w-3.5" />
+            Erase
+          </button>
+          <button
+            type="button"
+            onClick={clearCanvas}
+            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+            title="Clear student annotations"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Clear Ink
+          </button>
+          {drawMode !== 'none' && (
+            <button
+              type="button"
+              onClick={() => setDrawMode('none')}
+              className="inline-flex items-center gap-1 px-2 py-1 text-xs text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+              title="Stop drawing"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Main Normalized Coordinate Stage */}
+      <div className={`relative w-full aspect-[16/9.4] min-h-[340px] select-none overflow-hidden transition-colors duration-200 ${styleMeta.className}`}>
+        {/* Subtle wooden chalk rail feel for chalkboard */}
+        {boardStyle === 'chalk' && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2 bg-gradient-to-b from-amber-900/50 to-amber-950/80" />
+        )}
+
+        {/* Commands Layer */}
+        <div className="absolute inset-0">
+          {commands.map((cmd) => {
+            const progress = Math.max(0, Math.min(1, (elapsedMs - cmd.startMs) / Math.max(1, cmd.durationMs)));
+            if (progress <= 0) return null;
+
+            const style: React.CSSProperties = {
+              position: 'absolute',
+              left: `${cmd.x * 100}%`,
+              top: `${cmd.y * 100}%`,
+              opacity: Math.min(1, progress * 2.2),
+              transition: 'opacity 140ms linear',
+            };
+
+            if (cmd.action === 'write_text') {
+              const full = cmd.text || '';
+              const visibleLen = Math.max(1, Math.round(full.length * Math.min(1, progress * 1.15)));
+              return (
+                <div
+                  key={cmd.id}
+                  style={{
+                    ...style,
+                    color: colorForTheme(cmd.color),
+                    fontSize: `clamp(13px, ${(cmd.fontSize || 22) / 10}vw, ${cmd.fontSize || 22}px)`,
+                    fontWeight: (cmd.fontSize || 22) >= 26 ? 700 : 500,
+                    maxWidth: '84%',
+                    lineHeight: 1.3,
+                  }}
+                >
+                  {full.slice(0, visibleLen)}
+                </div>
+              );
+            }
+
+            if (cmd.action === 'underline') {
+              return (
+                <div
+                  key={cmd.id}
+                  style={{
+                    ...style,
+                    width: `${(cmd.width || 0.35) * 100 * progress}%`,
+                    height: '3px',
+                    borderRadius: '2px',
+                    backgroundColor: colorForTheme(cmd.color),
+                  }}
+                />
+              );
+            }
+
+            if (cmd.action === 'show_hint') {
+              return (
+                <div
+                  key={cmd.id}
+                  style={{
+                    ...style,
+                    maxWidth: '84%',
+                    color: colorForTheme(cmd.color),
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm border ${
+                    isLight ? 'bg-amber-50 border-amber-200' : 'bg-white/10 border-white/20'
+                  }`}
+                >
+                  {cmd.text}
+                </div>
+              );
+            }
+
+            if (cmd.action === 'write_latex' && cmd.latex) {
+              return (
+                <div
+                  key={cmd.id}
+                  style={{
+                    ...style,
+                    color: colorForTheme(cmd.color),
+                    fontSize: 'clamp(16px, 2.2vw, 28px)',
+                    transform: `translateY(${(1 - progress) * 6}px)`,
+                  }}
+                >
+                  <MathDisplay latex={cmd.latex} />
+                </div>
+              );
+            }
+
+            if (cmd.action === 'draw_fraction_bar' && cmd.parts) {
+              const parts = cmd.parts;
+              const hi = cmd.highlighted || 0;
+              return (
+                <div
+                  key={cmd.id}
+                  style={{
+                    ...style,
+                    width: `${(cmd.width || 0.65) * 100}%`,
+                    height: `${(cmd.height || 0.12) * 100}%`,
+                  }}
+                  className="flex items-center gap-3"
+                >
+                  <div
+                    className={`flex-1 h-full flex rounded-lg overflow-hidden border-2 ${
+                      isLight ? 'border-slate-700' : 'border-white/75'
+                    }`}
+                  >
+                    {Array.from({ length: parts }).map((_, idx) => {
+                      const sliceReveal = progress > idx / parts;
+                      const isShaded = idx < hi && sliceReveal;
+                      return (
+                        <div
+                          key={idx}
+                          className={`flex-1 h-full flex items-center justify-center text-[11px] sm:text-xs font-mono-num transition-all duration-300 ${
+                            idx > 0 ? (isLight ? 'border-l border-slate-500/70' : 'border-l border-white/60') : ''
+                          }`}
+                          style={{
+                            backgroundColor: isShaded ? cmd.color || '#635BFF' : isLight ? '#F8FAFC' : 'rgba(255,255,255,0.06)',
+                            color: isShaded ? '#FFFFFF' : isLight ? '#475569' : '#CBD5E1',
+                          }}
+                        >
+                          1/{parts}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {cmd.label && (
+                    <span
+                      className="text-sm sm:text-base font-bold font-mono-num min-w-[60px] text-right"
+                      style={{ color: isLight ? '#172033' : '#F8FAFC' }}
+                    >
+                      {cmd.label}
+                    </span>
+                  )}
+                </div>
+              );
+            }
+
+            if (cmd.action === 'draw_fraction_circle' && cmd.parts) {
+              const parts = cmd.parts;
+              const hi = cmd.highlighted || 0;
+              const r = 42;
+              const cx = 50;
+              const cy = 50;
+              return (
+                <div key={cmd.id} style={{ ...style, transform: 'translate(-50%, -50%)' }} className="flex flex-col items-center gap-1.5">
+                  <svg width="112" height="112" viewBox="0 0 100 100" className="drop-shadow-sm">
+                    {Array.from({ length: parts }).map((_, i) => {
+                      const startAngle = (i / parts) * Math.PI * 2 - Math.PI / 2;
+                      const endAngle = ((i + 1) / parts) * Math.PI * 2 - Math.PI / 2;
+                      const x1 = cx + r * Math.cos(startAngle);
+                      const y1 = cy + r * Math.sin(startAngle);
+                      const x2 = cx + r * Math.cos(endAngle);
+                      const y2 = cy + r * Math.sin(endAngle);
+                      const largeArc = 1 / parts > 0.5 ? 1 : 0;
+                      const d = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
+                      const filled = i < hi && progress >= i / parts;
+                      return (
+                        <path
+                          key={i}
+                          d={d}
+                          fill={filled ? cmd.color || '#635BFF' : isLight ? '#E2E8F0' : 'rgba(255,255,255,0.12)'}
+                          stroke={isLight ? '#1E293B' : '#F8FAFC'}
+                          strokeWidth="1.6"
+                        />
+                      );
+                    })}
+                  </svg>
+                  {cmd.label && (
+                    <span className="text-sm font-bold font-mono-num" style={{ color: isLight ? '#172033' : '#F8FAFC' }}>
+                      {cmd.label}
+                    </span>
+                  )}
+                </div>
+              );
+            }
+
+            if (cmd.action === 'draw_water_cycle') {
+              const strokeInk = isLight ? '#1E293B' : '#E2E8F0';
+              return (
+                <div key={cmd.id} style={{ ...style, width: `${(cmd.width || 0.84) * 100}%`, height: `${(cmd.height || 0.58) * 100}%` }}>
+                  <svg viewBox="0 0 600 260" className="w-full h-full">
+                    {/* Sun */}
+                    <circle cx="80" cy="52" r="28" fill="#F59E0B" opacity={progress} />
+                    {/* Ocean */}
+                    <rect x="20" y="195" width="230" height="45" rx="6" fill="#0284C7" opacity={0.88} />
+                    <text x="135" y="222" textAnchor="middle" fill="#FFFFFF" fontSize="13" fontWeight="600">
+                      Collection (Sea / Ocean)
+                    </text>
+                    {/* Hills / Western Ghats */}
+                    <path d="M250 240 L370 110 L460 175 L540 95 L585 240 Z" fill="#10B981" opacity="0.82" />
+                    {/* River back */}
+                    <path d="M475 185 Q360 205 245 215" fill="none" stroke="#38BDF8" strokeWidth="6" strokeDasharray="10 6" />
+                    {/* Evaporation arrows */}
+                    <path d="M90 185 Q100 135 130 92" fill="none" stroke="#67E8F9" strokeWidth="3" strokeDasharray="6 5" opacity={progress} />
+                    <path d="M150 185 Q160 130 190 92" fill="none" stroke="#67E8F9" strokeWidth="3" strokeDasharray="6 5" opacity={progress} />
+                    <text x="135" y="155" textAnchor="middle" fill={isLight ? '#0369A1' : '#BAE6FD'} fontSize="12" fontWeight="600">
+                      1. Evaporation ↑
+                    </text>
+                    {/* Clouds (Condensation) */}
+                    <g opacity={Math.min(1, progress * 1.4)}>
+                      <ellipse cx="260" cy="60" rx="45" ry="20" fill="#CBD5E1" />
+                      <ellipse cx="290" cy="52" rx="36" ry="20" fill="#E2E8F0" />
+                      <text x="275" y="28" textAnchor="middle" fill={strokeInk} fontSize="12" fontWeight="600">
+                        2. Condensation (Clouds)
+                      </text>
+                    </g>
+                    {/* Dark rain cloud + Precipitation */}
+                    <g opacity={progress > 0.45 ? 1 : 0}>
+                      <ellipse cx="470" cy="60" rx="52" ry="22" fill="#64748B" />
+                      <ellipse cx="495" cy="50" rx="36" ry="18" fill="#94A3B8" />
+                      <line x1="445" y1="88" x2="435" y2="128" stroke="#60A5FA" strokeWidth="2.5" />
+                      <line x1="470" y1="88" x2="460" y2="132" stroke="#60A5FA" strokeWidth="2.5" />
+                      <line x1="495" y1="88" x2="485" y2="128" stroke="#60A5FA" strokeWidth="2.5" />
+                      <text x="470" y="28" textAnchor="middle" fill={strokeInk} fontSize="12" fontWeight="600">
+                        3. Precipitation (Rain)
+                      </text>
+                    </g>
+                    <text x="360" y="226" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="600">
+                      4. Rivers return water
+                    </text>
+                  </svg>
+                </div>
+              );
+            }
+
+            return null;
+          })}
+
+          {extraNote && (
+            <div
+              className={`absolute bottom-4 right-4 max-w-[60%] px-3.5 py-2 rounded-lg text-xs border shadow-sm ${
+                isLight ? 'bg-indigo-50 border-indigo-200 text-indigo-950' : 'bg-indigo-950/85 border-indigo-400/40 text-indigo-100'
+              }`}
+            >
+              <span className="font-semibold">Ms. Ananya&apos;s Board Note: </span>
+              {extraNote}
+            </div>
+          )}
+        </div>
+
+        {/* Freehand Annotation Canvas */}
+        <canvas
+          ref={canvasRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerLeave={handlePointerUp}
+          className={`absolute inset-0 w-full h-full touch-none ${
+            drawMode === 'none' ? 'pointer-events-none' : 'pointer-events-auto cursor-crosshair'
+          }`}
+        />
+      </div>
+    </div>
+  );
+};

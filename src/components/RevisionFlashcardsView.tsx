@@ -1,0 +1,156 @@
+import React, { useState } from 'react';
+import type { ConceptMasteryRecord, FlashcardRecord } from '../types/edunova';
+import { RotateCw, CheckCircle2 } from 'lucide-react';
+
+interface RevisionFlashcardsViewProps {
+  flashcards: FlashcardRecord[];
+  mastery: ConceptMasteryRecord[];
+  onRateCard: (cardId: string, intervalDays: number) => void;
+  onPracticeChapter: (chapterId: string) => void;
+}
+
+export const RevisionFlashcardsView: React.FC<RevisionFlashcardsViewProps> = ({
+  flashcards,
+  mastery,
+  onRateCard,
+  onPracticeChapter,
+}) => {
+  const [index, setIndex] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [subjectFilter, setSubjectFilter] = useState('all');
+
+  const filtered = subjectFilter === 'all' ? flashcards : flashcards.filter((c) => c.subjectId === subjectFilter);
+  const card = filtered[index % Math.max(1, filtered.length)];
+  const weakAreas = mastery.filter((m) => m.level === 'Revision recommended' || m.scorePercent < 70);
+
+  const handleRate = (days: number) => {
+    if (!card) return;
+    onRateCard(card.id, days);
+    setFlipped(false);
+    setIndex((i) => (i + 1) % filtered.length);
+  };
+
+  return (
+    <div className="space-y-6 animate-fade-up">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+          Spaced Repetition & Revision
+        </h1>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+          Calm, pressure-free review intervals (1, 3, 7, 14, and 30 days) adapting to your comfort.
+        </p>
+      </div>
+
+      {/* Subject filters */}
+      <div className="flex flex-wrap gap-1.5 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 w-fit">
+        {[
+          { id: 'all', label: 'All Subjects' },
+          { id: 'math', label: 'Mathematics' },
+          { id: 'science', label: 'Science' },
+          { id: 'english', label: 'English' },
+          { id: 'social', label: 'Social Science' },
+        ].map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            onClick={() => {
+              setSubjectFilter(f.id);
+              setIndex(0);
+              setFlipped(false);
+            }}
+            className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
+              subjectFilter === f.id
+                ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-400'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Flashcard Deck */}
+        <div className="lg:col-span-7 space-y-4">
+          {card && (
+            <>
+              <button
+                type="button"
+                onClick={() => setFlipped((f) => !f)}
+                className="w-full min-h-[250px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-8 flex flex-col items-center justify-center text-center space-y-4 hover:border-indigo-400 transition-colors cursor-pointer"
+              >
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  {card.subject} · Card {(index % filtered.length) + 1} of {filtered.length} · Interval {card.intervalDays}d
+                </div>
+                <div className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-slate-100 leading-relaxed max-w-lg">
+                  {flipped ? card.back : card.front}
+                </div>
+                {flipped && card.malayalam && (
+                  <div className="text-sm text-cyan-700 dark:text-cyan-400">
+                    {card.malayalam}
+                  </div>
+                )}
+                <div className="inline-flex items-center gap-1.5 text-xs text-indigo-600 dark:text-indigo-400 font-medium pt-2">
+                  <RotateCw className="h-3.5 w-3.5" />
+                  {flipped ? 'Click to see question' : 'Click to reveal answer'}
+                </div>
+              </button>
+
+              {flipped && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {[
+                    { label: 'Review tomorrow (1d)', days: 1, cls: 'border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300' },
+                    { label: 'Good (3d)', days: 3, cls: 'border-amber-200 text-amber-700 hover:bg-amber-50 dark:border-amber-900 dark:text-amber-300' },
+                    { label: 'Easy (7d)', days: 7, cls: 'border-cyan-200 text-cyan-700 hover:bg-cyan-50 dark:border-cyan-900 dark:text-cyan-300' },
+                    { label: 'Confident (14d)', days: 14, cls: 'border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-900 dark:text-emerald-300' },
+                  ].map((btn) => (
+                    <button
+                      key={btn.days}
+                      type="button"
+                      onClick={() => handleRate(btn.days)}
+                      className={`py-2.5 px-2 text-xs font-medium rounded-lg border bg-white dark:bg-[#151C30] cursor-pointer ${btn.cls}`}
+                    >
+                      {btn.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Adaptive Weak Concepts Queue */}
+        <div className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-3">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Recommended Revision Topics
+          </h2>
+          {weakAreas.length === 0 ? (
+            <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400 py-4">
+              <CheckCircle2 className="h-4 w-4" />
+              All practiced concepts are currently on track!
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {weakAreas.map((m) => (
+                <div key={m.conceptTag} className="py-3 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">{m.label}</span>
+                    <span className="font-mono-num text-amber-700 dark:text-amber-400">{m.scorePercent}%</span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug">{m.recommendation}</p>
+                  <button
+                    type="button"
+                    onClick={() => onPracticeChapter(m.chapterId)}
+                    className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                  >
+                    Practice chapter quiz →
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

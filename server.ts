@@ -1,0 +1,371 @@
+import 'dotenv/config';
+import express, { Request, Response } from 'express';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { GoogleGenAI } from '@google/genai';
+import { z } from 'zod';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT || 3000);
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-helium';
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    return null;
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+}
+
+const TutorRequestSchema = z.object({
+  question: z.string().min(1).max(1200),
+  context: z.object({
+    board: z.string().default('Original Demo Curriculum'),
+    grade: z.number().int().min(1).max(12).default(6),
+    subject: z.string().default('Mathematics'),
+    chapter: z.string().default('Understanding Fractions'),
+    topic: z.string().default('Equivalent Fractions'),
+    currentSlideText: z.string().optional(),
+  }),
+  language: z.enum(['en-IN', 'ml-IN', 'hi-IN', 'en-ml']).default('en-IN'),
+  mode: z
+    .enum([
+      'explain',
+      'simple',
+      'example',
+      'malayalam',
+      'hindi',
+      'socratic',
+      'hint',
+      'summary',
+      'harder',
+      'why',
+    ])
+    .default('explain'),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['student', 'teacher']),
+        text: z.string().max(1000),
+      }),
+    )
+    .max(10)
+    .optional(),
+});
+
+const EvaluateAnswerSchema = z.object({
+  question: z.string().min(1).max(1000),
+  studentAnswer: z.string().min(1).max(2000),
+  referenceAnswer: z.string().min(1).max(1500),
+  grade: z.number().int().min(1).max(12).default(6),
+  maxMarks: z.number().min(1).max(20).default(5),
+});
+
+const GeneratePracticeSchema = z.object({
+  subject: z.string().min(1).max(80),
+  chapter: z.string().min(1).max(120),
+  topic: z.string().min(1).max(120),
+  grade: z.number().int().min(1).max(12).default(6),
+  difficulty: z.enum(['foundation', 'easy', 'medium', 'hard']).default('easy'),
+  count: z.number().int().min(1).max(5).default(3),
+});
+
+function buildSystemInstruction(
+  ctx: z.infer<typeof TutorRequestSchema>['context'],
+  language: string,
+  mode: string,
+): string {
+  const langRule =
+    language === 'ml-IN'
+      ? 'Respond in simple, natural Malayalam suitable for a school child, keeping key math/science terms in parentheses in English.'
+      : language === 'hi-IN'
+        ? 'Respond in simple, natural Hindi (Devanagari) suitable for a school child, keeping key math/science terms in parentheses in English.'
+        : language === 'en-ml'
+          ? 'Respond primarily in warm Indian English (en-IN), with helpful short Malayalam phrases in parentheses for key concepts.'
+          : 'Respond in warm, patient, natural Indian English (en-IN) suitable for a school child.';
+
+  const modeRule: Record<string, string> = {
+    simple: 'Use very simple everyday words and a short relatable Indian/Kerala example (like sharing appams, mangoes, or measuring ribbon).',
+    example: 'Provide one clear, original worked example step by step.',
+    malayalam: 'Explain clearly in Malayalam with English mathematical/scientific keywords where helpful.',
+    hindi: 'Explain clearly in Hindi with English mathematical/scientific keywords where helpful.',
+    socratic: 'Ask one gentle guiding question to help the student discover the next step instead of giving away the full answer immediately.',
+    hint: 'Provide a concise, encouraging hint without revealing the final answer.',
+    summary: 'Summarize the core idea in 3 short bullet points easy to revise.',
+    harder: 'Offer a slightly more challenging follow-up thinking question and guide how to approach it.',
+    why: 'Focus on the conceptual reason why this works mathematically or scientifically.',
+    explain: 'Explain clearly step by step, encouraging understanding over memorization.',
+  };
+
+  return [
+    `You are Ms. Ananya, an encouraging, fictional adult Indian female school educator inside EduNova AI.`,
+    `Current curriculum context (Original illustrative content — not verified against an official NCERT or Kerala SCERT textbook edition):`,
+    `Grade: Class ${ctx.grade}, Subject: ${ctx.subject}, Chapter: ${ctx.chapter}, Topic: ${ctx.topic}.`,
+    langRule,
+    modeRule[mode] || modeRule.explain,
+    `SAFETY & ACCURACY RULES:`,
+    `- Never invent textbook page numbers or claim content is verbatim from NCERT or Kerala SCERT.`,
+    `- Never request personal information from children.`,
+    `- Keep tone warm, patient, respectful, and age-appropriate for Class ${ctx.grade}.`,
+    `- Keep spoken_text concise (2-4 natural sentences) and free of raw LaTeX backslashes so text-to-speech reads it smoothly (e.g. write "one half" instead of "\\frac{1}{2}").`,
+    `- Return valid JSON matching the requested schema.`,
+  ].join('\n');
+}
+
+const app = express();
+app.use(express.json({ limit: '1mb' }));
+
+// Health & honest runtime capability disclosure
+app.get('/api/v1/health/live', (_req: Request, res: Response) => {
+  res.json({ status: 'ok', service: 'edunova-preview-server', timestamp: new Date().toISOString() });
+});
+
+app.get('/api/v1/health/ready', (_req: Request, res: Response) => {
+  const aiConfigured = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY');
+  res.json({
+    status: 'ready',
+    runtime: 'node_express_preview_proxy',
+    rust_backend_connected: false,
+    rust_source_included: true,
+    database_mode: 'client_demo_adapter',
+    ai_provider: aiConfigured ? 'gemini_live' : 'unconfigured',
+    gemini_model: GEMINI_MODEL,
+    tts_mode: 'browser_speech_synthesis_fallback',
+  });
+});
+
+// Live AI Tutor endpoint (server-side Gemini Interactions API)
+app.post('/api/v1/ai/tutor', async (req: Request, res: Response) => {
+  const parsed = TutorRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: 'Invalid tutor request',
+      details: parsed.error.flatten(),
+    });
+    return;
+  }
+
+  const ai = getGeminiClient();
+  if (!ai) {
+    res.status(503).json({
+      error: 'GEMINI_API_KEY is not configured in Settings > Secrets. Add a Gemini API key to enable live AI Tutor responses.',
+      code: 'AI_UNCONFIGURED',
+    });
+    return;
+  }
+
+  const { question, context, language, mode, history } = parsed.data;
+  const conversationSummary =
+    history && history.length > 0
+      ? `Recent classroom dialogue:\n${history.map((m) => `${m.role === 'student' ? 'Student' : 'Teacher'}: ${m.text}`).join('\n')}\n\n`
+      : '';
+  const slideContext = context.currentSlideText ? `Current board lesson text: ${context.currentSlideText}\n\n` : '';
+
+  try {
+    const interaction = await ai.interactions.create({
+      model: GEMINI_MODEL,
+      system_instruction: buildSystemInstruction(context, language, mode),
+      input: `${slideContext}${conversationSummary}Student question: ${question}`,
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            response_type: { type: 'string' },
+            title: { type: 'string' },
+            spoken_text: { type: 'string' },
+            display_text: { type: 'string' },
+            explanation_steps: {
+              type: 'array',
+              items: { type: 'string' },
+            },
+            board_note: { type: 'string' },
+            suggested_next_action: { type: 'string' },
+            follow_up_question: { type: 'string' },
+          },
+          required: ['response_type', 'title', 'spoken_text', 'display_text', 'explanation_steps', 'suggested_next_action'],
+        },
+      },
+    });
+
+    const raw = interaction.output_text?.trim();
+    if (!raw) {
+      res.status(502).json({ error: 'Empty response from Gemini API.' });
+      return;
+    }
+
+    const structured = JSON.parse(raw);
+    res.json({
+      ...structured,
+      language,
+      grade_level: context.grade,
+      grounding_status: 'original_general_explanation',
+      source_references: [],
+      model: GEMINI_MODEL,
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Unexpected Gemini API error';
+    res.status(502).json({
+      error: `Unable to reach Gemini AI Tutor: ${message}`,
+      code: 'AI_UPSTREAM_ERROR',
+    });
+  }
+});
+
+// Written answer rubric evaluation
+app.post('/api/v1/ai/evaluate-answer', async (req: Request, res: Response) => {
+  const parsed = EvaluateAnswerSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid evaluation payload', details: parsed.error.flatten() });
+    return;
+  }
+
+  const ai = getGeminiClient();
+  if (!ai) {
+    res.status(503).json({
+      error: 'GEMINI_API_KEY is not configured in Settings > Secrets.',
+      code: 'AI_UNCONFIGURED',
+    });
+    return;
+  }
+
+  const { question, studentAnswer, referenceAnswer, grade, maxMarks } = parsed.data;
+
+  try {
+    const interaction = await ai.interactions.create({
+      model: GEMINI_MODEL,
+      system_instruction: `You are a fair, encouraging Class ${grade} teacher evaluating a student's own-words answer. Award partial credit generously when conceptual understanding is evident. Mark uncertain cases for supervisor review.`,
+      input: `Question: ${question}\nReference Answer: ${referenceAnswer}\nMax Marks: ${maxMarks}\nStudent Answer: ${studentAnswer}`,
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            awarded_marks: { type: 'number' },
+            max_marks: { type: 'number' },
+            feedback: { type: 'string' },
+            strengths: { type: 'array', items: { type: 'string' } },
+            improvements: { type: 'array', items: { type: 'string' } },
+            needs_supervisor_review: { type: 'boolean' },
+          },
+          required: ['awarded_marks', 'max_marks', 'feedback', 'strengths', 'improvements', 'needs_supervisor_review'],
+        },
+      },
+    });
+
+    const data = JSON.parse(interaction.output_text || '{}');
+    res.json(data);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Evaluation error';
+    res.status(502).json({ error: `AI evaluation failed: ${message}` });
+  }
+});
+
+// Generate original practice questions
+app.post('/api/v1/ai/generate-questions', async (req: Request, res: Response) => {
+  const parsed = GeneratePracticeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid question generation request', details: parsed.error.flatten() });
+    return;
+  }
+
+  const ai = getGeminiClient();
+  if (!ai) {
+    res.status(503).json({
+      error: 'GEMINI_API_KEY is not configured in Settings > Secrets.',
+      code: 'AI_UNCONFIGURED',
+    });
+    return;
+  }
+
+  const { subject, chapter, topic, grade, difficulty, count } = parsed.data;
+
+  try {
+    const interaction = await ai.interactions.create({
+      model: GEMINI_MODEL,
+      system_instruction: `Create original, mathematically and scientifically accurate multiple-choice practice questions for Class ${grade} students in India. Never copy copyrighted textbook wording.`,
+      input: `Generate ${count} distinct ${difficulty} multiple-choice questions for ${subject} — ${chapter} — ${topic}. Each question must have 4 options (ids a, b, c, d), one correctOptionId, a clear explanation, and a gentle hint.`,
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            questions: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  question: { type: 'string' },
+                  options: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        id: { type: 'string' },
+                        text: { type: 'string' },
+                      },
+                      required: ['id', 'text'],
+                    },
+                  },
+                  correctOptionId: { type: 'string' },
+                  explanation: { type: 'string' },
+                  hint: { type: 'string' },
+                },
+                required: ['question', 'options', 'correctOptionId', 'explanation', 'hint'],
+              },
+            },
+          },
+          required: ['questions'],
+        },
+      },
+    });
+
+    const data = JSON.parse(interaction.output_text || '{"questions":[]}');
+    res.json({
+      ...data,
+      source_type: 'original_generated',
+      verification_status: 'draft_ai_generated',
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Generation error';
+    res.status(502).json({ error: `Question generation failed: ${message}` });
+  }
+});
+
+// Mount Vite in development or static dist in production
+async function start() {
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req: Request, res: Response) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`EduNova AI preview server listening on http://localhost:${PORT}`);
+  });
+}
+
+start().catch((err) => {
+  console.error('Failed to start EduNova AI server:', err);
+  process.exit(1);
+});

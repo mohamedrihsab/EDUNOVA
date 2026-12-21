@@ -1,0 +1,6 @@
+{
+  "name": "EduNova AI",
+  "description": "An intelligent, interactive learning ecosystem for school-going children in India featuring an AI tutor classroom, synchronized digital blackboard, interactive 3D science and math labs, adaptive assessments, and role-based portals.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
