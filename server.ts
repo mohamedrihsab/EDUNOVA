@@ -127,16 +127,30 @@ app.get('/api/v1/health/live', (_req: Request, res: Response) => {
 
 app.get('/api/v1/health/ready', (_req: Request, res: Response) => {
   const aiConfigured = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY');
+  const appwriteConfigured = Boolean(process.env.APPWRITE_PROJECT_ID && process.env.APPWRITE_API_KEY);
   res.json({
     status: 'ready',
     runtime: 'node_express_preview_proxy',
     rust_backend_connected: false,
     rust_source_included: true,
-    database_mode: 'client_demo_adapter',
+    database_mode: appwriteConfigured ? 'appwrite_auto_cloud' : 'client_demo_adapter',
     ai_provider: aiConfigured ? 'gemini_live' : 'unconfigured',
     gemini_model: GEMINI_MODEL,
     tts_mode: 'browser_speech_synthesis_fallback',
   });
+});
+
+// Zero-setup server-side Appwrite workspace sync (shared with Vercel route)
+app.all('/api/v1/workspace', async (req: Request, res: Response) => {
+  const { default: handler } = await import('./api/v1/workspace.ts');
+  await handler(
+    {
+      method: req.method,
+      query: req.query as Record<string, string | string[] | undefined>,
+      body: req.body,
+    },
+    res,
+  );
 });
 
 // Live AI Tutor endpoint (server-side Gemini Interactions API)

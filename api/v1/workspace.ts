@@ -1,0 +1,199 @@
+import { z } from 'zod';
+
+type ApiReq = {
+  method?: string;
+  query?: Record<string, string | string[] | undefined>;
+  body?: unknown;
+};
+
+type ApiRes = {
+  status: (code: number) => ApiRes;
+  json: (body: unknown) => void;
+};
+
+const DB_ID = process.env.APPWRITE_DATABASE_ID || 'edunova';
+const COL_ID = process.env.APPWRITE_STATE_COLLECTION_ID || 'student_states';
+
+const WorkspaceKeySchema = z
+  .string()
+  .regex(/^[a-zA-Z0-9_-]{1,36}$/, 'Invalid workspace key');
+
+const SavePayloadSchema = z.object({
+  workspaceKey: WorkspaceKeySchema.default('default_family'),
+  state: z.unknown(),
+});
+
+function getConfig() {
+  const endpoint = (process.env.APPWRITE_ENDPOINT || 'https://cloud.appwrite.io/v1').replace(/\/+$/, '');
+  const projectId = process.env.APPWRITE_PROJECT_ID || '';
+  const apiKey = process.env.APPWRITE_API_KEY || '';
+  if (!projectId || !apiKey) return null;
+  try {
+    const parsed = new URL(endpoint);
+    if (parsed.protocol !== 'https:' && parsed.hostname !== 'localhost') return null;
+  } catch {
+    return null;
+  }
+  return { endpoint, projectId, apiKey };
+}
+
+async function appwriteFetch(
+  cfg: { endpoint: string; projectId: string; apiKey: string },
+  path: string,
+  init: RequestInit = {},
+) {
+  return fetch(`${cfg.endpoint}${path}`, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Appwrite-Project': cfg.projectId,
+      'X-Appwrite-Key': cfg.apiKey,
+      ...(init.headers || {}),
+    },
+  });
+}
+
+async function ensureSchema(cfg: { endpoint: string; projectId: string; apiKey: string }) {
+  // 1. Ensure Database exists
+  const dbCheck = await appwriteFetch(cfg, `/databases/${DB_ID}`);
+  if (dbCheck.status === 404) {
+    await appwriteFetch(cfg, '/databases', {
+      method: 'POST',
+      body: JSON.stringify({ databaseId: DB_ID, name: 'EduNova AI', enabled: true }),
+    });
+  }
+
+  // 2. Ensure Collection exists
+  const colCheck = await appwriteFetch(cfg, `/databases/${DB_ID}/collections/${COL_ID}`);
+  if (colCheck.status === 404) {
+    await appwriteFetch(cfg, `/databases/${DB_ID}/collections`, {
+      method: 'POST',
+      body: JSON.stringify({
+        collectionId: COL_ID,
+        name: 'Student States',
+        permissions: [],
+        documentSecurity: false,
+        enabled: true,
+      }),
+    });
+
+    // 3. Create attributes automatically
+    const attrs = [
+      { key: 'workspaceKey', size: 64, required: true },
+      { key: 'payload', size: 100000, required: true },
+      { key: 'updatedAt', size: 64, required: true },
+    ];
+    for (const attr of attrs) {
+      await appwriteFetch(cfg, `/databases/${DB_ID}/collections/${COL_ID}/attributes/string`, {
+        method: 'POST',
+        body: JSON.stringify(attr),
+      });
+    }
+
+    // Brief wait so newly created attributes become available on first write
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const statusRes = await appwriteFetch(cfg, `/databases/${DB_ID}/collections/${COL_ID}/attributes`);
+      if (statusRes.ok) {
+        const json = (await statusRes.json()) as { attributes?: { status?: string }[] };
+        const allReady =
+          (json.attributes || []).length >= 3 &&
+          (json.attributes || []).every((a) => a.status === 'available');
+        if (allReady) break;
+      }
+      await new Promise((r) => setTimeout(r, 800));
+    }
+  }
+}
+
+export default async function handler(req: ApiReq, res: ApiRes) {
+  const cfg = getConfig();
+  if (!cfg) {
+    res.status(503).json({
+      configured: false,
+      error: 'Appwrite server credentials (APPWRITE_PROJECT_ID and APPWRITE_API_KEY) are not configured yet.',
+    });
+    return;
+  }
+
+  try {
+    await ensureSchema(cfg);
+
+    if (req.method === 'GET') {
+      const rawKey = Array.isArray(req.query?.key) ? req.query?.key[0] : req.query?.key;
+      const keyResult = WorkspaceKeySchema.safeParse(rawKey || 'default_family');
+      if (!keyResult.success) {
+        res.status(400).json({ error: 'Invalid workspace key' });
+        return;
+      }
+      const docRes = await appwriteFetch(
+        cfg,
+        `/databases/${DB_ID}/collections/${COL_ID}/documents/${keyResult.data}`,
+      );
+      if (docRes.status === 404) {
+        res.status(200).json({ configured: true, state: null });
+        return;
+      }
+      if (!docRes.ok) {
+        const txt = await docRes.text();
+        res.status(502).json({ error: `Appwrite read failed: ${txt}` });
+        return;
+      }
+      const doc = (await docRes.json()) as { payload?: string };
+      res.status(200).json({
+        configured: true,
+        state: doc.payload ? JSON.parse(doc.payload) : null,
+      });
+      return;
+    }
+
+    if (req.method === 'POST') {
+      const parsed = SavePayloadSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid workspace save payload' });
+        return;
+      }
+      const serialized = JSON.stringify(parsed.data.state);
+      if (serialized.length > 98000) {
+        res.status(413).json({ error: 'Workspace state exceeds storage limit' });
+        return;
+      }
+      const data = {
+        workspaceKey: parsed.data.workspaceKey,
+        payload: serialized,
+        updatedAt: new Date().toISOString(),
+      };
+
+      const existing = await appwriteFetch(
+        cfg,
+        `/databases/${DB_ID}/collections/${COL_ID}/documents/${parsed.data.workspaceKey}`,
+      );
+      const saveRes =
+        existing.status === 404
+          ? await appwriteFetch(cfg, `/databases/${DB_ID}/collections/${COL_ID}/documents`, {
+              method: 'POST',
+              body: JSON.stringify({ documentId: parsed.data.workspaceKey, data }),
+            })
+          : await appwriteFetch(
+              cfg,
+              `/databases/${DB_ID}/collections/${COL_ID}/documents/${parsed.data.workspaceKey}`,
+              {
+                method: 'PATCH',
+                body: JSON.stringify({ data }),
+              },
+            );
+
+      if (!saveRes.ok) {
+        const txt = await saveRes.text();
+        res.status(502).json({ error: `Appwrite save failed: ${txt}` });
+        return;
+      }
+      res.status(200).json({ configured: true, saved: true });
+      return;
+    }
+
+    res.status(405).json({ error: 'Method not allowed' });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Unexpected Appwrite error';
+    res.status(502).json({ error: message });
+  }
+}

@@ -26,6 +26,11 @@ import {
   saveState,
   updateConceptMasteryList,
 } from './services/apiClient';
+import {
+  isAppwriteConfigured,
+  loadWorkspaceFromAppwrite,
+  saveWorkspaceToAppwrite,
+} from './services/appwriteClient';
 import { ClassroomView } from './components/ClassroomView';
 import { FractionBuilder } from './components/FractionBuilder';
 import { Lab3DView, type LabSceneId } from './components/Lab3DView';
@@ -62,6 +67,8 @@ const THEME_CLASS: Record<string, string> = {
   minimal: 'theme-minimal',
 };
 
+const APPWRITE_WORKSPACE_KEY = 'default_family';
+
 export default function App() {
   const [state, setState] = useState<PersistedEduNovaState>(() => loadState());
   const [activeView, setActiveView] = useState<RouteView>('home');
@@ -70,10 +77,26 @@ export default function App() {
   const [activeLabScene, setActiveLabScene] = useState<LabSceneId>('solar');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [health, setHealth] = useState<HealthReadyStatus | null>(null);
+  const [appwriteReady, setAppwriteReady] = useState(false);
 
+  // Optional Appwrite Cloud load on startup (only active when VITE_APPWRITE_* env vars are set)
+  useEffect(() => {
+    if (!isAppwriteConfigured()) return;
+    loadWorkspaceFromAppwrite(APPWRITE_WORKSPACE_KEY).then((remote) => {
+      if (remote) setState((prev) => ({ ...prev, ...remote }));
+      setAppwriteReady(true);
+    });
+  }, []);
+
+  // Save locally immediately; debounce sync to Appwrite Cloud if configured
   useEffect(() => {
     saveState(state);
-  }, [state]);
+    if (!appwriteReady || !isAppwriteConfigured()) return;
+    const timer = window.setTimeout(() => {
+      void saveWorkspaceToAppwrite(APPWRITE_WORKSPACE_KEY, state);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [state, appwriteReady]);
 
   useEffect(() => {
     const root = document.documentElement;
