@@ -59,6 +59,19 @@ function extractError(err: unknown, fallback: string): string {
   return fallback;
 }
 
+async function readJsonSafe<T>(resp: Response): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+  const text = await resp.text();
+  if (!text) {
+    return { ok: false, error: `Empty server response (HTTP ${resp.status}).` };
+  }
+  try {
+    return { ok: true, data: JSON.parse(text) as T };
+  } catch {
+    const clean = text.replace(/\s+/g, ' ').trim().slice(0, 140);
+    return { ok: false, error: `Server returned an unexpected response (HTTP ${resp.status}): ${clean}` };
+  }
+}
+
 function buildStudentProfileFromUser(
   user: AuthSessionUser,
   overrides?: { grade?: number; board?: string; medium?: string },
@@ -89,12 +102,16 @@ async function exchangeAppwriteJwtForSession(): Promise<AuthResult> {
     if (!jwtRes?.jwt) {
       return { ok: false, error: 'Could not obtain a verified Appwrite session token.' };
     }
-    const resp = await fetch('/api/v1/auth/appwrite-session', {
+    const resp = await fetch('/api/v1/auth?action=appwrite-session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jwt: jwtRes.jwt }),
     });
-    const json = (await resp.json()) as { token?: string; user?: AuthSessionUser; error?: string };
+    const parsed = await readJsonSafe<{ token?: string; user?: AuthSessionUser; error?: string }>(resp);
+    if (!parsed.ok) {
+      return { ok: false, error: parsed.error };
+    }
+    const json = parsed.data;
     if (!resp.ok || !json.token || !json.user) {
       return { ok: false, error: json.error || 'Server could not verify your Appwrite session.' };
     }
@@ -107,9 +124,10 @@ async function exchangeAppwriteJwtForSession(): Promise<AuthResult> {
 
 export async function fetchAuthStatus(): Promise<AuthConfigStatus | null> {
   try {
-    const resp = await fetch('/api/v1/auth/status');
+    const resp = await fetch('/api/v1/auth?action=status');
     if (!resp.ok) return null;
-    return (await resp.json()) as AuthConfigStatus;
+    const parsed = await readJsonSafe<AuthConfigStatus>(resp);
+    return parsed.ok ? parsed.data : null;
   } catch {
     return null;
   }
@@ -127,12 +145,16 @@ export async function setupRolePassword(params: {
     return { ok: false, error: 'Password must be at least 8 characters long.' };
   }
   try {
-    const resp = await fetch('/api/v1/auth/setup', {
+    const resp = await fetch('/api/v1/auth?action=setup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
     });
-    const json = (await resp.json()) as { token?: string; user?: AuthSessionUser; error?: string };
+    const parsed = await readJsonSafe<{ token?: string; user?: AuthSessionUser; error?: string }>(resp);
+    if (!parsed.ok) {
+      return { ok: false, error: parsed.error };
+    }
+    const json = parsed.data;
     if (!resp.ok || !json.token || !json.user) {
       return { ok: false, error: json.error || 'Could not complete role setup.' };
     }
@@ -154,12 +176,16 @@ export async function loginWithRolePassword(params: {
     return { ok: false, error: 'Please enter the password.' };
   }
   try {
-    const resp = await fetch('/api/v1/auth/login', {
+    const resp = await fetch('/api/v1/auth?action=login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
     });
-    const json = (await resp.json()) as { token?: string; user?: AuthSessionUser; error?: string };
+    const parsed = await readJsonSafe<{ token?: string; user?: AuthSessionUser; error?: string }>(resp);
+    if (!parsed.ok) {
+      return { ok: false, error: parsed.error };
+    }
+    const json = parsed.data;
     if (!resp.ok || !json.token || !json.user) {
       return { ok: false, error: json.error || 'Incorrect password.' };
     }
@@ -177,7 +203,7 @@ export async function updateSupervisorPasscode(
   password: string,
 ): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
   try {
-    const resp = await fetch('/api/v1/auth/supervisor-passcode', {
+    const resp = await fetch('/api/v1/auth?action=supervisor-passcode', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -185,7 +211,11 @@ export async function updateSupervisorPasscode(
       },
       body: JSON.stringify({ password }),
     });
-    const json = (await resp.json()) as { message?: string; error?: string };
+    const parsed = await readJsonSafe<{ message?: string; error?: string }>(resp);
+    if (!parsed.ok) {
+      return { ok: false, error: parsed.error };
+    }
+    const json = parsed.data;
     if (!resp.ok) {
       return { ok: false, error: json.error || `HTTP ${resp.status}` };
     }
@@ -299,7 +329,7 @@ export async function signOut(provider?: 'appwrite' | 'server_auth'): Promise<vo
   const token = getAuthToken();
   if (token) {
     try {
-      await fetch('/api/v1/auth/logout', {
+      await fetch('/api/v1/auth?action=logout', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });

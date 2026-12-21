@@ -441,15 +441,25 @@ export async function askAiTutor(payload: {
       },
       body: JSON.stringify(payload),
     });
-    const json = await res.json();
+    const text = await res.text();
+    let json: Record<string, unknown> = {};
+    try {
+      json = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+    } catch {
+      return {
+        ok: false,
+        error: `Tutor service returned HTTP ${res.status}: ${text.replace(/\s+/g, ' ').trim().slice(0, 140)}`,
+        code: 'NON_JSON_RESPONSE',
+      };
+    }
     if (!res.ok) {
       return {
         ok: false,
-        error: json.error || `Tutor service returned HTTP ${res.status}`,
-        code: json.code,
+        error: (typeof json.error === 'string' && json.error) || `Tutor service returned HTTP ${res.status}`,
+        code: typeof json.code === 'string' ? json.code : undefined,
       };
     }
-    return { ok: true, data: json as TutorApiResponse };
+    return { ok: true, data: json as unknown as TutorApiResponse };
   } catch (err) {
     return {
       ok: false,
