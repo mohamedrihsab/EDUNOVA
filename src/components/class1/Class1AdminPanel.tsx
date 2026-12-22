@@ -18,6 +18,7 @@ import {
 import type {
   ChapterProgressRecord,
   Class1AuditLogEntry,
+  Class1LockConfig,
   QuizAttemptRecord,
   UnlockOverrideRecord,
 } from '../../../api/_lib/class1ProgressStore';
@@ -26,6 +27,7 @@ import {
   fetchClass1Progress,
   grantClass1Override,
   revokeClass1Override,
+  updateClass1LockConfig,
 } from '../../services/class1Api';
 
 interface Class1AdminPanelProps {
@@ -51,6 +53,14 @@ export const Class1AdminPanel: React.FC<Class1AdminPanelProps> = ({
   const [onlyMissingMl, setOnlyMissingMl] = useState(false);
   const [busyChapterId, setBusyChapterId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [lockConfig, setLockConfig] = useState<Class1LockConfig>({
+    unitLocksEnabled: false,
+    stepLocksEnabled: false,
+    masteryPassPercent: 70,
+    updatedBy: 'system-default',
+    updatedAt: '',
+  });
+  const [savingPolicy, setSavingPolicy] = useState(false);
 
   const stats = useMemo(() => getClass1CompletenessStats(), []);
 
@@ -61,11 +71,32 @@ export const Class1AdminPanel: React.FC<Class1AdminPanelProps> = ({
         fetchClass1Audit(studentId),
       ]);
       setProgress(pRes.progress);
+      if (pRes.lockConfig) setLockConfig(pRes.lockConfig);
       setOverrides(aRes.overrides);
       setAttempts(aRes.attempts);
       setAuditLogs(aRes.auditLogs);
+      if (aRes.lockConfig) setLockConfig(aRes.lockConfig);
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : 'Unable to refresh governance console.');
+    }
+  };
+
+  const handleSavePolicy = async (
+    patch: Partial<Pick<Class1LockConfig, 'unitLocksEnabled' | 'stepLocksEnabled' | 'masteryPassPercent'>>,
+  ) => {
+    setSavingPolicy(true);
+    setStatusMsg(null);
+    try {
+      const updated = await updateClass1LockConfig(patch);
+      setLockConfig(updated);
+      setStatusMsg(
+        `Access policy saved: Unit Locks ${updated.unitLocksEnabled ? 'ON' : 'OFF'}, Step Locks ${updated.stepLocksEnabled ? 'ON' : 'OFF'}, Pass ${updated.masteryPassPercent}%.`,
+      );
+      await refreshAll();
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'Could not update lock policy.');
+    } finally {
+      setSavingPolicy(false);
     }
   };
 
@@ -186,6 +217,88 @@ export const Class1AdminPanel: React.FC<Class1AdminPanelProps> = ({
           {statusMsg}
         </div>
       )}
+
+      {/* Access Lock Policy — Configurable Strictly by Super Admin */}
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Unit &amp; Step Access Lock Policy
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              Default is open access so students can explore any unit and chapter freely. Super Admin can turn locks on anytime.
+            </div>
+          </div>
+          {!isSuperAdmin && (
+            <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              Unit Locks: {lockConfig.unitLocksEnabled ? 'ON' : 'OFF'} · Step Locks: {lockConfig.stepLocksEnabled ? 'ON' : 'OFF'} · Pass: {lockConfig.masteryPassPercent}%
+            </div>
+          )}
+        </div>
+
+        {isSuperAdmin && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1 text-xs">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] p-3 flex items-center justify-between gap-3">
+              <div>
+                <div className="font-semibold text-slate-900 dark:text-slate-100">Unit &amp; Chapter Locks</div>
+                <div className="text-[11px] text-slate-500">
+                  {lockConfig.unitLocksEnabled ? 'Require prior quiz pass' : 'All 43 units open'}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={savingPolicy}
+                onClick={() => void handleSavePolicy({ unitLocksEnabled: !lockConfig.unitLocksEnabled })}
+                className={`px-3 py-1.5 rounded-lg font-semibold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 ${
+                  lockConfig.unitLocksEnabled
+                    ? 'bg-indigo-600 text-white hover:bg-indigo-700'
+                    : 'border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {lockConfig.unitLocksEnabled ? 'ON' : 'OFF'}
+              </button>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] p-3 flex items-center justify-between gap-3">
+              <div>
+                <div className="font-semibold text-slate-900 dark:text-slate-100">Sequential Step Locks</div>
+                <div className="text-[11px] text-slate-500">
+                  {lockConfig.stepLocksEnabled ? 'Finish Step 1→5 in order' : 'All 5 steps open'}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={savingPolicy}
+                onClick={() => void handleSavePolicy({ stepLocksEnabled: !lockConfig.stepLocksEnabled })}
+                className={`px-3 py-1.5 rounded-lg font-semibold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 ${
+                  lockConfig.stepLocksEnabled
+                    ? 'bg-indigo-600 text-white hover:bg-indigo-700'
+                    : 'border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {lockConfig.stepLocksEnabled ? 'ON' : 'OFF'}
+              </button>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] p-3 flex items-center justify-between gap-3">
+              <div>
+                <div className="font-semibold text-slate-900 dark:text-slate-100">Mastery Pass Score</div>
+                <div className="text-[11px] text-slate-500">Used for stars &amp; locks</div>
+              </div>
+              <select
+                value={lockConfig.masteryPassPercent}
+                disabled={savingPolicy}
+                onChange={(e) => void handleSavePolicy({ masteryPassPercent: Number(e.target.value) })}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono-num font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {[50, 60, 70, 75, 80, 90, 100].map((pct) => (
+                  <option key={pct} value={pct}>{pct}%</option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+      </div>
 
       {(tab === 'mastery' || tab === 'qc') && (
         <div className="space-y-3">

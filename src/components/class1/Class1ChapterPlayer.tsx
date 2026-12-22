@@ -46,6 +46,9 @@ interface Class1ChapterPlayerProps {
   studentId: string;
   initialProgress?: ChapterProgressRecord;
   isStaff?: boolean;
+  stepLocksEnabled?: boolean;
+  unitLocksEnabled?: boolean;
+  masteryPassPercent?: number;
   onProgressUpdated: (record: ChapterProgressRecord) => void;
   onOpen3DScene: (sceneId: LabSceneType) => void;
   onBackToTrail: () => void;
@@ -126,6 +129,9 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
   studentId,
   initialProgress,
   isStaff = false,
+  stepLocksEnabled = false,
+  unitLocksEnabled = false,
+  masteryPassPercent = MASTERY_PASS_PERCENT,
   onProgressUpdated,
   onOpen3DScene,
   onBackToTrail,
@@ -191,7 +197,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
     let alive = true;
     setQuizLoading(true);
     setQuizStartMs(Date.now());
-    fetchClass1Quiz(chapter.id, studentId)
+    fetchClass1Quiz(chapter.id, isStaff ? studentId : undefined)
       .then((qs) => {
         if (alive) setQuizQuestions(qs);
       })
@@ -204,7 +210,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
     return () => {
       alive = false;
     };
-  }, [activeStep, chapter, studentId]);
+  }, [activeStep, chapter, studentId, isStaff]);
 
   const matchPairs = useMemo(() => (chapter?.vocabulary || []).slice(0, 4), [chapter]);
   const [matchLeft, setMatchLeft] = useState<number | null>(null);
@@ -226,7 +232,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
   }
 
   const isStepUnlocked = (n: StepNum): boolean => {
-    if (isStaff || n === 1) return true;
+    if (isStaff || !stepLocksEnabled || n === 1) return true;
     return Boolean(progress.steps[(n - 1) as 1 | 2 | 3 | 4]);
   };
 
@@ -234,7 +240,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
     setErrorMsg(null);
     setSavingStep(true);
     try {
-      const updated = await markClass1StepDone(chapter.id, step, studentId);
+      const updated = await markClass1StepDone(chapter.id, step, isStaff ? studentId : undefined);
       setProgress(updated);
       onProgressUpdated(updated);
       const next = (step + 1) as StepNum;
@@ -252,7 +258,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
     setSubmittingQuiz(true);
     try {
       const durationSec = Math.round((Date.now() - quizStartMs) / 1000);
-      const res = await submitClass1QuizAttempt(chapter.id, answers, durationSec, studentId);
+      const res = await submitClass1QuizAttempt(chapter.id, answers, durationSec, isStaff ? studentId : undefined);
       setQuizResult(res);
       setProgress(res.record);
       onProgressUpdated(res.record);
@@ -263,7 +269,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
         );
       } else {
         audioGuide.speak(
-          `Good try! You scored ${res.attempt.percent} percent. Listen to the hints and try again to earn ${MASTERY_PASS_PERCENT} percent.`,
+          `Good try! You scored ${res.attempt.percent} percent. Listen to the hints and try again to earn ${masteryPassPercent} percent.`,
           'en-IN',
         );
       }
@@ -693,7 +699,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                Step 5 — Mastery Quiz (Score {MASTERY_PASS_PERCENT}% to Unlock Next Chapter)
+                Step 5 — Mastery Quiz ({unitLocksEnabled ? `Score ${masteryPassPercent}% to Unlock Next Chapter` : `Target ${masteryPassPercent}% to Earn Mastery Stars`})
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Tap Listen beside any question to hear it aloud. Graded securely on the server.
@@ -822,7 +828,9 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                 <div className="text-sm text-slate-700 dark:text-slate-200">
                   {quizResult.attempt.passed
                     ? `Mastered! You earned ${quizResult.attempt.starsAwarded} star(s).`
-                    : `Keep going! Reach ${MASTERY_PASS_PERCENT}% to unlock the next chapter.`}
+                    : unitLocksEnabled
+                      ? `Keep going! Reach ${masteryPassPercent}% to unlock the next chapter.`
+                      : `Keep going! Reach ${masteryPassPercent}% to earn your Mastery badge.`}
                 </div>
               </div>
               {quizResult.attempt.passed && nextChapter && (

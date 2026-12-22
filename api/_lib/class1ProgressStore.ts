@@ -67,14 +67,33 @@ export interface Class1AuditLogEntry {
   createdAt: string;
 }
 
+export interface Class1LockConfig {
+  unitLocksEnabled: boolean;
+  stepLocksEnabled: boolean;
+  masteryPassPercent: number;
+  updatedBy: string;
+  updatedAt: string;
+}
+
 interface ProgressMemoryStore {
   progress: Map<string, ChapterProgressRecord>; // `${studentId}::${chapterId}`
   attempts: QuizAttemptRecord[];
   overrides: Map<string, UnlockOverrideRecord>; // `${studentId}::${chapterId}`
   auditLogs: Class1AuditLogEntry[];
+  lockConfig: Class1LockConfig;
 }
 
 const GLOBAL_STORE_KEY = '__edunova_class1_progress_store_v1__';
+
+function defaultLockConfig(): Class1LockConfig {
+  return {
+    unitLocksEnabled: false,
+    stepLocksEnabled: false,
+    masteryPassPercent: MASTERY_PASS_PERCENT,
+    updatedBy: 'system-default',
+    updatedAt: new Date().toISOString(),
+  };
+}
 
 function getStore(): ProgressMemoryStore {
   const g = globalThis as unknown as Record<string, ProgressMemoryStore | undefined>;
@@ -84,9 +103,52 @@ function getStore(): ProgressMemoryStore {
       attempts: [],
       overrides: new Map(),
       auditLogs: [],
+      lockConfig: defaultLockConfig(),
     };
   }
+  if (!g[GLOBAL_STORE_KEY]!.lockConfig) {
+    g[GLOBAL_STORE_KEY]!.lockConfig = defaultLockConfig();
+  }
   return g[GLOBAL_STORE_KEY]!;
+}
+
+export function getLockConfig(): Class1LockConfig {
+  return { ...getStore().lockConfig };
+}
+
+export function updateLockConfig(
+  patch: Partial<Pick<Class1LockConfig, 'unitLocksEnabled' | 'stepLocksEnabled' | 'masteryPassPercent'>>,
+  actorId: string,
+  actorRole: UserRole,
+): Class1LockConfig {
+  const store = getStore();
+  const nextPass =
+    typeof patch.masteryPassPercent === 'number'
+      ? Math.max(50, Math.min(100, Math.round(patch.masteryPassPercent)))
+      : store.lockConfig.masteryPassPercent;
+  store.lockConfig = {
+    unitLocksEnabled:
+      typeof patch.unitLocksEnabled === 'boolean'
+        ? patch.unitLocksEnabled
+        : store.lockConfig.unitLocksEnabled,
+    stepLocksEnabled:
+      typeof patch.stepLocksEnabled === 'boolean'
+        ? patch.stepLocksEnabled
+        : store.lockConfig.stepLocksEnabled,
+    masteryPassPercent: nextPass,
+    updatedBy: actorId,
+    updatedAt: new Date().toISOString(),
+  };
+  void persistDocToAppwrite('boards', 'scert-kerala-lock-config', store.lockConfig);
+  appendAudit({
+    actorId,
+    actorRole,
+    action: 'update_lock_config',
+    targetType: 'system',
+    targetId: 'class1-lock-policy',
+    detail: `unitLocks=${store.lockConfig.unitLocksEnabled}, stepLocks=${store.lockConfig.stepLocksEnabled}, passPercent=${store.lockConfig.masteryPassPercent}%`,
+  });
+  return { ...store.lockConfig };
 }
 
 function keyFor(studentId: string, chapterId: string): string {
@@ -175,6 +237,11 @@ export function isChapterUnlockedForStudent(studentId: string, chapterId: string
     return { unlocked: true, overrideActive: true };
   }
 
+  // By default, all units and chapters are open unless Super Admin enables unitLocksEnabled
+  if (!store.lockConfig.unitLocksEnabled) {
+    return { unlocked: true, overrideActive: false };
+  }
+
   // First chapter of each subject is always unlocked
   if (chapter.subjectOrder === 1) {
     return { unlocked: true, overrideActive: false };
@@ -193,7 +260,7 @@ export function isChapterUnlockedForStudent(studentId: string, chapterId: string
   return {
     unlocked: false,
     overrideActive: false,
-    reason: `Complete "${prev.title}" (${MASTERY_PASS_PERCENT}% or higher on the quiz) to unlock this chapter.`,
+    reason: `Complete "${prev.title}" (${store.lockConfig.masteryPassPercent}% or higher on the quiz) to unlock this chapter.`,
   };
 }
 
@@ -250,8 +317,9 @@ export function completeChapterStep(
   }
 
   const record = getOrCreateRecord(studentId, chapterId);
-  // Enforce sequential step lock for students
-  if (actorRole === 'student' && step > 1) {
+  const cfg = getStore().lockConfig;
+  // Enforce sequential step lock for students only when enabled by Super Admin
+  if (actorRole === 'student' && cfg.stepLocksEnabled && step > 1) {
     const prevStep = (step - 1) as 1 | 2 | 3 | 4;
     if (!record.steps[prevStep]) {
       return {
@@ -305,7 +373,8 @@ export function submitClass1Quiz(
   }
 
   const record = getOrCreateRecord(studentId, chapterId);
-  if (actorRole === 'student' && !record.steps[4]) {
+  const cfg = getStore().lockConfig;
+  if (actorRole === 'student' && cfg.stepLocksEnabled && !record.steps[4]) {
     return {
       ok: false,
       status: 403,
@@ -332,7 +401,7 @@ export function submitClass1Quiz(
   });
 
   const percent = Math.round((correctCount / questions.length) * 100);
-  const passed = percent >= MASTERY_PASS_PERCENT;
+  const passed = percent >= cfg.masteryPassPercent;
   const starsAwarded = percent >= 95 ? 3 : percent >= 80 ? 2 : passed ? 1 : 0;
 
   const attempt: QuizAttemptRecord = {
@@ -445,5 +514,5 @@ export function getStaffAuditSnapshot(studentId?: string) {
     .filter((a) => !studentId || a.studentId === studentId)
     .slice(0, 60);
   const auditLogs = store.auditLogs.slice(0, 100);
-  return { overrides, attempts, auditLogs };
+  return { overrides, attempts, auditLogs, lockConfig: getLockConfig() };
 }

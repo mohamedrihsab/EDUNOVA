@@ -925,7 +925,11 @@ export default function App() {
             />
           ) : (activeView === 'home' || activeView === 'subjects') && isClass1Student ? (
             <Class1JourneyView
-              studentId={activeStudent.id}
+              studentId={
+                state.authUser?.role === 'student'
+                  ? state.authUser.studentId || state.authUser.userId
+                  : activeStudent.id
+              }
               studentName={activeStudent.preferredName || activeStudent.name}
               isStaff={canSwitchGrade}
               onOpen3DScene={(sceneId) => handleNavigate('lab3d', { sceneId })}

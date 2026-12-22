@@ -18,7 +18,7 @@ import {
   getClass1ChaptersForUnit,
   type Class1SubjectCode,
 } from '../../data/class1Canonical';
-import type { ChapterProgressRecord } from '../../../api/_lib/class1ProgressStore';
+import type { ChapterProgressRecord, Class1LockConfig } from '../../../api/_lib/class1ProgressStore';
 import { fetchClass1Progress } from '../../services/class1Api';
 import { audioGuide } from '../../services/audioGuideService';
 import { Class1ChapterPlayer } from './Class1ChapterPlayer';
@@ -47,6 +47,13 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
 }) => {
   const [selectedSubject, setSelectedSubject] = useState<Class1SubjectCode>('c1-math');
   const [progressList, setProgressList] = useState<ChapterProgressRecord[]>([]);
+  const [lockConfig, setLockConfig] = useState<Class1LockConfig>({
+    unitLocksEnabled: false,
+    stepLocksEnabled: false,
+    masteryPassPercent: MASTERY_PASS_PERCENT,
+    updatedBy: 'system-default',
+    updatedAt: '',
+  });
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
@@ -55,15 +62,18 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
   const loadProgress = () => {
     setLoading(true);
     setErrorMsg(null);
-    fetchClass1Progress(studentId)
-      .then((res) => setProgressList(res.progress))
+    fetchClass1Progress(isStaff ? studentId : undefined)
+      .then((res) => {
+        setProgressList(res.progress);
+        if (res.lockConfig) setLockConfig(res.lockConfig);
+      })
       .catch((err) => setErrorMsg(err instanceof Error ? err.message : 'Unable to load journey progress.'))
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
     loadProgress();
-  }, [studentId]);
+  }, [studentId, isStaff]);
 
   const progressByChapter = useMemo(() => {
     const map = new Map<string, ChapterProgressRecord>();
@@ -87,6 +97,9 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
         studentId={studentId}
         initialProgress={progressByChapter.get(activeChapterId)}
         isStaff={isStaff}
+        stepLocksEnabled={lockConfig.stepLocksEnabled}
+        unitLocksEnabled={lockConfig.unitLocksEnabled}
+        masteryPassPercent={lockConfig.masteryPassPercent}
         onProgressUpdated={() => loadProgress()}
         onOpen3DScene={onOpen3DScene}
         onBackToTrail={() => setActiveChapterId(null)}
@@ -110,7 +123,9 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
             Hello, {studentName}! Ready to learn?
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            Pick a subject below. Finish all 5 steps in each chapter (score {MASTERY_PASS_PERCENT}% on the quiz) to unlock the next adventure.
+            {lockConfig.unitLocksEnabled
+              ? `Pick a subject below. Finish all 5 steps in each chapter (score ${lockConfig.masteryPassPercent}% on the quiz) to unlock the next adventure.`
+              : `Pick any subject, unit, and chapter below to start learning. Complete the 5 steps and score ${lockConfig.masteryPassPercent}% on the quiz to earn stars.`}
           </p>
         </div>
 
@@ -175,8 +190,15 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
       </div>
 
       {errorMsg && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
-          {errorMsg}
+        <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={loadProgress}
+            className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer whitespace-nowrap shrink-0"
+          >
+            Retry
+          </button>
         </div>
       )}
 
@@ -260,7 +282,8 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {unitChapters.map((ch) => {
                     const pr = progressByChapter.get(ch.id);
-                    const unlocked = isStaff || Boolean(pr?.unlocked);
+                    const unlocked =
+                      isStaff || !lockConfig.unitLocksEnabled || ch.subjectOrder === 1 || Boolean(pr?.unlocked);
                     const mastered = Boolean(pr?.mastered);
                     const stepsDone = pr
                       ? ([1, 2, 3, 4, 5] as const).filter((n) => pr.steps[n]).length
@@ -273,7 +296,7 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
                         onClick={() => {
                           if (!unlocked) {
                             setLockedNotice(
-                              `Finish the previous chapter with ${MASTERY_PASS_PERCENT}% on the quiz to unlock "${ch.title}".`,
+                              `Finish the previous chapter with ${lockConfig.masteryPassPercent}% on the quiz to unlock "${ch.title}".`,
                             );
                             return;
                           }

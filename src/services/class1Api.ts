@@ -2,6 +2,7 @@ import { getAuthHeaders } from './authService';
 import type {
   ChapterProgressRecord,
   Class1AuditLogEntry,
+  Class1LockConfig,
   QuizAttemptRecord,
   UnlockOverrideRecord,
 } from '../../api/_lib/class1ProgressStore';
@@ -38,6 +39,7 @@ async function readJsonSafe<T>(res: Response): Promise<T & { error?: string }> {
 export async function fetchClass1Progress(studentId?: string): Promise<{
   studentId: string;
   masteryPassPercent: number;
+  lockConfig: Class1LockConfig;
   progress: ChapterProgressRecord[];
 }> {
   const qs = new URLSearchParams({ action: 'progress' });
@@ -48,6 +50,7 @@ export async function fetchClass1Progress(studentId?: string): Promise<{
   const data = await readJsonSafe<{
     studentId: string;
     masteryPassPercent: number;
+    lockConfig: Class1LockConfig;
     progress: ChapterProgressRecord[];
   }>(res);
   if (!res.ok) throw new Error(data.error || 'Failed to load Class 1 progress.');
@@ -128,6 +131,7 @@ export async function fetchClass1Audit(studentId?: string): Promise<{
   overrides: UnlockOverrideRecord[];
   attempts: QuizAttemptRecord[];
   auditLogs: Class1AuditLogEntry[];
+  lockConfig: Class1LockConfig;
 }> {
   const qs = new URLSearchParams({ action: 'audit' });
   if (studentId) qs.set('studentId', studentId);
@@ -138,7 +142,21 @@ export async function fetchClass1Audit(studentId?: string): Promise<{
     overrides: UnlockOverrideRecord[];
     attempts: QuizAttemptRecord[];
     auditLogs: Class1AuditLogEntry[];
+    lockConfig: Class1LockConfig;
   }>(res);
   if (!res.ok) throw new Error(data.error || 'Could not load audit trail.');
   return data;
+}
+
+export async function updateClass1LockConfig(
+  patch: Partial<Pick<Class1LockConfig, 'unitLocksEnabled' | 'stepLocksEnabled' | 'masteryPassPercent'>>,
+): Promise<Class1LockConfig> {
+  const res = await fetch('/api/v1/class1', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify({ action: 'update_lock_config', ...patch }),
+  });
+  const data = await readJsonSafe<{ lockConfig: Class1LockConfig }>(res);
+  if (!res.ok) throw new Error(data.error || 'Could not update lock settings.');
+  return data.lockConfig;
 }

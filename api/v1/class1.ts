@@ -18,11 +18,13 @@ import {
 import {
   completeChapterStep,
   getAllProgressForStudent,
+  getLockConfig,
   getStaffAuditSnapshot,
   grantChapterOverride,
   isChapterUnlockedForStudent,
   revokeChapterOverride,
   submitClass1Quiz,
+  updateLockConfig,
 } from '../_lib/class1ProgressStore.ts';
 
 function pickStr(val: string | string[] | undefined): string | undefined {
@@ -54,6 +56,12 @@ const PostSchema = z.discriminatedUnion('action', [
     studentId: z.string().min(1).max(80),
     chapterId: z.string().min(1).max(120),
   }),
+  z.object({
+    action: z.literal('update_lock_config'),
+    unitLocksEnabled: z.boolean().optional(),
+    stepLocksEnabled: z.boolean().optional(),
+    masteryPassPercent: z.number().int().min(50).max(100).optional(),
+  }),
 ]);
 
 function resolveStudentId(
@@ -80,9 +88,11 @@ export default async function handler(req: ApiRequestLike, res: ApiResponseLike)
     const action = pickStr(req.query?.action) || 'catalog';
 
     if (action === 'catalog') {
+      const lockConfig = getLockConfig();
       return res.status(200).json({
         activeGrades: ACTIVE_GRADES,
-        masteryPassPercent: MASTERY_PASS_PERCENT,
+        masteryPassPercent: lockConfig.masteryPassPercent,
+        lockConfig,
         subjects: CLASS1_SUBJECTS,
         units: CLASS1_UNITS,
         chapters: CLASS1_CHAPTERS,
@@ -91,13 +101,19 @@ export default async function handler(req: ApiRequestLike, res: ApiResponseLike)
       });
     }
 
+    if (action === 'lock_config') {
+      return res.status(200).json({ lockConfig: getLockConfig() });
+    }
+
     if (action === 'progress') {
       const target = resolveStudentId(session, pickStr(req.query?.studentId));
       if (!target.ok) return res.status(target.status).json({ error: target.error });
       const records = getAllProgressForStudent(target.studentId);
+      const lockConfig = getLockConfig();
       return res.status(200).json({
         studentId: target.studentId,
-        masteryPassPercent: MASTERY_PASS_PERCENT,
+        masteryPassPercent: lockConfig.masteryPassPercent,
+        lockConfig,
         progress: records,
       });
     }
@@ -204,6 +220,21 @@ export default async function handler(req: ApiRequestLike, res: ApiResponseLike)
         staff.role,
       );
       return res.status(200).json(result);
+    }
+
+    if (payload.action === 'update_lock_config') {
+      const admin = requireRole(req, res, ['super_admin']);
+      if (!admin) return;
+      const lockConfig = updateLockConfig(
+        {
+          unitLocksEnabled: payload.unitLocksEnabled,
+          stepLocksEnabled: payload.stepLocksEnabled,
+          masteryPassPercent: payload.masteryPassPercent,
+        },
+        admin.name || admin.email || admin.userId,
+        admin.role,
+      );
+      return res.status(200).json({ lockConfig });
     }
   }
 
