@@ -48,6 +48,27 @@ interface RoleStore {
 
 const GLOBAL_KEY = '__edunova_auth_store_v1__';
 
+function deriveStableSessionSecret(): string {
+  const explicit = (process.env.SESSION_SECRET || '').trim();
+  if (explicit) return explicit;
+  const seedParts = [
+    process.env.APPWRITE_API_KEY || '',
+    process.env.ADMIN_PASSCODE || '',
+    process.env.SUPERVISOR_PASSCODE || '',
+    process.env.GEMINI_API_KEY || '',
+    process.env.APPWRITE_PROJECT_ID || '',
+  ]
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (seedParts.length > 0) {
+    return crypto
+      .createHmac('sha256', 'edunova-ai-session-derivation-v1')
+      .update(seedParts.join('|'))
+      .digest('hex');
+  }
+  return crypto.randomBytes(32).toString('hex');
+}
+
 function getStore(): RoleStore {
   const g = globalThis as unknown as Record<string, RoleStore | undefined>;
   if (!g[GLOBAL_KEY]) {
@@ -56,7 +77,7 @@ function getStore(): RoleStore {
       supervisorHash: null,
       revokedTokens: new Map(),
       loginAttempts: new Map(),
-      sessionSecret: (process.env.SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex'),
+      sessionSecret: deriveStableSessionSecret(),
     };
   }
   return g[GLOBAL_KEY]!;
@@ -304,13 +325,73 @@ export function revokeSessionToken(token: string): void {
   getStore().revokedTokens.set(session.tokenId, session.exp);
 }
 
+export const SESSION_COOKIE_NAME = 'edunova_session';
+
+function parseCookies(headers?: ApiHeaders): Record<string, string> {
+  if (!headers) return {};
+  const raw = headers.cookie ?? headers.Cookie;
+  const headerStr = Array.isArray(raw) ? raw.join('; ') : raw;
+  if (!headerStr || typeof headerStr !== 'string') return {};
+  const out: Record<string, string> = {};
+  for (const part of headerStr.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k) {
+      try {
+        out[k] = decodeURIComponent(v);
+      } catch {
+        out[k] = v;
+      }
+    }
+  }
+  return out;
+}
+
+export function isHttpsRequest(req: ApiRequestLike): boolean {
+  const xfProto = req.headers?.['x-forwarded-proto'];
+  const proto = Array.isArray(xfProto) ? xfProto[0] : xfProto;
+  if (typeof proto === 'string' && proto.toLowerCase().includes('https')) return true;
+  const origin = req.headers?.origin || req.headers?.referer;
+  const originStr = Array.isArray(origin) ? origin[0] : origin;
+  return typeof originStr === 'string' && originStr.startsWith('https://');
+}
+
+export function setSessionCookie(res: ApiResponseLike, token: string, secure: boolean): void {
+  const maxAgeSec = Math.floor(TOKEN_TTL_MS / 1000);
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    `Max-Age=${maxAgeSec}`,
+    secure ? 'SameSite=None; Secure' : 'SameSite=Lax',
+  ];
+  res.setHeader?.('Set-Cookie', attrs.join('; '));
+}
+
+export function clearSessionCookie(res: ApiResponseLike, secure: boolean): void {
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'Max-Age=0',
+    secure ? 'SameSite=None; Secure' : 'SameSite=Lax',
+  ];
+  res.setHeader?.('Set-Cookie', attrs.join('; '));
+}
+
 export function extractBearerToken(headers?: ApiHeaders): string | null {
   if (!headers) return null;
   const raw = headers.authorization ?? headers.Authorization;
   const val = Array.isArray(raw) ? raw[0] : raw;
-  if (!val || typeof val !== 'string') return null;
-  const m = val.match(/^Bearer\s+(.+)$/i);
-  return m ? m[1].trim() : null;
+  if (val && typeof val === 'string') {
+    const m = val.match(/^Bearer\s+(.+)$/i);
+    if (m) return m[1].trim();
+  }
+  const cookies = parseCookies(headers);
+  const cookieToken = cookies[SESSION_COOKIE_NAME];
+  return cookieToken && cookieToken.includes('.') ? cookieToken.trim() : null;
 }
 
 export function verifyBearerToken(token: string | null): VerifiedSession | null {

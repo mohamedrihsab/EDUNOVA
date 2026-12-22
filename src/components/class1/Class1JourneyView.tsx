@@ -129,7 +129,11 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
         setProgressList(res.progress);
         if (res.lockConfig) setLockConfig(res.lockConfig);
       })
-      .catch((err) => setErrorMsg(err instanceof Error ? err.message : 'Unable to load journey progress.'))
+      .catch((err) => {
+        const msg = err instanceof Error ? err.message : 'Unable to load journey progress.';
+        if (/authentication required/i.test(msg)) return;
+        setErrorMsg(msg);
+      })
       .finally(() => setLoading(false));
   };
 

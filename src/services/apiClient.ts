@@ -11,7 +11,7 @@ import type {
   PersistedEduNovaState,
   TutorApiResponse,
 } from '../types/edunova';
-import { getAuthHeaders } from './authService';
+import { authedApiFetch, getAuthHeaders } from './authService';
 
 const STORAGE_KEY = 'edunova_ai_demo_state_v1';
 
@@ -433,11 +433,10 @@ export async function askAiTutor(payload: {
   history?: { role: 'student' | 'teacher'; text: string }[];
 }): Promise<{ ok: true; data: TutorApiResponse } | { ok: false; error: string; code?: string }> {
   try {
-    const res = await fetch('/api/v1/ai/tutor', {
+    const res = await authedApiFetch('/api/v1/ai/tutor', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...getAuthHeaders(),
       },
       body: JSON.stringify(payload),
     });
@@ -478,11 +477,10 @@ export async function generateAiPracticeQuestions(payload: {
   count: number;
 }): Promise<{ ok: true; questions: Array<{ question: string; options: { id: string; text: string }[]; correctOptionId: string; explanation: string; hint: string }> } | { ok: false; error: string }> {
   try {
-    const res = await fetch('/api/v1/ai/generate-questions', {
+    const res = await authedApiFetch('/api/v1/ai/generate-questions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...getAuthHeaders(),
       },
       body: JSON.stringify(payload),
     });
@@ -512,11 +510,10 @@ export async function searchBackendCurriculum(query: string, grade?: number): Pr
   error?: string;
 }> {
   try {
-    const res = await fetch('/api/v1/curriculum', {
+    const res = await authedApiFetch('/api/v1/curriculum', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...getAuthHeaders(),
       },
       body: JSON.stringify({
         action: 'search',
@@ -539,11 +536,10 @@ export async function syncCurriculumToAppwrite(): Promise<{
   message: string;
 }> {
   try {
-    const res = await fetch('/api/v1/curriculum', {
+    const res = await authedApiFetch('/api/v1/curriculum', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...getAuthHeaders(),
       },
       body: JSON.stringify({ action: 'sync_appwrite' }),
     });
@@ -617,9 +613,7 @@ export async function fetchChapterCatalog(grade?: number): Promise<{
 }> {
   try {
     const q = grade ? `?resource=chapter-catalog&grade=${grade}` : '?resource=chapter-catalog';
-    const res = await fetch(`/api/v1/curriculum${q}`, {
-      headers: { ...getAuthHeaders() },
-    });
+    const res = await authedApiFetch(`/api/v1/curriculum${q}`);
     if (!res.ok) return { ok: false, totalKb: 0, chapters: [] };
     const json = await res.json();
     return {
@@ -634,9 +628,7 @@ export async function fetchChapterCatalog(grade?: number): Promise<{
 
 export async function fetchChapterPack(chapterId: string): Promise<ChapterPackPreview | null> {
   try {
-    const res = await fetch(`/api/v1/curriculum?resource=chapter-pack&chapterId=${encodeURIComponent(chapterId)}`, {
-      headers: { ...getAuthHeaders() },
-    });
+    const res = await authedApiFetch(`/api/v1/curriculum?resource=chapter-pack&chapterId=${encodeURIComponent(chapterId)}`);
     if (!res.ok) return null;
     return (await res.json()) as ChapterPackPreview;
   } catch {

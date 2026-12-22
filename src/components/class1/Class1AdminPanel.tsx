@@ -77,7 +77,9 @@ export const Class1AdminPanel: React.FC<Class1AdminPanelProps> = ({
       setAuditLogs(aRes.auditLogs);
       if (aRes.lockConfig) setLockConfig(aRes.lockConfig);
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Unable to refresh governance console.');
+      const msg = err instanceof Error ? err.message : 'Unable to refresh governance console.';
+      if (/authentication required/i.test(msg)) return;
+      setStatusMsg(msg);
     }
   };
 

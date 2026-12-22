@@ -1,5 +1,5 @@
 import type { PersistedEduNovaState } from '../types/edunova';
-import { getAuthHeaders, getAuthToken } from './authService';
+import { authedApiFetch, getAuthToken } from './authService';
 
 let serverAppwriteAvailable: boolean | null = null;
 
@@ -13,9 +13,7 @@ export async function loadWorkspaceFromAppwrite(
 ): Promise<PersistedEduNovaState | null> {
   if (!getAuthToken()) return null;
   try {
-    const res = await fetch(`/api/v1/workspace?key=${encodeURIComponent(workspaceKey)}`, {
-      headers: { ...getAuthHeaders() },
-    });
+    const res = await authedApiFetch(`/api/v1/workspace?key=${encodeURIComponent(workspaceKey)}`);
     if (res.status === 503) {
       serverAppwriteAvailable = false;
       return null;
@@ -36,11 +34,10 @@ export async function saveWorkspaceToAppwrite(
 ): Promise<boolean> {
   if (serverAppwriteAvailable === false || !getAuthToken()) return false;
   try {
-    const res = await fetch('/api/v1/workspace', {
+    const res = await authedApiFetch('/api/v1/workspace', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...getAuthHeaders(),
       },
       body: JSON.stringify({ workspaceKey, state }),
     });

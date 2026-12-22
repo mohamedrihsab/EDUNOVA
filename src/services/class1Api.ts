@@ -1,8 +1,4 @@
-import {
-  getAuthHeaders,
-  restoreCurrentAuthSession,
-  setAuthToken,
-} from './authService';
+import { authedApiFetch } from './authService';
 import type {
   ChapterProgressRecord,
   Class1AuditLogEntry,
@@ -33,43 +29,7 @@ export interface QuizSubmitResult {
   persistenceMode?: 'appwrite_cloud' | 'in_memory_dev_fallback';
 }
 
-let refreshInFlight: Promise<boolean> | null = null;
-
-async function tryRefreshSession(): Promise<boolean> {
-  if (!refreshInFlight) {
-    refreshInFlight = restoreCurrentAuthSession()
-      .then((user) => Boolean(user))
-      .catch(() => false)
-      .finally(() => {
-        refreshInFlight = null;
-      });
-  }
-  return refreshInFlight;
-}
-
-async function authedFetch(url: string, init: RequestInit = {}): Promise<Response> {
-  const buildInit = (): RequestInit => ({
-    ...init,
-    headers: {
-      ...(init.headers as Record<string, string> | undefined),
-      ...getAuthHeaders(),
-    },
-  });
-
-  const res = await fetch(url, buildInit());
-  if (res.status !== 401) return res;
-
-  const refreshed = await tryRefreshSession();
-  if (refreshed) {
-    return fetch(url, buildInit());
-  }
-
-  setAuthToken(null);
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('edunova:auth-expired'));
-  }
-  return res;
-}
+const authedFetch = authedApiFetch;
 
 async function readJsonSafe<T>(res: Response): Promise<T & { error?: string }> {
   const text = await res.text();

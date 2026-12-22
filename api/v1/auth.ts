@@ -5,13 +5,16 @@ import {
   checkLoginRateLimit,
   claimInitialRolePassword,
   clearFailedLogins,
+  clearSessionCookie,
   extractBearerToken,
   getAuthConfigurationStatus,
+  isHttpsRequest,
   issueSessionToken,
   recordFailedLogin,
   requireAuth,
   requireRole,
   revokeSessionToken,
+  setSessionCookie,
   setSupervisorPasswordByAdmin,
   verifyAppwriteJwt,
   verifyRolePassword,
@@ -58,7 +61,20 @@ export default async function handler(req: ApiRequestLike, res: ApiResponseLike)
     if (action === 'me') {
       const session = requireAuth(req, res);
       if (!session) return;
+      const { token } = issueSessionToken({
+        userId: session.userId,
+        name: session.name,
+        email: session.email,
+        role: session.role,
+        studentId: session.studentId,
+        grade: session.grade,
+        board: session.board,
+        medium: session.medium,
+        provider: session.provider,
+      });
+      setSessionCookie(res, token, isHttpsRequest(req));
       res.status(200).json({
+        token,
         user: {
           userId: session.userId,
           name: session.name,
@@ -69,7 +85,7 @@ export default async function handler(req: ApiRequestLike, res: ApiResponseLike)
           board: session.board,
           medium: session.medium,
           provider: session.provider,
-          signedInAt: new Date(session.exp - 12 * 3600 * 1000).toISOString(),
+          signedInAt: new Date().toISOString(),
         },
       });
       return;
@@ -99,6 +115,7 @@ export default async function handler(req: ApiRequestLike, res: ApiResponseLike)
         role,
         provider: 'server_auth',
       });
+      setSessionCookie(res, token, isHttpsRequest(req));
       res.status(201).json({
         token,
         user: {
@@ -151,6 +168,7 @@ export default async function handler(req: ApiRequestLike, res: ApiResponseLike)
         role,
         provider: 'server_auth',
       });
+      setSessionCookie(res, token, isHttpsRequest(req));
       res.status(200).json({
         token,
         user: {
@@ -188,6 +206,7 @@ export default async function handler(req: ApiRequestLike, res: ApiResponseLike)
         medium: verified.medium,
         provider: 'appwrite',
       });
+      setSessionCookie(res, token, isHttpsRequest(req));
       res.status(200).json({
         token,
         user: {
@@ -226,6 +245,7 @@ export default async function handler(req: ApiRequestLike, res: ApiResponseLike)
     if (action === 'logout') {
       const token = extractBearerToken(req.headers);
       if (token) revokeSessionToken(token);
+      clearSessionCookie(res, isHttpsRequest(req));
       res.status(200).json({ ok: true });
       return;
     }

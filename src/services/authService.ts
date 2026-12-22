@@ -104,6 +104,7 @@ async function exchangeAppwriteJwtForSession(): Promise<AuthResult> {
     }
     const resp = await fetch('/api/v1/auth?action=appwrite-session', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jwt: jwtRes.jwt }),
     });
@@ -147,6 +148,7 @@ export async function setupRolePassword(params: {
   try {
     const resp = await fetch('/api/v1/auth?action=setup', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
     });
@@ -178,6 +180,7 @@ export async function loginWithRolePassword(params: {
   try {
     const resp = await fetch('/api/v1/auth?action=login', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
     });
@@ -205,6 +208,7 @@ export async function updateSupervisorPasscode(
   try {
     const resp = await fetch('/api/v1/auth?action=supervisor-passcode', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: {
         'Content-Type': 'application/json',
         ...getAuthHeaders(),
@@ -310,9 +314,28 @@ export async function signUp({
 }
 
 /**
- * Attempts to restore an existing Appwrite session on page refresh by verifying a fresh JWT with the server.
+ * Restores an existing authenticated session on startup/refresh:
+ * 1) Checks the server's first-party HttpOnly session cookie via /api/v1/auth?action=me (covers both staff & students).
+ * 2) Falls back to an active Appwrite account session -> JWT exchange.
  */
 export async function restoreCurrentAuthSession(): Promise<AuthSessionUser | null> {
+  try {
+    const resp = await fetch('/api/v1/auth?action=me', {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { ...getAuthHeaders() },
+    });
+    if (resp.ok) {
+      const parsed = await readJsonSafe<{ token?: string; user?: AuthSessionUser }>(resp);
+      if (parsed.ok && parsed.data.user) {
+        if (parsed.data.token) setAuthToken(parsed.data.token);
+        return parsed.data.user;
+      }
+    }
+  } catch {
+    // ignore and try Appwrite fallback below
+  }
+
   try {
     await account.get();
     const exchanged = await exchangeAppwriteJwtForSession();
@@ -322,20 +345,63 @@ export async function restoreCurrentAuthSession(): Promise<AuthSessionUser | nul
   }
 }
 
+let refreshSessionPromise: Promise<boolean> | null = null;
+
+export async function refreshAuthSessionOnce(): Promise<boolean> {
+  if (!refreshSessionPromise) {
+    refreshSessionPromise = restoreCurrentAuthSession()
+      .then((user) => Boolean(user))
+      .catch(() => false)
+      .finally(() => {
+        refreshSessionPromise = null;
+      });
+  }
+  return refreshSessionPromise;
+}
+
+/**
+ * Shared authenticated fetch wrapper: sends HttpOnly cookie + in-memory Bearer token,
+ * silently refreshes once on 401, and triggers edunova:auth-expired only when genuinely logged out.
+ */
+export async function authedApiFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const buildInit = (): RequestInit => ({
+    ...init,
+    credentials: 'same-origin',
+    headers: {
+      ...(init.headers as Record<string, string> | undefined),
+      ...getAuthHeaders(),
+    },
+  });
+
+  const res = await fetch(url, buildInit());
+  if (res.status !== 401) return res;
+
+  const refreshed = await refreshAuthSessionOnce();
+  if (refreshed) {
+    const retryRes = await fetch(url, buildInit());
+    if (retryRes.status !== 401) return retryRes;
+  }
+
+  setAuthToken(null);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('edunova:auth-expired'));
+  }
+  return res;
+}
+
 /**
  * Signs out on both the backend session revocation list and Appwrite (when applicable).
  */
 export async function signOut(provider?: 'appwrite' | 'server_auth'): Promise<void> {
   const token = getAuthToken();
-  if (token) {
-    try {
-      await fetch('/api/v1/auth?action=logout', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-    } catch {
-      // ignore network errors during logout
-    }
+  try {
+    await fetch('/api/v1/auth?action=logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch {
+    // ignore network errors during logout
   }
   setAuthToken(null);
   if (provider === 'appwrite') {
