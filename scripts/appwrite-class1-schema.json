@@ -1,0 +1,289 @@
+{
+  "schemaVersion": "1.0.0",
+  "databaseId": "edunova",
+  "phase": "Phase A — SCERT Kerala Class 1 Canonical Schema",
+  "activeGrades": [1],
+  "archivedGrades": [2, 3, 6],
+  "collections": [
+    {
+      "collectionId": "boards",
+      "name": "Education Boards",
+      "domain": "curriculum",
+      "permissions": {
+        "read": ["role:authenticated"],
+        "write": ["role:super_admin"]
+      },
+      "attributes": [
+        { "key": "id", "type": "string", "size": 64, "required": true },
+        { "key": "name", "type": "string", "size": 128, "required": true },
+        { "key": "authority", "type": "string", "size": 160, "required": true },
+        { "key": "activeGradesJson", "type": "string", "size": 64, "required": true },
+        { "key": "mediumsJson", "type": "string", "size": 256, "required": true }
+      ],
+      "indexes": [
+        { "key": "uniq_board_id", "type": "unique", "attributes": ["id"] }
+      ]
+    },
+    {
+      "collectionId": "classes",
+      "name": "Class Registry",
+      "domain": "curriculum",
+      "permissions": {
+        "read": ["role:authenticated"],
+        "write": ["role:super_admin"]
+      },
+      "attributes": [
+        { "key": "id", "type": "string", "size": 32, "required": true },
+        { "key": "boardId", "type": "string", "size": 64, "required": true },
+        { "key": "grade", "type": "integer", "required": true },
+        { "key": "name", "type": "string", "size": 96, "required": true },
+        { "key": "status", "type": "string", "size": 24, "required": true },
+        { "key": "archived", "type": "boolean", "required": true },
+        { "key": "phase", "type": "string", "size": 24, "required": true },
+        { "key": "order", "type": "integer", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_class_status_order", "type": "key", "attributes": ["status", "order"] }
+      ]
+    },
+    {
+      "collectionId": "subjects",
+      "name": "Class 1 Subjects",
+      "domain": "curriculum",
+      "permissions": {
+        "read": ["role:authenticated"],
+        "write": ["role:super_admin"]
+      },
+      "attributes": [
+        { "key": "id", "type": "string", "size": 48, "required": true },
+        { "key": "boardId", "type": "string", "size": 64, "required": true },
+        { "key": "grade", "type": "integer", "required": true },
+        { "key": "code", "type": "string", "size": 24, "required": true },
+        { "key": "name", "type": "string", "size": 96, "required": true },
+        { "key": "localName", "type": "string", "size": 96, "required": true },
+        { "key": "languageCode", "type": "string", "size": 16, "required": true },
+        { "key": "dir", "type": "string", "size": 8, "required": true },
+        { "key": "colorHex", "type": "string", "size": 16, "required": true },
+        { "key": "order", "type": "integer", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_subject_grade_order", "type": "key", "attributes": ["grade", "order"] }
+      ]
+    },
+    {
+      "collectionId": "units",
+      "name": "Textbook Units",
+      "domain": "curriculum",
+      "permissions": {
+        "read": ["role:authenticated"],
+        "write": ["role:super_admin"]
+      },
+      "attributes": [
+        { "key": "id", "type": "string", "size": 96, "required": true },
+        { "key": "subjectId", "type": "string", "size": 48, "required": true },
+        { "key": "bookResourceId", "type": "string", "size": 96, "required": true },
+        { "key": "unitNumber", "type": "string", "size": 16, "required": true },
+        { "key": "title", "type": "string", "size": 256, "required": true },
+        { "key": "theme", "type": "string", "size": 256, "required": false },
+        { "key": "pageRange", "type": "string", "size": 32, "required": false },
+        { "key": "languageCode", "type": "string", "size": 16, "required": true },
+        { "key": "dir", "type": "string", "size": 8, "required": true },
+        { "key": "order", "type": "integer", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_unit_subject_order", "type": "key", "attributes": ["subjectId", "order"] }
+      ]
+    },
+    {
+      "collectionId": "chapters",
+      "name": "First-Class Chapters",
+      "domain": "curriculum",
+      "permissions": {
+        "read": ["role:authenticated"],
+        "write": ["role:super_admin"]
+      },
+      "attributes": [
+        { "key": "id", "type": "string", "size": 96, "required": true },
+        { "key": "unitId", "type": "string", "size": 96, "required": true },
+        { "key": "subjectId", "type": "string", "size": 48, "required": true },
+        { "key": "grade", "type": "integer", "required": true },
+        { "key": "title", "type": "string", "size": 256, "required": true },
+        { "key": "summary", "type": "string", "size": 2000, "required": true },
+        { "key": "audioScript", "type": "string", "size": 2500, "required": true },
+        { "key": "audioScriptEn", "type": "string", "size": 2500, "required": true },
+        { "key": "audioScriptLocal", "type": "string", "size": 2500, "required": true },
+        { "key": "languageCode", "type": "string", "size": 16, "required": true },
+        { "key": "dir", "type": "string", "size": 8, "required": true },
+        { "key": "toolId", "type": "string", "size": 32, "required": true },
+        { "key": "scene3dId", "type": "string", "size": 48, "required": true },
+        { "key": "vocabJson", "type": "string", "size": 8000, "required": true },
+        { "key": "globalOrder", "type": "integer", "required": true },
+        { "key": "subjectOrder", "type": "integer", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_chapter_unit_order", "type": "key", "attributes": ["unitId", "globalOrder"] },
+        { "key": "idx_chapter_subject_order", "type": "key", "attributes": ["subjectId", "subjectOrder"] }
+      ]
+    },
+    {
+      "collectionId": "activities",
+      "name": "Guided Activities",
+      "domain": "curriculum",
+      "permissions": {
+        "read": ["role:authenticated"],
+        "write": ["role:super_admin"]
+      },
+      "attributes": [
+        { "key": "id", "type": "string", "size": 112, "required": true },
+        { "key": "chapterId", "type": "string", "size": 96, "required": true },
+        { "key": "unitId", "type": "string", "size": 96, "required": true },
+        { "key": "subjectId", "type": "string", "size": 48, "required": true },
+        { "key": "stepType", "type": "string", "size": 24, "required": true },
+        { "key": "engineType", "type": "string", "size": 32, "required": true },
+        { "key": "title", "type": "string", "size": 256, "required": true },
+        { "key": "instruction", "type": "string", "size": 1000, "required": true },
+        { "key": "audioInstruction", "type": "string", "size": 1000, "required": true },
+        { "key": "configJson", "type": "string", "size": 4000, "required": true },
+        { "key": "passCriteria", "type": "string", "size": 64, "required": true },
+        { "key": "order", "type": "integer", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_activity_chapter_step", "type": "key", "attributes": ["chapterId", "stepType"] }
+      ]
+    },
+    {
+      "collectionId": "questions",
+      "name": "Quiz Question Bank",
+      "domain": "curriculum",
+      "permissions": {
+        "read": ["server_only_keys_stripped_for_student"],
+        "write": ["role:super_admin"]
+      },
+      "attributes": [
+        { "key": "id", "type": "string", "size": 112, "required": true },
+        { "key": "chapterId", "type": "string", "size": 96, "required": true },
+        { "key": "unitId", "type": "string", "size": 96, "required": true },
+        { "key": "subjectId", "type": "string", "size": 48, "required": true },
+        { "key": "type", "type": "string", "size": 32, "required": true },
+        { "key": "prompt", "type": "string", "size": 1000, "required": true },
+        { "key": "audioPrompt", "type": "string", "size": 1000, "required": true },
+        { "key": "optionsJson", "type": "string", "size": 2000, "required": true },
+        { "key": "correctOptionId", "type": "string", "size": 16, "required": true },
+        { "key": "hint", "type": "string", "size": 500, "required": false },
+        { "key": "explanation", "type": "string", "size": 1000, "required": false }
+      ],
+      "indexes": [
+        { "key": "idx_question_chapter", "type": "key", "attributes": ["chapterId"] }
+      ]
+    },
+    {
+      "collectionId": "student_profiles",
+      "name": "Student Profiles",
+      "domain": "operational",
+      "permissions": {
+        "read": ["owner", "role:supervisor", "role:super_admin"],
+        "write": ["server_only"]
+      },
+      "attributes": [
+        { "key": "id", "type": "string", "size": 64, "required": true },
+        { "key": "userId", "type": "string", "size": 64, "required": true },
+        { "key": "name", "type": "string", "size": 128, "required": true },
+        { "key": "grade", "type": "integer", "required": true },
+        { "key": "boardId", "type": "string", "size": 64, "required": true },
+        { "key": "preferredLang", "type": "string", "size": 16, "required": true },
+        { "key": "voiceEnabled", "type": "boolean", "required": true },
+        { "key": "aiChatEnabled", "type": "boolean", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_student_user_id", "type": "unique", "attributes": ["userId"] }
+      ]
+    },
+    {
+      "collectionId": "chapter_progress",
+      "name": "Student Chapter Progress",
+      "domain": "operational",
+      "permissions": {
+        "read": ["owner", "role:supervisor", "role:super_admin"],
+        "write": ["server_only"]
+      },
+      "attributes": [
+        { "key": "studentId", "type": "string", "size": 64, "required": true },
+        { "key": "chapterId", "type": "string", "size": 96, "required": true },
+        { "key": "unitId", "type": "string", "size": 96, "required": true },
+        { "key": "subjectId", "type": "string", "size": 48, "required": true },
+        { "key": "stepsJson", "type": "string", "size": 256, "required": true },
+        { "key": "bestScore", "type": "integer", "required": true },
+        { "key": "stars", "type": "integer", "required": true },
+        { "key": "mastered", "type": "boolean", "required": true },
+        { "key": "updatedAt", "type": "string", "size": 48, "required": true }
+      ],
+      "indexes": [
+        { "key": "uniq_student_chapter", "type": "unique", "attributes": ["studentId", "chapterId"] },
+        { "key": "idx_progress_student_subject", "type": "key", "attributes": ["studentId", "subjectId"] }
+      ]
+    },
+    {
+      "collectionId": "quiz_attempts",
+      "name": "Graded Quiz Attempts",
+      "domain": "operational",
+      "permissions": {
+        "read": ["owner", "role:supervisor", "role:super_admin"],
+        "write": ["server_only"]
+      },
+      "attributes": [
+        { "key": "studentId", "type": "string", "size": 64, "required": true },
+        { "key": "chapterId", "type": "string", "size": 96, "required": true },
+        { "key": "score", "type": "integer", "required": true },
+        { "key": "total", "type": "integer", "required": true },
+        { "key": "percent", "type": "integer", "required": true },
+        { "key": "passed", "type": "boolean", "required": true },
+        { "key": "responsesJson", "type": "string", "size": 4000, "required": true },
+        { "key": "submittedAt", "type": "string", "size": 48, "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_attempt_student_chapter", "type": "key", "attributes": ["studentId", "chapterId"] }
+      ]
+    },
+    {
+      "collectionId": "unlock_overrides",
+      "name": "Parent & Admin Overrides",
+      "domain": "operational",
+      "permissions": {
+        "read": ["role:supervisor", "role:super_admin"],
+        "write": ["server_only"]
+      },
+      "attributes": [
+        { "key": "studentId", "type": "string", "size": 64, "required": true },
+        { "key": "chapterId", "type": "string", "size": 96, "required": true },
+        { "key": "grantedBy", "type": "string", "size": 64, "required": true },
+        { "key": "actorRole", "type": "string", "size": 32, "required": true },
+        { "key": "reason", "type": "string", "size": 256, "required": true },
+        { "key": "createdAt", "type": "string", "size": 48, "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_override_student_chapter", "type": "key", "attributes": ["studentId", "chapterId"] }
+      ]
+    },
+    {
+      "collectionId": "audit_logs",
+      "name": "Security & Action Audit Trail",
+      "domain": "operational",
+      "permissions": {
+        "read": ["role:super_admin"],
+        "write": ["server_only_append_only"]
+      },
+      "attributes": [
+        { "key": "actorId", "type": "string", "size": 64, "required": true },
+        { "key": "actorRole", "type": "string", "size": 32, "required": true },
+        { "key": "action", "type": "string", "size": 64, "required": true },
+        { "key": "targetType", "type": "string", "size": 32, "required": true },
+        { "key": "targetId", "type": "string", "size": 96, "required": true },
+        { "key": "detail", "type": "string", "size": 1000, "required": true },
+        { "key": "createdAt", "type": "string", "size": 48, "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_audit_created_at", "type": "key", "attributes": ["createdAt"] }
+      ]
+    }
+  ]
+}

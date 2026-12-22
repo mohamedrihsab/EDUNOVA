@@ -1,7 +1,9 @@
 import { SCERT_CLASS1_QUESTION_PAPERS, SCERT_CLASS1_TEXTBOOKS } from './scertExtractedBooks.ts';
+import { ACTIVE_GRADES, CLASS_REGISTRY, type ClassRegistryRecord } from './archivedGrades.ts';
+import { enrichVocabItem } from './class1MultilingualLexicon.ts';
 import type { LabSceneType, StudioToolType } from '../types/edunova.ts';
 
-export const ACTIVE_GRADES = [1] as const;
+export { ACTIVE_GRADES, CLASS_REGISTRY, type ClassRegistryRecord };
 export const MASTERY_PASS_PERCENT = 70;
 
 export type Class1SubjectCode = 'c1-math' | 'c1-english' | 'c1-malayalam' | 'c1-arabic' | 'c1-ict';
@@ -68,6 +70,31 @@ export interface CanonicalQuizQuestion {
   wasConvertedFromOpenEnded: boolean;
 }
 
+export type ActivityEngineType =
+  | 'abacus'
+  | 'clock'
+  | 'coins'
+  | 'patterns'
+  | 'phonics'
+  | 'ict_parts'
+  | 'matcher'
+  | 'sequence';
+
+export interface CanonicalActivity {
+  id: string;
+  chapterId: string;
+  unitId: string;
+  subjectId: Class1SubjectCode;
+  stepType: 'play' | 'practice';
+  engineType: ActivityEngineType;
+  title: string;
+  instruction: string;
+  audioInstruction: string;
+  configJson: string;
+  passCriteria: string;
+  order: number;
+}
+
 export interface CanonicalChapter {
   id: string;
   unitId: string;
@@ -83,11 +110,13 @@ export interface CanonicalChapter {
   summary: string;
   audioScript: string;
   audioScriptEn: string;
+  audioScriptLocal: string;
   languageCode: AudioLangCode;
   dir: 'ltr' | 'rtl';
   learningOutcomes: string[];
   coreConcepts: string[];
   activities: string[];
+  activityIds: string[];
   vocabulary: CanonicalVocabItem[];
   recommendedToolId: StudioToolType;
   recommendedToolLabel: string;
@@ -116,11 +145,19 @@ export const APPWRITE_CLASS1_SCHEMA: AppwriteCollectionSpec[] = [
     indexes: ['idx_board_id'],
   },
   {
+    collectionId: 'classes',
+    name: 'Class Registry',
+    domain: 'curriculum',
+    purpose: 'Active vs archived grade quarantine (Class 1 active; Classes 2, 3, 6 archived).',
+    attributes: ['id', 'boardId', 'grade', 'name', 'status', 'archived', 'phase', 'order'],
+    indexes: ['idx_class_status_order'],
+  },
+  {
     collectionId: 'subjects',
     name: 'Class 1 Subjects',
     domain: 'curriculum',
     purpose: '5 canonical SCERT Class 1 subjects (Math, English, Malayalam, Arabic, ICT).',
-    attributes: ['id', 'boardId', 'grade', 'code', 'name', 'languageCode', 'dir', 'order'],
+    attributes: ['id', 'boardId', 'grade', 'code', 'name', 'localName', 'languageCode', 'dir', 'order'],
     indexes: ['idx_subject_grade_order'],
   },
   {
@@ -136,16 +173,32 @@ export const APPWRITE_CLASS1_SCHEMA: AppwriteCollectionSpec[] = [
     name: 'First-Class Chapters',
     domain: 'curriculum',
     purpose: 'All 101 SCERT Class 1 chapters with audio scripts, vocab, tools, and 3D scene links.',
-    attributes: ['id', 'unitId', 'subjectId', 'grade', 'title', 'summary', 'audioScript', 'toolId', 'scene3dId', 'order'],
+    attributes: ['id', 'unitId', 'subjectId', 'grade', 'title', 'summary', 'audioScript', 'audioScriptEn', 'toolId', 'scene3dId', 'order'],
     indexes: ['idx_chapter_unit_order', 'idx_chapter_subject_order'],
+  },
+  {
+    collectionId: 'activities',
+    name: 'Guided Activities',
+    domain: 'curriculum',
+    purpose: 'Structured Step 3 (Play) and Step 4 (Practice) activities for all 101 chapters.',
+    attributes: ['id', 'chapterId', 'unitId', 'subjectId', 'stepType', 'engineType', 'title', 'configJson', 'passCriteria'],
+    indexes: ['idx_activity_chapter_step'],
   },
   {
     collectionId: 'questions',
     name: 'Quiz Question Bank',
     domain: 'curriculum',
     purpose: 'Auto-gradable Class 1 MCQs with server-only answer keys and audio prompts.',
-    attributes: ['id', 'chapterId', 'unitId', 'subjectId', 'prompt', 'optionsJson', 'correctOptionId', 'hint'],
+    attributes: ['id', 'chapterId', 'unitId', 'subjectId', 'prompt', 'audioPrompt', 'optionsJson', 'correctOptionId', 'hint'],
     indexes: ['idx_question_chapter'],
+  },
+  {
+    collectionId: 'student_profiles',
+    name: 'Student Profiles',
+    domain: 'operational',
+    purpose: 'Verified student identity, active grade binding, language preference, and safety controls.',
+    attributes: ['id', 'userId', 'name', 'grade', 'boardId', 'preferredLang', 'voiceEnabled', 'aiChatEnabled'],
+    indexes: ['idx_student_user_id'],
   },
   {
     collectionId: 'chapter_progress',
@@ -272,6 +325,15 @@ function mapClass1ToolAndScene(
   };
 }
 
+function mapToolToEngine(toolId: StudioToolType): ActivityEngineType {
+  if (toolId === 'clock') return 'clock';
+  if (toolId === 'money') return 'coins';
+  if (toolId === 'patterns') return 'patterns';
+  if (toolId === 'ict') return 'ict_parts';
+  if (toolId === 'phonics') return 'phonics';
+  return 'abacus';
+}
+
 function buildFallbackOptions(answer: string, distractors: string[]): { id: string; text: string }[] {
   const cleanAns = answer.trim();
   const pool = [cleanAns];
@@ -282,12 +344,12 @@ function buildFallbackOptions(answer: string, distractors: string[]): { id: stri
     }
     if (pool.length === 4) break;
   }
-  const fillers = ['Let us check together', 'Ask teacher for a hint', 'Review Step 1 story'];
-  for (const f of fillers) {
+  const safeFillers = ['Circle', 'Triangle', 'Square', 'Number 5', 'Good morning', 'Monitor'];
+  for (const f of safeFillers) {
     if (pool.length >= 3) break;
-    if (!pool.includes(f)) pool.push(f);
+    if (!pool.some((x) => x.toLowerCase() === f.toLowerCase())) pool.push(f);
   }
-  // Stable deterministic shuffle based on string length & first char
+  // Stable deterministic rotation based on answer text
   const rot = (cleanAns.length + cleanAns.charCodeAt(0)) % pool.length;
   const rotated = [...pool.slice(rot), ...pool.slice(0, rot)];
   return rotated.map((text, idx) => ({ id: String.fromCharCode(97 + idx), text }));
@@ -384,6 +446,7 @@ const subjectDefs: Omit<CanonicalSubject, 'unitCount' | 'chapterCount' | 'bookTi
 
 const BUILT_UNITS: CanonicalUnit[] = [];
 const BUILT_CHAPTERS: CanonicalChapter[] = [];
+const BUILT_ACTIVITIES: CanonicalActivity[] = [];
 const BUILT_QUESTIONS: CanonicalQuizQuestion[] = [];
 const subjectOrderCounters: Record<Class1SubjectCode, number> = {
   'c1-math': 0,
@@ -400,14 +463,43 @@ const subjectBookTitles: Record<Class1SubjectCode, string[]> = {
   'c1-ict': [],
 };
 
-// Gather subject-wide distractor pool for converting open-ended questions cleanly
+// Build real subject-wide SCERT Class 1 distractor pools from the actual textbooks
 const conceptPoolBySubject: Record<Class1SubjectCode, string[]> = {
-  'c1-math': ['Triangle', 'Circle', 'Square', '10', '5', 'Rectangle', 'Counting'],
-  'c1-english': ['Happy family', 'Flying bird', 'Green tree', 'Good morning', 'Friendly cat'],
-  'c1-malayalam': ['മരം (Tree)', 'പൂവ് (Flower)', 'വീട് (Home)', 'അമ്മ (Mother)'],
-  'c1-arabic': ['كتاب (Book)', 'بيت (House)', 'شمس (Sun)', 'ماء (Water)'],
-  'c1-ict': ['Monitor', 'Mouse', 'Keyboard', 'CPU Tower', 'Paint Brush'],
+  'c1-math': ['Triangle', 'Circle', 'Square', 'Oblong', 'Ten', 'Twenty', 'Rupee', 'Calendar', 'Balance'],
+  'c1-english': ['Happy family', 'Honeybee', 'Little bird', 'Green garden', 'Good morning', 'Friendly pet'],
+  'c1-malayalam': ['മരം (Tree)', 'പൂവ് (Flower)', 'വീട് (Home)', 'അമ്മ (Mother)', 'മഴ (Rain)', 'കുരുവി (Sparrow)'],
+  'c1-arabic': ['كتاب (Book)', 'بيت (House)', 'بِرْكَة (Pond)', 'عَسَل (Honey)', 'قَمِيص (Shirt)', 'نَحْلَة (Bee)'],
+  'c1-ict': ['Monitor', 'Mouse', 'Keyboard', 'Eraser', 'Colour palette', 'Double click', 'Drag and drop'],
 };
+const siblingMeaningsBySubject: Record<Class1SubjectCode, string[]> = {
+  'c1-math': [],
+  'c1-english': [],
+  'c1-malayalam': [],
+  'c1-arabic': [],
+  'c1-ict': [],
+};
+const siblingTitlesBySubject: Record<Class1SubjectCode, string[]> = {
+  'c1-math': [],
+  'c1-english': [],
+  'c1-malayalam': [],
+  'c1-arabic': [],
+  'c1-ict': [],
+};
+for (const b of SCERT_CLASS1_TEXTBOOKS) {
+  const sid = mapBookSubjectToCode(b.subject);
+  for (const u of b.units) {
+    for (const c of u.chapters) {
+      if (c.title && !siblingTitlesBySubject[sid].includes(c.title)) {
+        siblingTitlesBySubject[sid].push(c.title);
+      }
+      for (const v of c.keyVocabulary || []) {
+        if (v.meaning && v.meaning.length <= 64 && !siblingMeaningsBySubject[sid].includes(v.meaning)) {
+          siblingMeaningsBySubject[sid].push(v.meaning);
+        }
+      }
+    }
+  }
+}
 
 let globalOrder = 0;
 
@@ -468,8 +560,20 @@ for (const book of SCERT_CLASS1_TEXTBOOKS) {
         questionIds.push(qId);
       });
 
-      // Guarantee every single Class 1 chapter has >= 3 auto-gradable Step 5 mastery questions
-      const vocab = ch.keyVocabulary || [];
+      // Enrich every vocabulary item with 100% Malayalam + Hindi coverage
+      const rawVocab = ch.keyVocabulary || [];
+      const vocab: CanonicalVocabItem[] = rawVocab.map((v) => {
+        const enriched = enrichVocabItem(v.term, v.meaning, v.malayalam, v.hindi);
+        return {
+          term: v.term,
+          meaning: v.meaning,
+          malayalam: enriched.malayalam,
+          hindi: enriched.hindi,
+          audioLang: lang,
+        };
+      });
+
+      // Guarantee every single Class 1 chapter has >= 3 pedagogically sound auto-gradable MCQs
       const concepts = ch.coreConcepts || [];
 
       if (questionIds.length < 3 && vocab.length > 0) {
@@ -478,9 +582,8 @@ for (const book of SCERT_CLASS1_TEXTBOOKS) {
           const qId = `${chapterId}-auto-v-${questionIds.length + 1}`;
           const distractors = [
             ...vocab.filter((x) => x.term !== v.term).map((x) => x.meaning),
-            'A tool for repairing cars',
-            'A tall snowy mountain peak',
-            'A deep ocean submarine',
+            ...siblingMeaningsBySubject[subjectId].filter((m) => m !== v.meaning),
+            ...conceptPoolBySubject[subjectId],
           ];
           const options = buildFallbackOptions(v.meaning, distractors);
           const correct = options.find((o) => o.text.toLowerCase() === v.meaning.toLowerCase()) || options[0];
@@ -494,7 +597,7 @@ for (const book of SCERT_CLASS1_TEXTBOOKS) {
             audioPrompt: `What does ${v.term} mean?`,
             options,
             correctOptionId: correct.id,
-            hint: v.malayalam ? `Clue in Malayalam: ${v.malayalam}` : `Remember the story in ${ch.title}.`,
+            hint: `Clue in Malayalam: ${v.malayalam}`,
             explanation: `"${v.term}" means "${v.meaning}".`,
             wasConvertedFromOpenEnded: true,
           });
@@ -529,11 +632,8 @@ for (const book of SCERT_CLASS1_TEXTBOOKS) {
       if (questionIds.length < 3) {
         const idx = questionIds.length + 1;
         const qId = `${chapterId}-auto-t-${idx}`;
-        const options = buildFallbackOptions(ch.title, [
-          'Weather Forecast',
-          'Space Rockets',
-          'Undersea Caves',
-        ]);
+        const siblingTitles = siblingTitlesBySubject[subjectId].filter((t) => t !== ch.title);
+        const options = buildFallbackOptions(ch.title, siblingTitles);
         const correct = options.find((o) => o.text === ch.title) || options[0];
         BUILT_QUESTIONS.push({
           id: qId,
@@ -552,6 +652,47 @@ for (const book of SCERT_CLASS1_TEXTBOOKS) {
         questionIds.push(qId);
       }
 
+      // Build normalized Step 3 (Play) & Step 4 (Practice) activity rows
+      const playActId = `${chapterId}-act-play`;
+      const practiceActId = `${chapterId}-act-practice`;
+      const playEngine = mapToolToEngine(mapping.toolId);
+      BUILT_ACTIVITIES.push(
+        {
+          id: playActId,
+          chapterId,
+          unitId,
+          subjectId,
+          stepType: 'play',
+          engineType: playEngine,
+          title: `Play & Explore: ${mapping.toolLabel}`,
+          instruction: `Use ${mapping.toolLabel} to explore "${ch.title}" with audio labels.`,
+          audioInstruction: `Let us play with ${mapping.toolLabel} to learn ${ch.title}.`,
+          configJson: JSON.stringify({
+            toolId: mapping.toolId,
+            scene3dId: mapping.scene3dId,
+            vocabTerms: vocab.slice(0, 6).map((v) => v.term),
+          }),
+          passCriteria: 'complete_interaction',
+          order: 1,
+        },
+        {
+          id: practiceActId,
+          chapterId,
+          unitId,
+          subjectId,
+          stepType: 'practice',
+          engineType: vocab.length >= 2 ? 'matcher' : 'sequence',
+          title: `Guided Practice: ${ch.title}`,
+          instruction: (ch.activities && ch.activities[0]) || `Listen and check each key idea in "${ch.title}".`,
+          audioInstruction: `Check off every practice step for ${ch.title}.`,
+          configJson: JSON.stringify({
+            tasks: (ch.activities && ch.activities.length > 0 ? ch.activities : concepts).slice(0, 4),
+          }),
+          passCriteria: 'complete_all_checks',
+          order: 2,
+        },
+      );
+
       const audioScript = [
         `${ch.title}.`,
         ch.summary,
@@ -560,8 +701,19 @@ for (const book of SCERT_CLASS1_TEXTBOOKS) {
         .filter(Boolean)
         .join(' ');
 
+      const audioScriptLocal =
+        lang === 'ml-IN'
+          ? vocab.length > 0
+            ? `${ch.title}. പ്രധാന വാക്കുകൾ: ${vocab.slice(0, 4).map((v) => v.malayalam || v.term).join(', ')}.`
+            : audioScript
+          : lang === 'ar-SA'
+            ? vocab.length > 0
+              ? `${ch.title}. الكلمات: ${vocab.slice(0, 4).map((v) => v.term).join('، ')}.`
+              : audioScript
+            : `Listen carefully! ${audioScript}`;
+
       const hasFullMultilingualVocab =
-        vocab.length > 0 && vocab.every((v) => Boolean(v.malayalam));
+        vocab.length > 0 && vocab.every((v) => Boolean(v.malayalam && v.hindi));
 
       BUILT_CHAPTERS.push({
         id: chapterId,
@@ -578,18 +730,14 @@ for (const book of SCERT_CLASS1_TEXTBOOKS) {
         summary: ch.summary,
         audioScript,
         audioScriptEn: `Welcome to ${ch.title}. ${ch.summary}`,
+        audioScriptLocal,
         languageCode: lang,
         dir,
         learningOutcomes: ch.learningOutcomes || [],
         coreConcepts: concepts,
         activities: ch.activities || [],
-        vocabulary: vocab.map((v) => ({
-          term: v.term,
-          meaning: v.meaning,
-          malayalam: v.malayalam,
-          hindi: v.hindi,
-          audioLang: lang,
-        })),
+        activityIds: [playActId, practiceActId],
+        vocabulary: vocab,
         recommendedToolId: mapping.toolId,
         recommendedToolLabel: mapping.toolLabel,
         recommendedScene3dId: mapping.scene3dId,
@@ -620,6 +768,7 @@ for (const book of SCERT_CLASS1_TEXTBOOKS) {
 
 export const CLASS1_UNITS: CanonicalUnit[] = BUILT_UNITS;
 export const CLASS1_CHAPTERS: CanonicalChapter[] = BUILT_CHAPTERS;
+export const CLASS1_ACTIVITIES: CanonicalActivity[] = BUILT_ACTIVITIES;
 export const CLASS1_QUESTIONS: CanonicalQuizQuestion[] = BUILT_QUESTIONS;
 export const CLASS1_QUESTION_PAPERS = SCERT_CLASS1_QUESTION_PAPERS;
 
@@ -672,16 +821,54 @@ export function getNextChapterInSubject(chapterId: string): CanonicalChapter | u
   );
 }
 
+export function getClass1ActivitiesForChapter(chapterId: string): CanonicalActivity[] {
+  return CLASS1_ACTIVITIES.filter((a) => a.chapterId === chapterId).sort((a, b) => a.order - b.order);
+}
+
+const BANNED_DISTRACTORS = [
+  'let us check together',
+  'ask teacher for a hint',
+  'review step 1 story',
+  'a tool for repairing cars',
+  'a tall snowy mountain peak',
+  'a deep ocean submarine',
+  'weather forecast',
+  'space rockets',
+  'undersea caves',
+];
+
 export function getClass1CompletenessStats() {
+  let totalVocab = 0;
+  let vocabMissingMalayalam = 0;
+  let vocabMissingHindi = 0;
+  for (const c of CLASS1_CHAPTERS) {
+    for (const v of c.vocabulary) {
+      totalVocab += 1;
+      if (!v.malayalam || !v.malayalam.trim()) vocabMissingMalayalam += 1;
+      if (!v.hindi || !v.hindi.trim()) vocabMissingHindi += 1;
+    }
+  }
+  const placeholderDistractorCount = CLASS1_QUESTIONS.filter((q) =>
+    q.options.some((o) => BANNED_DISTRACTORS.includes(o.text.trim().toLowerCase())),
+  ).length;
+
   return {
+    activeGrades: [...ACTIVE_GRADES],
+    classes: CLASS_REGISTRY.length,
     subjects: CLASS1_SUBJECTS.length,
     books: SCERT_CLASS1_TEXTBOOKS.length,
     units: CLASS1_UNITS.length,
     chapters: CLASS1_CHAPTERS.length,
+    activities: CLASS1_ACTIVITIES.length,
     questions: CLASS1_QUESTIONS.length,
     termPapers: CLASS1_QUESTION_PAPERS.length,
+    totalVocab,
+    vocabMissingMalayalam,
+    vocabMissingHindi,
     chaptersWithFullMultilingualVocab: CLASS1_CHAPTERS.filter((c) => c.hasFullMultilingualVocab).length,
     chaptersMissingMalayalamVocab: CLASS1_CHAPTERS.filter((c) => !c.hasFullMultilingualVocab).length,
     convertedOpenEndedQuestions: CLASS1_QUESTIONS.filter((q) => q.wasConvertedFromOpenEnded).length,
+    placeholderDistractorCount,
+    schemaCollections: APPWRITE_CLASS1_SCHEMA.length,
   };
 }

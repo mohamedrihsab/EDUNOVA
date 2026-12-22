@@ -165,7 +165,7 @@ export const Class1AdminPanel: React.FC<Class1AdminPanelProps> = ({
         {([
           { id: 'mastery', label: 'Mastery & Overrides' },
           { id: 'qc', label: 'Curriculum QC (101)' },
-          ...(isSuperAdmin ? [{ id: 'schema', label: 'Appwrite Schema (9)' }] : []),
+          ...(isSuperAdmin ? [{ id: 'schema', label: `Appwrite Schema (${APPWRITE_CLASS1_SCHEMA.length})` }] : []),
           { id: 'audit', label: `Audit Logs (${auditLogs.length})` },
         ] as { id: ConsoleTab; label: string }[]).map((t) => (
           <button
