@@ -26,7 +26,7 @@ import {
 import { LESSONS } from '../data/lessons';
 import { CHAPTERS, CURRICULUM_EDITION_NOTICE, SCERT_FLAT_CHAPTERS } from '../data/curriculum';
 import { askAiTutor, fetchChapterPack, type ChapterPackPreview } from '../services/apiClient';
-import { normalizeForSpeech, selectPreferredIndianFemaleVoice } from '../utils/speechNormalizer';
+import { audioGuide } from '../services/audioGuideService';
 import { getChapterLearningFlow } from '../utils/learningFlow';
 import { ChapterVisualDiagram } from './ChapterVisualDiagram';
 import { InteractiveBlackboard } from './InteractiveBlackboard';
@@ -151,7 +151,7 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
   const [soundOn, setSoundOn] = useState(false); // user opt-in for voice synthesis
   const [teacherSide, setTeacherSide] = useState<'right' | 'left'>('right');
   const [fullscreenBoard, setFullscreenBoard] = useState(false);
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [teacherVoiceName, setTeacherVoiceName] = useState<string | null>(null);
   const [questionInput, setQuestionInput] = useState('');
   const [asking, setAsking] = useState(false);
   const [tutorError, setTutorError] = useState<string | null>(null);
@@ -223,49 +223,38 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
     };
   }, [lesson.chapterId]);
 
-  // Load browser speech synthesis voices
+  // Subscribe to centralized audioGuide voice detection for the active language
+  const speechLang = preferredLanguage === 'ml-IN' ? 'ml-IN' : preferredLanguage === 'hi-IN' ? 'hi-IN' : 'en-IN';
   useEffect(() => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const loadVoices = () => setVoices(window.speechSynthesis.getVoices());
-    loadVoices();
-    window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
-    return () => window.speechSynthesis.removeEventListener('voiceschanged', loadVoices);
-  }, []);
-
-  const activeVoice = useMemo(
-    () => selectPreferredIndianFemaleVoice(voices, preferredLanguage === 'ml-IN' ? 'ml-IN' : preferredLanguage === 'hi-IN' ? 'hi-IN' : 'en-IN'),
-    [voices, preferredLanguage],
-  );
+    const syncVoice = () => {
+      const info = audioGuide.getVoiceSupport(speechLang);
+      setTeacherVoiceName(info.voiceName);
+    };
+    syncVoice();
+    return audioGuide.subscribe(() => syncVoice());
+  }, [speechLang]);
 
   const speakText = useCallback(
     (raw: string) => {
-      if (!soundOn || !voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-      try {
-        window.speechSynthesis.cancel();
-        const normalized = normalizeForSpeech(raw);
-        const utter = new SpeechSynthesisUtterance(normalized);
-        utter.lang = preferredLanguage === 'ml-IN' ? 'ml-IN' : preferredLanguage === 'hi-IN' ? 'hi-IN' : 'en-IN';
-        utter.rate = speechRate;
-        if (activeVoice) utter.voice = activeVoice;
-        window.speechSynthesis.speak(utter);
-      } catch {
-        // fail gracefully to subtitle-only mode
-      }
+      if (!soundOn || !voiceEnabled) return;
+      audioGuide.speak(raw, speechLang, {
+        id: `classroom-${lesson.lessonId}-${currentBlock.id}`,
+        rate: speechRate,
+      });
     },
-    [soundOn, voiceEnabled, preferredLanguage, speechRate, activeVoice],
+    [soundOn, voiceEnabled, speechLang, lesson.lessonId, currentBlock.id, speechRate],
   );
 
-  // Stop speech on unmount or mute
+  // Stop classroom speech on unmount or mute
   useEffect(() => {
-    if (!soundOn && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+    const audioId = `classroom-${lesson.lessonId}-${currentBlock.id}`;
+    if (!soundOn) {
+      audioGuide.stop(audioId);
     }
     return () => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+      audioGuide.stop(audioId);
     };
-  }, [soundOn]);
+  }, [soundOn, lesson.lessonId, currentBlock.id]);
 
   // Speak when entering a new block if sound enabled
   useEffect(() => {
@@ -933,7 +922,7 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
               state={teacherState}
               isSpeaking={soundOn && isPlaying}
               languageLabel={preferredLanguage === 'ml-IN' ? 'മലയാളം' : preferredLanguage === 'hi-IN' ? 'हिन्दी' : 'en-IN'}
-              teacherVoiceName={activeVoice?.name || 'Browser voice fallback'}
+              teacherVoiceName={teacherVoiceName || 'Visual guide fallback'}
               reducedMotion={reducedMotion}
             />
 

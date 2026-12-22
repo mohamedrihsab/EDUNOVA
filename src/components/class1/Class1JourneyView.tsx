@@ -5,6 +5,8 @@ import {
   Play,
   Star,
   Volume2,
+  VolumeX,
+  BookOpenCheck,
   BookOpen,
   Monitor,
   Calculator,
@@ -20,7 +22,7 @@ import {
 } from '../../data/class1Canonical';
 import type { ChapterProgressRecord, Class1LockConfig } from '../../../api/_lib/class1ProgressStore';
 import { fetchClass1Progress } from '../../services/class1Api';
-import { audioGuide } from '../../services/audioGuideService';
+import { audioGuide, type AudioGuideState } from '../../services/audioGuideService';
 import { Class1ChapterPlayer } from './Class1ChapterPlayer';
 import type { LabSceneType } from '../../types/edunova';
 
@@ -58,6 +60,9 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
   const [lockedNotice, setLockedNotice] = useState<string | null>(null);
+  const [audioState, setAudioState] = useState<AudioGuideState>(() => audioGuide.getState());
+
+  useEffect(() => audioGuide.subscribe(setAudioState), []);
 
   const loadProgress = () => {
     setLoading(true);
@@ -129,20 +134,51 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-5 shrink-0">
-          <div className="text-center">
-            <div className="text-2xl font-bold font-mono-num text-amber-600 dark:text-amber-400 flex items-center justify-center gap-1">
-              <Star className="h-5 w-5 fill-amber-400 text-amber-500" />
-              {totalStars}
-            </div>
-            <div className="text-[11px] text-slate-500">Stars Earned</div>
+        <div className="flex flex-wrap items-center gap-4 shrink-0">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => audioGuide.toggleAutoRead()}
+              aria-pressed={audioState.autoRead}
+              className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+                audioState.autoRead
+                  ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200'
+                  : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <BookOpenCheck className="h-3.5 w-3.5" />
+              Auto-Read {audioState.autoRead ? 'On' : 'Off'}
+            </button>
+            <button
+              type="button"
+              onClick={() => audioGuide.toggleMuted()}
+              aria-pressed={audioState.muted}
+              aria-label={audioState.muted ? 'Unmute audio guide' : 'Mute audio guide'}
+              className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-lg border cursor-pointer shrink-0 ${
+                audioState.muted
+                  ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
+                  : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-200'
+              }`}
+            >
+              {audioState.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            </button>
           </div>
-          <div className="h-9 w-px bg-slate-200 dark:bg-slate-800" />
-          <div className="text-center">
-            <div className="text-2xl font-bold font-mono-num text-emerald-600 dark:text-emerald-400">
-              {masteredTotal} / 101
+          <div className="hidden sm:block h-9 w-px bg-slate-200 dark:bg-slate-800" />
+          <div className="flex items-center gap-5 shrink-0">
+            <div className="text-center">
+              <div className="text-2xl font-bold font-mono-num text-amber-600 dark:text-amber-400 flex items-center justify-center gap-1">
+                <Star className="h-5 w-5 fill-amber-400 text-amber-500" />
+                {totalStars}
+              </div>
+              <div className="text-[11px] text-slate-500">Stars Earned</div>
             </div>
-            <div className="text-[11px] text-slate-500">Chapters Mastered</div>
+            <div className="h-9 w-px bg-slate-200 dark:bg-slate-800" />
+            <div className="text-center">
+              <div className="text-2xl font-bold font-mono-num text-emerald-600 dark:text-emerald-400">
+                {masteredTotal} / 101
+              </div>
+              <div className="text-[11px] text-slate-500">Chapters Mastered</div>
+            </div>
           </div>
         </div>
       </div>
@@ -274,9 +310,27 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
                     </h3>
                     <div className="text-xs text-slate-500 dark:text-slate-400">{unit.theme}</div>
                   </div>
-                  <span className="text-xs font-mono-num font-semibold text-slate-600 dark:text-slate-300">
-                    {unitMastered}/{unitChapters.length} mastered
-                  </span>
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (audioState.muted) audioGuide.setMuted(false);
+                        audioGuide.speak(
+                          `${unit.title}. ${unit.theme || ''}`.trim(),
+                          unit.languageCode,
+                          { id: `c1-unit-${unit.id}`, dir: unit.dir },
+                        );
+                      }}
+                      aria-label={`Listen to ${unit.title}`}
+                      className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/40 text-xs font-semibold text-sky-800 dark:text-sky-200 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                      Listen
+                    </button>
+                    <span className="text-xs font-mono-num font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                      {unitMastered}/{unitChapters.length} mastered
+                    </span>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">

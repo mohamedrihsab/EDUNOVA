@@ -9,6 +9,7 @@ import {
   Palette,
   Eraser,
 } from 'lucide-react';
+import { audioGuide } from '../services/audioGuideService';
 
 interface StudioSolveProps {
   onSolve: (id: string) => void;
@@ -733,19 +734,9 @@ export const PhonicsWordStudio: React.FC<StudioSolveProps> = ({ onSolve }) => {
   const isReal = VALID_CVC.has(word);
 
   const speakWord = (w: string) => {
-    try {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(w);
-        u.lang = 'en-IN';
-        u.rate = 0.85;
-        window.speechSynthesis.speak(u);
-      }
-      setSpokenMsg(`Reading aloud: "${w}"`);
-      if (isReal) onSolve('studio-phonics');
-    } catch {
-      setSpokenMsg(`Word: "${w}"`);
-    }
+    audioGuide.speak(w, 'en-IN', { id: 'studio-phonics', rate: 0.85 });
+    setSpokenMsg(`Reading aloud: "${w}"`);
+    if (isReal) onSolve('studio-phonics');
   };
 
   const bWord = BILINGUAL_CARDS[langIdx];

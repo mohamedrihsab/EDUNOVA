@@ -18,6 +18,7 @@ import {
   Sun,
   Moon,
   LogIn,
+  LogOut,
   UserCheck,
 } from 'lucide-react';
 import { ASSETS, CHAPTERS } from './data/curriculum';
@@ -42,6 +43,7 @@ import { Lab3DView } from './components/Lab3DView';
 import { AssessmentView } from './components/AssessmentView';
 import { RevisionFlashcardsView } from './components/RevisionFlashcardsView';
 import { SignInModal } from './components/SignInModal';
+import { GlobalAudioDock } from './components/GlobalAudioDock';
 import {
   AchievementsView,
   NotesView,
@@ -715,23 +717,34 @@ export default function App() {
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setSignInOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {state.authUser ? (
-              <>
+          {state.authUser ? (
+            <>
+              <div
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0"
+                title={`Signed in as ${state.authUser.name}`}
+              >
                 <UserCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>{state.authUser.name.split(' ')[0]}</span>
-              </>
-            ) : (
-              <>
-                <LogIn className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-                <span>Sign In</span>
-              </>
-            )}
-          </button>
+              </div>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 dark:hover:border-rose-900 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Sign Out</span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSignInOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <LogIn className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+              <span>Sign In</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() =>
@@ -1093,6 +1106,8 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <GlobalAudioDock />
 
       <SignInModal
         open={signInOpen}

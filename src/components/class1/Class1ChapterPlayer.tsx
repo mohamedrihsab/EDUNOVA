@@ -20,6 +20,7 @@ import {
   getClass1SubjectById,
   getClass1UnitById,
   getNextChapterInSubject,
+  type AudioLangCode,
   type CanonicalChapter,
 } from '../../data/class1Canonical';
 import type { ChapterProgressRecord } from '../../../api/_lib/class1ProgressStore';
@@ -30,8 +31,9 @@ import {
   type Class1QuizQuestionDTO,
   type QuizSubmitResult,
 } from '../../services/class1Api';
-import { audioGuide } from '../../services/audioGuideService';
-import { AudioGuideBar } from '../AudioGuideBar';
+import { audioGuide, type AudioGuideState } from '../../services/audioGuideService';
+import { AudioGuideBar, type AudioLangOption } from '../AudioGuideBar';
+import { SentenceHighlightReader } from '../SentenceHighlightReader';
 import {
   ClockTimeStudio,
   IctDigitalLabStudio,
@@ -163,8 +165,10 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
   const [savingStep, setSavingStep] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Step 1 vocab flipper
+  // Step 1 vocab flipper & story language
   const [vocabIdx, setVocabIdx] = useState(0);
+  const [storyLang, setStoryLang] = useState<AudioLangCode>(chapter?.languageCode || 'en-IN');
+  const [audioState, setAudioState] = useState<AudioGuideState>(() => audioGuide.getState());
   // Step 3 play tracker
   const [playInteracted, setPlayInteracted] = useState(false);
   // Step 4 checklist
@@ -178,6 +182,8 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
   const [quizStartMs, setQuizStartMs] = useState(Date.now());
   const [submittingQuiz, setSubmittingQuiz] = useState(false);
 
+  useEffect(() => audioGuide.subscribe(setAudioState), []);
+
   useEffect(() => {
     if (initialProgress) setProgress(initialProgress);
   }, [initialProgress]);
@@ -185,12 +191,13 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
   useEffect(() => {
     setActiveStep(1);
     setVocabIdx(0);
+    setStoryLang(chapter?.languageCode || 'en-IN');
     setPlayInteracted(false);
     setCheckedPractice({});
     setAnswers({});
     setQuizResult(null);
     setErrorMsg(null);
-  }, [chapterId]);
+  }, [chapterId, chapter?.languageCode]);
 
   useEffect(() => {
     if (activeStep !== 5 || !chapter) return;
@@ -281,6 +288,33 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
   };
 
   const activeVocab = chapter.vocabulary[vocabIdx % Math.max(1, chapter.vocabulary.length)];
+  const hasBilingualStory =
+    chapter.languageCode !== 'en-IN' &&
+    Boolean(chapter.audioScriptLocal) &&
+    Boolean(chapter.audioScriptEn) &&
+    chapter.audioScriptLocal.trim() !== chapter.audioScriptEn.trim();
+  const storyLangOptions: AudioLangOption[] = hasBilingualStory
+    ? [
+        {
+          code: chapter.languageCode,
+          label: chapter.languageCode === 'ar-SA' ? 'AR' : chapter.languageCode === 'ml-IN' ? 'ML' : 'Local',
+          text: chapter.audioScriptLocal,
+          dir: chapter.dir,
+        },
+        {
+          code: 'en-IN',
+          label: 'EN',
+          text: chapter.audioScriptEn,
+          dir: 'ltr',
+        },
+      ]
+    : [];
+  const effectiveStoryLang: AudioLangCode = hasBilingualStory ? storyLang : chapter.languageCode;
+  const effectiveStoryDir: 'ltr' | 'rtl' = effectiveStoryLang === 'ar-SA' ? 'rtl' : 'ltr';
+  const effectiveStoryText =
+    effectiveStoryLang === 'en-IN'
+      ? chapter.audioScriptEn || chapter.audioScript
+      : chapter.audioScriptLocal || chapter.audioScript;
   const allAnswered =
     quizQuestions.length > 0 && quizQuestions.every((q) => Boolean(answers[q.id]));
 
@@ -379,20 +413,23 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
       {activeStep === 1 && (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 sm:p-7 space-y-6">
           <AudioGuideBar
-            text={chapter.audioScript}
-            lang={chapter.languageCode}
-            dir={chapter.dir}
+            id={`c1-story-${chapter.id}`}
+            text={effectiveStoryText}
+            lang={effectiveStoryLang}
+            dir={effectiveStoryDir}
             label="Listen to Chapter Story"
+            autoSpeak
+            langOptions={storyLangOptions}
+            onLangChange={(code) => setStoryLang(code)}
           />
 
-          <div dir={chapter.dir} className="space-y-3">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-              What We Are Learning Today
-            </h2>
-            <p className="text-base sm:text-lg text-slate-700 dark:text-slate-200 leading-relaxed">
-              {chapter.summary}
-            </p>
-          </div>
+          <SentenceHighlightReader
+            audioId={`c1-story-${chapter.id}`}
+            text={effectiveStoryText}
+            lang={effectiveStoryLang}
+            dir={effectiveStoryDir}
+            heading="What We Are Learning Today"
+          />
 
           {chapter.coreConcepts.length > 0 && (
             <div className="space-y-2.5">
@@ -400,58 +437,148 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                 Key Ideas (Tap any word to hear it)
               </div>
               <div className="flex flex-wrap gap-2">
-                {chapter.coreConcepts.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => audioGuide.speak(c, chapter.languageCode)}
-                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-sm font-medium text-indigo-900 dark:text-indigo-200 cursor-pointer hover:bg-indigo-100 dark:hover:bg-indigo-900/50"
-                  >
-                    <Volume2 className="h-3.5 w-3.5 text-indigo-600" />
-                    {c}
-                  </button>
-                ))}
+                {chapter.coreConcepts.map((c, idx) => {
+                  const conceptId = `c1-concept-${chapter.id}-${idx}`;
+                  const isPlayingConcept =
+                    audioState.speaking && !audioState.paused && audioState.activeId === conceptId;
+                  return (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => {
+                        if (audioState.muted) audioGuide.setMuted(false);
+                        audioGuide.speak(c, chapter.languageCode, { id: conceptId, dir: chapter.dir });
+                      }}
+                      className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-xl border text-sm font-medium cursor-pointer transition-colors ${
+                        isPlayingConcept
+                          ? 'border-sky-600 bg-sky-600 text-white'
+                          : 'border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/50'
+                      }`}
+                    >
+                      <Volume2 className={`h-3.5 w-3.5 ${isPlayingConcept ? 'text-white' : 'text-indigo-600'}`} />
+                      {c}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
 
           {activeVocab && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 p-5 space-y-3">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                <span>Picture Word Card {vocabIdx + 1} of {chapter.vocabulary.length}</span>
+                <span className="font-mono-num">
+                  Picture Word Card {vocabIdx + 1} of {chapter.vocabulary.length}
+                </span>
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => setVocabIdx((i) => (i - 1 + chapter.vocabulary.length) % chapter.vocabulary.length)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] cursor-pointer"
+                    onClick={() => {
+                      const nextIdx = (vocabIdx - 1 + chapter.vocabulary.length) % chapter.vocabulary.length;
+                      setVocabIdx(nextIdx);
+                      const v = chapter.vocabulary[nextIdx];
+                      if (v) audioGuide.speak(`${v.term}. ${v.meaning}`, chapter.languageCode, { id: `c1-vocab-${chapter.id}-${nextIdx}`, dir: chapter.dir, autoTriggered: true });
+                    }}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] cursor-pointer font-semibold"
                   >
                     Prev
                   </button>
                   <button
                     type="button"
-                    onClick={() => setVocabIdx((i) => (i + 1) % chapter.vocabulary.length)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] cursor-pointer"
+                    onClick={() => {
+                      const nextIdx = (vocabIdx + 1) % chapter.vocabulary.length;
+                      setVocabIdx(nextIdx);
+                      const v = chapter.vocabulary[nextIdx];
+                      if (v) audioGuide.speak(`${v.term}. ${v.meaning}`, chapter.languageCode, { id: `c1-vocab-${chapter.id}-${nextIdx}`, dir: chapter.dir, autoTriggered: true });
+                    }}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] cursor-pointer font-semibold"
                   >
                     Next Word
                   </button>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div dir={chapter.dir} className="space-y-1">
-                  <div className="text-2xl font-bold text-slate-900 dark:text-white">{activeVocab.term}</div>
+
+              <div
+                className={`rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+                  audioState.speaking && audioState.activeId === `c1-vocab-${chapter.id}-${vocabIdx}`
+                    ? 'border-sky-500 bg-sky-50/80 dark:bg-sky-950/40'
+                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30]'
+                }`}
+              >
+                <div dir={chapter.dir} className="space-y-2 min-w-0 flex-1">
+                  <div className={`text-2xl font-bold text-slate-900 dark:text-white ${chapter.dir === 'rtl' ? 'font-["Noto_Naskh_Arabic",serif]' : ''}`}>
+                    {activeVocab.term}
+                  </div>
                   <div className="text-sm text-slate-600 dark:text-slate-300">{activeVocab.meaning}</div>
                   {(activeVocab.malayalam || activeVocab.hindi) && (
-                    <div className="text-xs text-sky-700 dark:text-sky-400">
-                      {[activeVocab.malayalam, activeVocab.hindi].filter(Boolean).join(' · ')}
+                    <div dir="ltr" className="flex flex-wrap items-center gap-2 pt-1">
+                      {activeVocab.malayalam && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (audioState.muted) audioGuide.setMuted(false);
+                            audioGuide.speak(activeVocab.malayalam!, 'ml-IN', {
+                              id: `c1-vocab-ml-${chapter.id}-${vocabIdx}`,
+                            });
+                          }}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/40 text-xs font-medium text-sky-900 dark:text-sky-200 cursor-pointer font-['Noto_Sans_Malayalam',sans-serif]"
+                        >
+                          <Volume2 className="h-3 w-3 text-sky-600" />
+                          <span>ML: {activeVocab.malayalam}</span>
+                        </button>
+                      )}
+                      {activeVocab.hindi && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (audioState.muted) audioGuide.setMuted(false);
+                            audioGuide.speak(activeVocab.hindi!, 'hi-IN', {
+                              id: `c1-vocab-hi-${chapter.id}-${vocabIdx}`,
+                            });
+                          }}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-orange-200 dark:border-orange-800 bg-orange-50/70 dark:bg-orange-950/40 text-xs font-medium text-orange-900 dark:text-orange-200 cursor-pointer font-['Noto_Sans_Devanagari',sans-serif]"
+                        >
+                          <Volume2 className="h-3 w-3 text-orange-600" />
+                          <span>HI: {activeVocab.hindi}</span>
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
                 <AudioGuideBar
+                  id={`c1-vocab-${chapter.id}-${vocabIdx}`}
                   text={`${activeVocab.term}. ${activeVocab.meaning}`}
                   lang={chapter.languageCode}
+                  dir={chapter.dir}
                   compact
                 />
               </div>
+
+              {chapter.vocabulary.length > 1 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {chapter.vocabulary.slice(0, 12).map((v, i) => (
+                    <button
+                      key={`${v.term}-${i}`}
+                      type="button"
+                      onClick={() => {
+                        setVocabIdx(i);
+                        if (audioState.muted) audioGuide.setMuted(false);
+                        audioGuide.speak(v.term, chapter.languageCode, {
+                          id: `c1-vocab-${chapter.id}-${i}`,
+                          dir: chapter.dir,
+                        });
+                      }}
+                      className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
+                        i === vocabIdx
+                          ? 'border-indigo-600 bg-indigo-600 text-white'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-700 dark:text-slate-300 hover:border-indigo-400'
+                      }`}
+                    >
+                      {v.term}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -473,9 +600,11 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
       {activeStep === 2 && (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 sm:p-7 space-y-6">
           <AudioGuideBar
+            id={`c1-step2-${chapter.id}`}
             text={`Let us explore ${chapter.title} visually. Open the ${chapter.recommendedScene3dLabel} to turn and inspect the 3D model, then read the learning goals below.`}
             lang="en-IN"
             label="Listen to Visual Guide"
+            autoSpeak
           />
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
@@ -537,9 +666,11 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
       {activeStep === 3 && (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 sm:p-7 space-y-5">
           <AudioGuideBar
+            id={`c1-step3-${chapter.id}`}
             text={`Time to play! Use the ${chapter.recommendedToolLabel} below to practice ${chapter.title} with your hands.`}
             lang="en-IN"
             label="Listen to Game Instructions"
+            autoSpeak
           />
 
           {chapter.recommendedToolId === 'clock' && (
@@ -642,9 +773,11 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
       {activeStep === 4 && (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 sm:p-7 space-y-5">
           <AudioGuideBar
+            id={`c1-step4-${chapter.id}`}
             text={`Tap each practice activity as you finish it with your parent or teacher. Then unlock the Master Quiz!`}
             lang="en-IN"
             label="Listen to Practice Checklist"
+            autoSpeak
           />
 
           <div className="space-y-2.5">
@@ -673,7 +806,13 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                       {act}
                     </span>
                   </label>
-                  <AudioGuideBar text={act} lang={chapter.languageCode} compact />
+                  <AudioGuideBar
+                    id={`c1-practice-${chapter.id}-${idx}`}
+                    text={act}
+                    lang={chapter.languageCode}
+                    dir={chapter.dir}
+                    compact
+                  />
                 </div>
               );
             })}
@@ -727,28 +866,42 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
               {quizQuestions.map((q, idx) => {
                 const picked = answers[q.id];
                 const bd = quizResult?.breakdown.find((b) => b.questionId === q.id);
+                const qAudioId = `c1-quiz-${q.id}`;
+                const isReadingQuestion =
+                  audioState.speaking && !audioState.paused && audioState.activeId === qAudioId;
                 return (
                   <div
                     key={q.id}
-                    className={`rounded-xl border p-4 sm:p-5 space-y-3 ${
+                    className={`rounded-xl border p-4 sm:p-5 space-y-3 transition-colors ${
                       bd
                         ? bd.isCorrect
                           ? 'border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/20'
                           : 'border-amber-500 bg-amber-50/40 dark:bg-amber-950/20'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40'
+                        : isReadingQuestion
+                          ? 'border-sky-500 bg-sky-50/60 dark:bg-sky-950/30'
+                          : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40'
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+                      <div dir={chapter.dir} className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
                         {idx + 1}. {q.prompt}
                       </div>
-                      <AudioGuideBar text={q.audioPrompt} lang={chapter.languageCode} compact />
+                      <AudioGuideBar
+                        id={qAudioId}
+                        text={q.audioPrompt}
+                        lang={chapter.languageCode}
+                        dir={chapter.dir}
+                        compact
+                      />
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       {q.options.map((opt) => {
                         const isSel = picked === opt.id;
                         const isCorrectOpt = bd && opt.id === bd.correctOptionId;
+                        const optAudioId = `c1-quiz-opt-${q.id}-${opt.id}`;
+                        const isReadingOpt =
+                          audioState.speaking && !audioState.paused && audioState.activeId === optAudioId;
                         let cls =
                           'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-800 dark:text-slate-200 hover:border-indigo-400';
                         if (isCorrectOpt) {
@@ -759,18 +912,40 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                             'border-amber-500 bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200';
                         } else if (isSel) {
                           cls = 'border-indigo-600 bg-indigo-600 text-white font-semibold';
+                        } else if (isReadingOpt) {
+                          cls = 'border-sky-500 bg-sky-50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-100 font-semibold';
                         }
 
                         return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            disabled={Boolean(quizResult)}
-                            onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: opt.id }))}
-                            className={`min-h-[48px] text-left px-4 py-2.5 rounded-xl border text-sm transition-colors cursor-pointer disabled:cursor-default ${cls}`}
-                          >
-                            {opt.text}
-                          </button>
+                          <div key={opt.id} className="flex items-stretch gap-1.5">
+                            <button
+                              type="button"
+                              disabled={Boolean(quizResult)}
+                              onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: opt.id }))}
+                              dir={chapter.dir}
+                              className={`flex-1 min-h-[48px] text-start px-4 py-2.5 rounded-xl border text-sm transition-colors cursor-pointer disabled:cursor-default ${cls}`}
+                            >
+                              {opt.text}
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Listen to option ${opt.text}`}
+                              onClick={() => {
+                                if (audioState.muted) audioGuide.setMuted(false);
+                                audioGuide.speak(opt.text, chapter.languageCode, {
+                                  id: optAudioId,
+                                  dir: chapter.dir,
+                                });
+                              }}
+                              className={`min-h-[48px] w-11 rounded-xl border flex items-center justify-center cursor-pointer shrink-0 transition-colors ${
+                                isReadingOpt
+                                  ? 'border-sky-600 bg-sky-600 text-white'
+                                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40'
+                              }`}
+                            >
+                              <Volume2 className="h-4 w-4" />
+                            </button>
+                          </div>
                         );
                       })}
                     </div>
