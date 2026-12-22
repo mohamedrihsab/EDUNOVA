@@ -11,12 +11,36 @@ import {
   Sparkles,
   Gamepad2,
   Hash,
+  Clock,
+  Coins,
+  Shapes,
+  Triangle,
+  Volume2,
+  Monitor,
+  Leaf,
+  MapPin,
+  Layers,
 } from 'lucide-react';
-import { CHAPTERS, SUBJECTS } from '../data/curriculum';
+import { CHAPTERS, SCERT_CLASS1_TEXTBOOKS, SUBJECTS } from '../data/curriculum';
 import { FractionBuilder } from './FractionBuilder';
 import { MathDisplay } from './MathDisplay';
 import { PlayAndLearnPad } from './PlayAndLearnPad';
-import type { StudioToolType } from '../types/edunova';
+import {
+  UnitInteractiveLab,
+  normalizeChapterUnit,
+  normalizeScertUnit,
+} from './UnitInteractiveLab';
+import {
+  AnglesProtractorStudio,
+  ClockTimeStudio,
+  IctDigitalLabStudio,
+  MapExplorerStudio,
+  MoneyCoinsStudio,
+  NatureSorterStudio,
+  PatternsSymmetryStudio,
+  PhonicsWordStudio,
+} from './ExtraInteractiveStudios';
+import type { LabSceneType, StudioToolType } from '../types/edunova';
 
 interface InteractiveStudioViewProps {
   initialTool?: StudioToolType;
@@ -27,6 +51,7 @@ interface InteractiveStudioViewProps {
   onCompletePlayChapter?: (chapterId: string) => void;
   solvedChallenges: string[];
   onSolveChallenge: (challengeId: string) => void;
+  onNavigateTo3D?: (sceneId: LabSceneType) => void;
 }
 
 // ── 1. DECIMAL PLACE-VALUE GRID & RUPEE SHOP ──
@@ -883,6 +908,133 @@ const PlayAndLearnStudio: React.FC<{
   );
 };
 
+// ── 7. UNIT-WISE INTERACTIVE LAB HUB (ALL 43 SCERT CLASS 1 UNITS + ALL GRADE CHAPTER UNITS) ──
+const UnitWiseHubStudio: React.FC<{
+  studentGrade: number;
+  canSwitchGrade: boolean;
+  onOpenStudio: (toolId: StudioToolType) => void;
+  onOpen3D?: (sceneId: LabSceneType) => void;
+  onSolve: (id: string) => void;
+}> = ({ studentGrade, canSwitchGrade, onOpenStudio, onOpen3D, onSolve }) => {
+  const [showAllGrades, setShowAllGrades] = useState(false);
+  const [bookFilter, setBookFilter] = useState<string>('all');
+  const allowAll = canSwitchGrade && showAllGrades;
+
+  const allUnits = useMemo(() => {
+    const scertUnits =
+      studentGrade === 1 || allowAll
+        ? SCERT_CLASS1_TEXTBOOKS.flatMap((book) =>
+            book.units.map((u) =>
+              normalizeScertUnit(u, book.bookTitle, book.subject, 1),
+            ),
+          )
+        : [];
+    const chapterUnits = CHAPTERS.filter((c) => allowAll || c.grade === studentGrade).map((c) => {
+      const subjName = SUBJECTS.find((s) => s.id === c.subjectId)?.name || 'Subject';
+      return normalizeChapterUnit(c, subjName);
+    });
+    return [...scertUnits, ...chapterUnits];
+  }, [studentGrade, allowAll]);
+
+  const subjectKeys = useMemo(
+    () => ['all', ...Array.from(new Set(allUnits.map((u) => u.subject)))],
+    [allUnits],
+  );
+
+  const filteredUnits = useMemo(
+    () => (bookFilter === 'all' ? allUnits : allUnits.filter((u) => u.subject === bookFilter)),
+    [allUnits, bookFilter],
+  );
+
+  const [selectedKey, setSelectedKey] = useState(filteredUnits[0]?.unitKey || '');
+  const activeUnit =
+    filteredUnits.find((u) => u.unitKey === selectedKey) || filteredUnits[0];
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              Unit-Wise Interactive Learning Hub — {allowAll ? 'All Classes' : `Class ${studentGrade}`}
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Every single textbook unit and chapter has interactive flip cards, a tap-to-match game, unit quiz, hands-on checklist, and 3D lab launcher ({filteredUnits.length} units).
+            </p>
+          </div>
+          {canSwitchGrade && (
+            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showAllGrades}
+                onChange={(e) => {
+                  setShowAllGrades(e.target.checked);
+                  setBookFilter('all');
+                }}
+                className="accent-indigo-600"
+              />
+              Show all classes
+            </label>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-1.5 text-xs">
+          {subjectKeys.map((sk) => (
+            <button
+              key={sk}
+              type="button"
+              onClick={() => setBookFilter(sk)}
+              className={`px-3 py-1.5 rounded-lg border font-medium cursor-pointer ${
+                bookFilter === sk
+                  ? 'bg-indigo-600 border-indigo-600 text-white'
+                  : 'border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+              }`}
+            >
+              {sk === 'all' ? `All Subjects (${allUnits.length})` : sk}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
+          {filteredUnits.map((u) => {
+            const active = activeUnit?.unitKey === u.unitKey;
+            return (
+              <button
+                key={u.unitKey}
+                type="button"
+                onClick={() => setSelectedKey(u.unitKey)}
+                className={`text-left px-3 py-2.5 rounded-lg border text-xs transition-colors cursor-pointer ${
+                  active
+                    ? 'border-indigo-600 bg-indigo-600 text-white'
+                    : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 text-slate-800 dark:text-slate-200 hover:border-indigo-400'
+                }`}
+              >
+                <div className={`text-[10px] font-semibold ${active ? 'text-indigo-100' : 'text-slate-500'}`}>
+                  Class {u.grade} · {u.subject}
+                </div>
+                <div className="font-semibold truncate">{u.title}</div>
+                <div className={`text-[10px] truncate mt-0.5 ${active ? 'text-indigo-100' : 'text-slate-400'}`}>
+                  {u.subtitle}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {activeUnit && (
+        <UnitInteractiveLab
+          key={activeUnit.unitKey}
+          unit={activeUnit}
+          onOpenStudio={onOpenStudio}
+          onOpen3D={onOpen3D}
+          onSolved={onSolve}
+        />
+      )}
+    </div>
+  );
+};
+
 export const InteractiveStudioView: React.FC<InteractiveStudioViewProps> = ({
   initialTool,
   initialChapterId,
@@ -892,29 +1044,47 @@ export const InteractiveStudioView: React.FC<InteractiveStudioViewProps> = ({
   onCompletePlayChapter,
   solvedChallenges,
   onSolveChallenge,
+  onNavigateTo3D,
 }) => {
-  const defaultToolForGrade: StudioToolType = studentGrade <= 3 ? 'play' : 'fractions';
+  const defaultToolForGrade: StudioToolType = studentGrade <= 3 ? 'units' : 'fractions';
   const [tool, setTool] = useState<StudioToolType>(initialTool || defaultToolForGrade);
   const [showAllTools, setShowAllTools] = useState(false);
+  const [subjectFilter, setSubjectFilter] = useState<string>('All');
 
   useEffect(() => {
-    setTool(initialTool || (studentGrade <= 3 ? 'play' : 'fractions'));
+    setTool(initialTool || (studentGrade <= 3 ? 'units' : 'fractions'));
   }, [initialTool, studentGrade]);
 
-  const allTools: { id: StudioToolType; label: string; icon: typeof Calculator; grades: number[] }[] = [
-    { id: 'play', label: `Play & Learn (Class ${studentGrade})`, icon: Gamepad2, grades: [1, 2, 3, 6] },
-    { id: 'numbers', label: 'Number Line & Bundles', icon: Hash, grades: [1, 2, 3] },
-    { id: 'fractions', label: 'Fraction Builder', icon: Calculator, grades: [6] },
-    { id: 'decimals', label: 'Decimals & Shop', icon: Grid3X3, grades: [6] },
-    { id: 'area', label: 'Perimeter & Area', icon: Ruler, grades: [6] },
-    { id: 'compass', label: 'Compass Map Lab', icon: Compass, grades: [2, 3, 6] },
-    { id: 'grammar', label: 'Grammar & Plant', icon: BookOpen, grades: [1, 2, 3, 6] },
+  const allTools: { id: StudioToolType; label: string; subject: string; icon: typeof Calculator; grades: number[] }[] = [
+    { id: 'units', label: 'Unit-Wise Interactive Lab', subject: 'All', icon: Layers, grades: [1, 2, 3, 6] },
+    { id: 'play', label: `Play & Learn (Class ${studentGrade})`, subject: 'All', icon: Gamepad2, grades: [1, 2, 3, 6] },
+    { id: 'numbers', label: 'Number Line & Bundles', subject: 'Mathematics', icon: Hash, grades: [1, 2, 3] },
+    { id: 'clock', label: 'Clock & Time Lab', subject: 'Mathematics', icon: Clock, grades: [1, 2, 3, 6] },
+    { id: 'money', label: 'Money & Coins Shop', subject: 'Mathematics', icon: Coins, grades: [1, 2, 3, 6] },
+    { id: 'patterns', label: 'Patterns & Symmetry', subject: 'Mathematics', icon: Shapes, grades: [1, 2, 3, 6] },
+    { id: 'angles', label: 'Angles & Protractor', subject: 'Mathematics', icon: Triangle, grades: [2, 3, 6] },
+    { id: 'fractions', label: 'Fraction Builder', subject: 'Mathematics', icon: Calculator, grades: [3, 6] },
+    { id: 'decimals', label: 'Decimals & Shop', subject: 'Mathematics', icon: Grid3X3, grades: [6] },
+    { id: 'area', label: 'Perimeter & Area', subject: 'Mathematics', icon: Ruler, grades: [6] },
+    { id: 'phonics', label: 'Phonics & Word Bridge', subject: 'Languages', icon: Volume2, grades: [1, 2, 3, 6] },
+    { id: 'grammar', label: 'Grammar & Plant', subject: 'Languages', icon: BookOpen, grades: [1, 2, 3, 6] },
+    { id: 'ict', label: 'ICT & Paint Lab', subject: 'ICT', icon: Monitor, grades: [1, 2, 3, 6] },
+    { id: 'nature', label: 'Living & Matter Sorter', subject: 'Science', icon: Leaf, grades: [1, 2, 3, 6] },
+    { id: 'map', label: 'Kerala & India Map', subject: 'Social Science', icon: MapPin, grades: [2, 3, 6] },
+    { id: 'compass', label: 'Compass Map Lab', subject: 'Social Science', icon: Compass, grades: [2, 3, 6] },
   ];
 
-  const tools =
+  const gradeTools =
     canSwitchGrade && showAllTools
       ? allTools
       : allTools.filter((t) => t.grades.includes(studentGrade) || t.id === tool);
+
+  const tools =
+    subjectFilter === 'All'
+      ? gradeTools
+      : gradeTools.filter((t) => t.subject === 'All' || t.subject === subjectFilter || t.id === tool);
+
+  const subjectFilters = ['All', 'Mathematics', 'Science', 'Languages', 'Social Science', 'ICT'];
 
   return (
     <div className="space-y-5 animate-fade-up">
@@ -924,7 +1094,7 @@ export const InteractiveStudioView: React.FC<InteractiveStudioViewProps> = ({
             Interactive Learning Studio · Class {studentGrade}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Hands-on math, visual concept games, Play &amp; Learn arenas, and grammar labs matched to Class {studentGrade}.
+            {allTools.length} interactive learning labs covering every unit, math manipulatives, science sorters, languages, ICT, and maps.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-4">
@@ -946,6 +1116,24 @@ export const InteractiveStudioView: React.FC<InteractiveStudioViewProps> = ({
         </div>
       </div>
 
+      {/* Subject filter */}
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        {subjectFilters.map((sf) => (
+          <button
+            key={sf}
+            type="button"
+            onClick={() => setSubjectFilter(sf)}
+            className={`px-3 py-1.5 rounded-lg border font-medium cursor-pointer transition-colors ${
+              subjectFilter === sf
+                ? 'bg-indigo-600 border-indigo-600 text-white'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-600 dark:text-slate-300 hover:border-indigo-400'
+            }`}
+          >
+            {sf === 'All' ? `All Subjects (${gradeTools.length})` : sf}
+          </button>
+        ))}
+      </div>
+
       {/* Segmented Tool Switcher */}
       <div className="flex flex-wrap gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 w-fit">
         {tools.map((t) => {
@@ -955,7 +1143,7 @@ export const InteractiveStudioView: React.FC<InteractiveStudioViewProps> = ({
               key={t.id}
               type="button"
               onClick={() => setTool(t.id)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 tool === t.id
                   ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -968,6 +1156,15 @@ export const InteractiveStudioView: React.FC<InteractiveStudioViewProps> = ({
         })}
       </div>
 
+      {tool === 'units' && (
+        <UnitWiseHubStudio
+          studentGrade={studentGrade}
+          canSwitchGrade={canSwitchGrade}
+          onOpenStudio={(tId) => setTool(tId)}
+          onOpen3D={onNavigateTo3D}
+          onSolve={onSolveChallenge}
+        />
+      )}
       {tool === 'play' && (
         <PlayAndLearnStudio
           studentGrade={studentGrade}
@@ -980,11 +1177,19 @@ export const InteractiveStudioView: React.FC<InteractiveStudioViewProps> = ({
       {tool === 'numbers' && (
         <NumberLineAndBundlesStudio studentGrade={studentGrade} onSolve={onSolveChallenge} />
       )}
+      {tool === 'clock' && <ClockTimeStudio onSolve={onSolveChallenge} />}
+      {tool === 'money' && <MoneyCoinsStudio onSolve={onSolveChallenge} />}
+      {tool === 'patterns' && <PatternsSymmetryStudio onSolve={onSolveChallenge} />}
+      {tool === 'angles' && <AnglesProtractorStudio onSolve={onSolveChallenge} />}
       {tool === 'fractions' && (
         <FractionBuilder onCompleteSuccess={() => onSolveChallenge('frac-builder')} />
       )}
       {tool === 'decimals' && <DecimalStudio onSolve={onSolveChallenge} />}
       {tool === 'area' && <AreaStudio onSolve={onSolveChallenge} />}
+      {tool === 'phonics' && <PhonicsWordStudio onSolve={onSolveChallenge} />}
+      {tool === 'ict' && <IctDigitalLabStudio onSolve={onSolveChallenge} />}
+      {tool === 'nature' && <NatureSorterStudio onSolve={onSolveChallenge} />}
+      {tool === 'map' && <MapExplorerStudio onSolve={onSolveChallenge} />}
       {tool === 'compass' && <CompassStudio onSolve={onSolveChallenge} />}
       {tool === 'grammar' && <GrammarAndPlantStudio onSolve={onSolveChallenge} />}
     </div>

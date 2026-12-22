@@ -16,6 +16,7 @@ import type {
   LearningPlanTask,
   StudentProfile,
 } from '../types/edunova';
+import { Class1AdminPanel } from './class1/Class1AdminPanel';
 
 interface SupervisorDashboardProps {
   students: StudentProfile[];
@@ -360,6 +361,19 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
           </tbody>
         </table>
       </div>
+      {/* Enterprise Class 1 Mastery Matrix, Unlock Overrides & QC Console */}
+      {student.grade === 1 && (
+        <section className="space-y-2 pt-2">
+          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            SCERT Class 1 Mastery &amp; Override Console
+          </div>
+          <Class1AdminPanel
+            studentId={student.id}
+            studentName={student.name}
+            isSuperAdmin={false}
+          />
+        </section>
+      )}
     </div>
   );
 };

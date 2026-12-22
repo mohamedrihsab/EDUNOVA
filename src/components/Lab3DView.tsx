@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Play, Pause, RotateCcw, Eye, ChevronDown, ChevronUp, Power, Info } from 'lucide-react';
 import { MathDisplay } from './MathDisplay';
+import { buildExtraLabScene, type ExtraSceneParams } from './extraLabScenes';
 
 import type { LabSceneType } from '../types/edunova';
 
@@ -83,6 +84,86 @@ const SCENES: { id: LabSceneId; label: string; subject: string; grades: number[]
     grades: [3, 6],
     note: 'Compare exact equal lengths of 1 whole, 1/2, 1/3, 1/4, 1/6, and 1/8 stacked in 3D space.',
     twoDFallback: 'Two 1/4 blocks equal one 1/2 block; four 1/8 blocks also equal one 1/2 block.',
+  },
+  {
+    id: 'abacus3d',
+    label: '3D Counting Abacus',
+    subject: 'Mathematics',
+    grades: [1, 2, 3],
+    note: 'Slide Hundreds, Tens, and Ones beads across the wooden abacus frame to build numbers.',
+    twoDFallback: 'Each row holds 9 beads: top rod = Hundreds (100), middle = Tens (10), bottom = Ones (1).',
+  },
+  {
+    id: 'clock3d',
+    label: '3D Analog Clock',
+    subject: 'Mathematics',
+    grades: [1, 2, 3, 6],
+    note: 'Rotate the 3D brass-and-enamel wall clock and move Hour & Minute hands smoothly.',
+    twoDFallback: 'The short hand marks hours (1–12) and the long hand marks minutes (each mark = 5 minutes).',
+  },
+  {
+    id: 'placevalue3d',
+    label: 'Base-10 Blocks',
+    subject: 'Mathematics',
+    grades: [2, 3, 6],
+    note: 'Visualize Hundreds flats, Tens rods, and Ones cubes dynamically stacked in 3D.',
+    twoDFallback: '10 Ones cubes make 1 Ten rod; 10 Ten rods make 1 Hundred flat.',
+  },
+  {
+    id: 'states_of_matter',
+    label: 'States of Matter',
+    subject: 'Science',
+    grades: [2, 3, 6],
+    note: 'Compare Solid crystal lattice, Liquid swirling particles, and Gas bouncing spheres with temperature.',
+    twoDFallback: 'Solids vibrate in fixed spots, liquids slide past each other, and gases fly freely.',
+  },
+  {
+    id: 'magnet_poles',
+    label: 'Magnet Field 3D',
+    subject: 'Science',
+    grades: [6],
+    note: 'Toggle between Opposite Poles (Attract) and Like Poles (Repel) to observe 3D field lines.',
+    twoDFallback: 'Opposite poles (N–S) attract with curving field lines; like poles (N–N) push apart.',
+  },
+  {
+    id: 'cell3d',
+    label: 'Plant Cell Cutaway',
+    subject: 'Science',
+    grades: [6],
+    note: 'Inspect the cell wall, cytoplasm, nucleus, central vacuole, chloroplasts, and mitochondria.',
+    twoDFallback: 'Plant cells have a rigid outer cell wall, chloroplasts for photosynthesis, and a large central vacuole.',
+  },
+  {
+    id: 'landforms3d',
+    label: 'Kerala Landforms',
+    subject: 'Social Science',
+    grades: [2, 3, 6],
+    note: 'Miniature diorama from the Western Ghats mountain peaks and plateau down to coastal backwaters.',
+    twoDFallback: 'Rivers flow from high mountains across plains and valleys into seas and oceans.',
+  },
+  {
+    id: 'globe_lat_lon',
+    label: 'Latitude Globe 3D',
+    subject: 'Social Science',
+    grades: [3, 6],
+    note: 'Tilted classroom globe highlighting the Equator (red) and Tropics of Cancer & Capricorn (gold).',
+    twoDFallback: 'Imaginary lines of latitude measure distance north or south of the Equator (0°).',
+  },
+  {
+    id: 'computer_3d',
+    label: 'Computer Workstation',
+    subject: 'ICT',
+    grades: [1, 2, 3, 6],
+    note: 'Explore the Monitor, CPU Tower, Keyboard, and Mouse in 3D — highlight each part below.',
+    twoDFallback: 'Keyboard and Mouse are input devices, CPU processes data, and the Monitor shows output.',
+  },
+  {
+    id: 'prism_light',
+    label: 'Light & Glass Prism',
+    subject: 'Science',
+    grades: [6],
+    note: 'White sunlight splits into the 7 rainbow spectrum colours (VIBGYOR) passing through glass.',
+    twoDFallback: 'Dispersion separates white light into Violet, Indigo, Blue, Green, Yellow, Orange, and Red.',
   },
 ];
 
@@ -166,6 +247,7 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
     studentGrade === 1 ? 'plant' : studentGrade <= 3 ? 'water_cycle' : 'solar';
   const [sceneId, setSceneId] = useState<LabSceneId>(initialScene || defaultSceneForGrade);
   const [showAllScenes, setShowAllScenes] = useState(false);
+  const [subjectFilter, setSubjectFilter] = useState<string>('All');
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(1.0);
   const [show2D, setShow2D] = useState(false);
@@ -184,11 +266,27 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
   const [circuitClosed, setCircuitClosed] = useState(true);
   const [selectedPlanetIdx, setSelectedPlanetIdx] = useState(2); // Earth
 
+  // Extra scenes parameters
+  const [abacusH, setAbacusH] = useState(2);
+  const [abacusT, setAbacusT] = useState(4);
+  const [abacusO, setAbacusO] = useState(6);
+  const [clockH, setClockH] = useState(3);
+  const [clockM, setClockM] = useState(15);
+  const [pvH, setPvH] = useState(2);
+  const [pvT, setPvT] = useState(3);
+  const [pvO, setPvO] = useState(5);
+  const [matterTemp, setMatterTemp] = useState(25);
+  const [magnetAttract, setMagnetAttract] = useState(true);
+  const [computerPart, setComputerPart] = useState<ExtraSceneParams['computerPart']>('all');
+
   const mountRef = useRef<HTMLDivElement | null>(null);
   const playingRef = useRef(playing);
   const speedRef = useRef(speed);
   const circuitClosedRef = useRef(circuitClosed);
   const solidRef = useRef({ solidType, dimA, dimB, dimC });
+  const extraParamsRef = useRef<ExtraSceneParams>({
+    abacusH, abacusT, abacusO, clockH, clockM, pvH, pvT, pvO, matterTemp, magnetAttract, computerPart,
+  });
   const resetCamRef = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -203,6 +301,11 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
   useEffect(() => {
     solidRef.current = { solidType, dimA, dimB, dimC };
   }, [solidType, dimA, dimB, dimC]);
+  useEffect(() => {
+    extraParamsRef.current = {
+      abacusH, abacusT, abacusO, clockH, clockM, pvH, pvT, pvO, matterTemp, magnetAttract, computerPart,
+    };
+  }, [abacusH, abacusT, abacusO, clockH, clockM, pvH, pvT, pvO, matterTemp, magnetAttract, computerPart]);
 
   useEffect(() => {
     onSceneExplored?.(sceneId);
@@ -260,7 +363,24 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
       controls.update();
     };
 
-    if (sceneId === 'solar') {
+    const handledByExtra = buildExtraLabScene(sceneId, {
+      scene,
+      camera,
+      isSoftwareGl,
+      maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
+      disposables,
+      updaters,
+      setCam,
+      setResetCam: (fn) => {
+        resetCamRef.current = fn;
+      },
+      getParams: () => extraParamsRef.current,
+      createEarthTexture,
+    });
+
+    if (handledByExtra) {
+      // Scene initialized by modular extraLabScenes.ts
+    } else if (sceneId === 'solar') {
       scene.background = new THREE.Color('#070B18');
       setCam(0, 12, 22, 0, 0, 0);
       resetCamRef.current = () => setCam(0, 12, 22, 0, 0, 0);
@@ -900,10 +1020,17 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
     };
   })();
 
-  const visibleScenes =
+  const gradeScopedScenes =
     canSwitchGrade && showAllScenes
       ? SCENES
       : SCENES.filter((s) => s.grades.includes(studentGrade) || s.id === sceneId);
+
+  const visibleScenes =
+    subjectFilter === 'All'
+      ? gradeScopedScenes
+      : gradeScopedScenes.filter((s) => s.subject === subjectFilter || s.id === sceneId);
+
+  const subjectOptions = ['All', 'Mathematics', 'Science', 'Social Science', 'ICT'];
 
   return (
     <div className="space-y-4 animate-fade-up">
@@ -913,7 +1040,7 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
             Interactive 3D Educational Lab · Class {studentGrade}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Drag to rotate, scroll to zoom, and explore procedural 3D models matched to Class {studentGrade}.
+            {SCENES.length} procedural 3D models organized by class and subject. Drag to rotate, scroll to zoom.
           </p>
         </div>
 
@@ -940,6 +1067,24 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
         </div>
       </div>
 
+      {/* Subject filter bar */}
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        {subjectOptions.map((subj) => (
+          <button
+            key={subj}
+            type="button"
+            onClick={() => setSubjectFilter(subj)}
+            className={`px-3 py-1.5 rounded-lg border font-medium cursor-pointer transition-colors ${
+              subjectFilter === subj
+                ? 'bg-indigo-600 border-indigo-600 text-white'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-600 dark:text-slate-300 hover:border-indigo-400'
+            }`}
+          >
+            {subj === 'All' ? `All Subjects (${gradeScopedScenes.length})` : subj}
+          </button>
+        ))}
+      </div>
+
       {/* Scene selector tabs */}
       <div className="flex flex-wrap gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900/80 w-fit">
         {visibleScenes.map((s) => (
@@ -954,6 +1099,7 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
             }`}
           >
             {s.label}
+            <span className="ml-1.5 text-[10px] opacity-65">{s.subject}</span>
           </button>
         ))}
       </div>
@@ -1131,6 +1277,90 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
             <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
               <strong>{PLANET_FACTS[selectedPlanetIdx].name}:</strong> {PLANET_FACTS[selectedPlanetIdx].fact}
             </p>
+          </div>
+        ) : sceneId === 'abacus3d' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 text-xs">
+            <div className="space-y-2.5">
+              <label className="block"><div className="flex justify-between mb-1"><span>Hundreds (Blue)</span><span className="font-mono-num font-bold">{abacusH}</span></div><input type="range" min={0} max={9} value={abacusH} onChange={(e) => setAbacusH(Number(e.target.value))} className="w-full accent-indigo-600" /></label>
+              <label className="block"><div className="flex justify-between mb-1"><span>Tens (Cyan)</span><span className="font-mono-num font-bold">{abacusT}</span></div><input type="range" min={0} max={9} value={abacusT} onChange={(e) => setAbacusT(Number(e.target.value))} className="w-full accent-cyan-600" /></label>
+              <label className="block"><div className="flex justify-between mb-1"><span>Ones (Amber)</span><span className="font-mono-num font-bold">{abacusO}</span></div><input type="range" min={0} max={9} value={abacusO} onChange={(e) => setAbacusO(Number(e.target.value))} className="w-full accent-amber-500" /></label>
+            </div>
+            <div className="flex flex-col items-center justify-center rounded-xl bg-slate-50 dark:bg-slate-900/70 p-4 space-y-1">
+              <div className="text-[11px] text-slate-500">Number Shown on 3D Abacus</div>
+              <div className="text-4xl font-bold font-mono-num text-indigo-600 dark:text-indigo-400">{abacusH * 100 + abacusT * 10 + abacusO}</div>
+              <div className="text-slate-600 dark:text-slate-300 font-mono-num">{abacusH * 100} + {abacusT * 10} + {abacusO}</div>
+            </div>
+          </div>
+        ) : sceneId === 'clock3d' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 text-xs">
+            <div className="space-y-2.5">
+              <label className="block"><div className="flex justify-between mb-1"><span>Hour</span><span className="font-mono-num font-bold">{clockH}</span></div><input type="range" min={1} max={12} value={clockH} onChange={(e) => setClockH(Number(e.target.value))} className="w-full accent-slate-800" /></label>
+              <label className="block"><div className="flex justify-between mb-1"><span>Minute</span><span className="font-mono-num font-bold">{String(clockM).padStart(2, '0')}</span></div><input type="range" min={0} max={55} step={5} value={clockM} onChange={(e) => setClockM(Number(e.target.value))} className="w-full accent-indigo-600" /></label>
+            </div>
+            <div className="flex flex-col items-center justify-center rounded-xl bg-slate-50 dark:bg-slate-900/70 p-4 space-y-1">
+              <div className="text-3xl font-bold font-mono-num text-slate-900 dark:text-white">{String(clockH).padStart(2, '0')}:{String(clockM).padStart(2, '0')}</div>
+              <div className="text-slate-500">Angle between hands: {Math.round(Math.abs(((clockH % 12) * 30 + clockM * 0.5) - clockM * 6))}°</div>
+            </div>
+          </div>
+        ) : sceneId === 'placevalue3d' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 text-xs">
+            <div className="space-y-2.5">
+              <label className="block"><div className="flex justify-between mb-1"><span>Hundred Flats</span><span className="font-mono-num font-bold">{pvH}</span></div><input type="range" min={0} max={5} value={pvH} onChange={(e) => setPvH(Number(e.target.value))} className="w-full accent-indigo-600" /></label>
+              <label className="block"><div className="flex justify-between mb-1"><span>Ten Rods</span><span className="font-mono-num font-bold">{pvT}</span></div><input type="range" min={0} max={9} value={pvT} onChange={(e) => setPvT(Number(e.target.value))} className="w-full accent-cyan-600" /></label>
+              <label className="block"><div className="flex justify-between mb-1"><span>Unit Cubes</span><span className="font-mono-num font-bold">{pvO}</span></div><input type="range" min={0} max={9} value={pvO} onChange={(e) => setPvO(Number(e.target.value))} className="w-full accent-amber-500" /></label>
+            </div>
+            <div className="flex flex-col items-center justify-center rounded-xl bg-slate-50 dark:bg-slate-900/70 p-4 space-y-1">
+              <div className="text-4xl font-bold font-mono-num text-indigo-600 dark:text-indigo-400">{pvH * 100 + pvT * 10 + pvO}</div>
+              <div className="text-slate-600 dark:text-slate-300 font-mono-num">{pvH}×100 + {pvT}×10 + {pvO}×1</div>
+            </div>
+          </div>
+        ) : sceneId === 'states_of_matter' ? (
+          <div className="space-y-2.5 pt-1 text-xs">
+            <label className="block">
+              <div className="flex justify-between mb-1">
+                <span>Thermal Energy (Temperature)</span>
+                <span className="font-mono-num font-bold">{matterTemp}°C</span>
+              </div>
+              <input type="range" min={-20} max={120} step={5} value={matterTemp} onChange={(e) => setMatterTemp(Number(e.target.value))} className="w-full accent-amber-500" />
+            </label>
+            <p className="text-slate-600 dark:text-slate-300">{activeMeta.twoDFallback}</p>
+          </div>
+        ) : sceneId === 'magnet_poles' ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs">
+            <p className="text-slate-600 dark:text-slate-300 max-w-xl">{activeMeta.twoDFallback}</p>
+            <button
+              type="button"
+              onClick={() => setMagnetAttract((a) => !a)}
+              className={`px-4 py-2 rounded-lg font-semibold text-white cursor-pointer ${magnetAttract ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'}`}
+            >
+              Mode: {magnetAttract ? 'N–S ATTRACT (Field Lines ON)' : 'N–N REPEL (Pushing Apart)'}
+            </button>
+          </div>
+        ) : sceneId === 'computer_3d' ? (
+          <div className="space-y-3 pt-1 text-xs">
+            <div className="flex flex-wrap gap-2">
+              {([
+                { id: 'all', label: 'Full Workstation' },
+                { id: 'monitor', label: 'Monitor (Output)' },
+                { id: 'cpu', label: 'CPU Tower (Processing)' },
+                { id: 'keyboard', label: 'Keyboard (Input)' },
+                { id: 'mouse', label: 'Mouse (Input)' },
+              ] as { id: ExtraSceneParams['computerPart']; label: string }[]).map((pt) => (
+                <button
+                  key={pt.id}
+                  type="button"
+                  onClick={() => setComputerPart(pt.id)}
+                  className={`px-3 py-1.5 rounded-lg border font-medium cursor-pointer ${
+                    computerPart === pt.id
+                      ? 'bg-indigo-600 border-indigo-600 text-white'
+                      : 'border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+                  }`}
+                >
+                  {pt.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-slate-600 dark:text-slate-300">{activeMeta.twoDFallback}</p>
           </div>
         ) : (
           <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">

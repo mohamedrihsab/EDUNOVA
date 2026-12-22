@@ -22,12 +22,15 @@ import type { HealthReadyStatus, ImportJobRecord, QuestionRecord } from '../type
 import { updateSupervisorPasscode } from '../services/authService';
 import { safeHttpUrl } from '../utils/urlSafety';
 import { CheckCircle2, FileUp, Sparkles, Server, AlertCircle, Database, Search, BookOpen, KeyRound } from 'lucide-react';
+import { Class1AdminPanel } from './class1/Class1AdminPanel';
 
 interface SuperAdminDashboardProps {
   health: HealthReadyStatus | null;
   importJobs: ImportJobRecord[];
   customQuestions: QuestionRecord[];
   auditLog: { id: string; actor: string; action: string; target: string; timestamp: string }[];
+  activeStudentId?: string;
+  activeStudentName?: string;
   onApproveImport: (jobId: string, nextStatus: ImportJobRecord['status']) => void;
   onRegisterImport: (job: ImportJobRecord) => void;
   onAddCustomQuestions: (questions: QuestionRecord[]) => void;
@@ -38,11 +41,13 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   importJobs,
   customQuestions,
   auditLog,
+  activeStudentId = 'stu-c1',
+  activeStudentName = 'Class 1 Student',
   onApproveImport,
   onRegisterImport,
   onAddCustomQuestions,
 }) => {
-  const [tab, setTab] = useState<'overview' | 'imports' | 'questions' | 'teachers' | 'runtime'>('overview');
+  const [tab, setTab] = useState<'class1' | 'overview' | 'imports' | 'questions' | 'teachers' | 'runtime'>('class1');
   const [newFilename, setNewFilename] = useState('');
   const [newSupPass, setNewSupPass] = useState('');
   const [supPassMsg, setSupPassMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -240,6 +245,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
 
         <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900">
           {[
+            { id: 'class1', label: 'Class 1 Governance' },
             { id: 'overview', label: 'Overview' },
             { id: 'imports', label: 'Content Import' },
             { id: 'questions', label: 'Question Bank' },
@@ -261,6 +267,14 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           ))}
         </div>
       </div>
+
+      {tab === 'class1' && (
+        <Class1AdminPanel
+          studentId={activeStudentId}
+          studentName={activeStudentName}
+          isSuperAdmin
+        />
+      )}
 
       {tab === 'overview' && (
         <div className="space-y-5">

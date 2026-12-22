@@ -214,6 +214,21 @@ app.all('/api/v1/workspace', async (req: Request, res: Response) => {
   );
 });
 
+// Canonical SCERT Kerala Class 1 progression, mastery locks, grading & overrides
+app.all('/api/v1/class1', async (req: Request, res: Response) => {
+  const { default: handler } = await import('./api/v1/class1.ts');
+  await handler(
+    {
+      method: req.method,
+      query: req.query as Record<string, string | string[] | undefined>,
+      body: req.body,
+      headers: req.headers,
+      ip: req.ip,
+    },
+    res,
+  );
+});
+
 // Infused curriculum, syllabus index, Class 1 SCERT Samagra PDFs, search & Appwrite seed (shared with Vercel route)
 app.all('/api/v1/curriculum', async (req: Request, res: Response) => {
   const { default: handler } = await import('./api/v1/curriculum.ts');

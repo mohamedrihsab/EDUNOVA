@@ -52,6 +52,7 @@ import {
 } from './components/StudentViews';
 import { SupervisorDashboard } from './components/SupervisorDashboard';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
+import { Class1JourneyView } from './components/class1/Class1JourneyView';
 import type {
   AssessmentAttempt,
   AuthSessionUser,
@@ -103,10 +104,10 @@ export default function App() {
     () => CHAPTERS.find((c) => c.grade === initialStu.grade)?.id || 'math-fractions',
   );
   const [activeLabScene, setActiveLabScene] = useState<LabSceneType>(
-    initialStu.grade === 1 ? 'plant' : initialStu.grade <= 3 ? 'water_cycle' : 'solar',
+    initialStu.grade === 1 ? 'abacus3d' : initialStu.grade <= 3 ? 'water_cycle' : 'solar',
   );
   const [activeStudioTool, setActiveStudioTool] = useState<StudioToolType>(
-    initialStu.grade <= 3 ? 'play' : 'fractions',
+    initialStu.grade === 1 ? 'numbers' : initialStu.grade <= 3 ? 'play' : 'fractions',
   );
   const [activeStudioChapterId, setActiveStudioChapterId] = useState<string | undefined>(
     () => CHAPTERS.find((c) => c.grade === initialStu.grade)?.id,
@@ -125,8 +126,8 @@ export default function App() {
       setActiveAssessmentChapterId(gradeChapter.id);
       setActiveStudioChapterId(gradeChapter.id);
     }
-    setActiveStudioTool(stu.grade <= 3 ? 'play' : 'fractions');
-    setActiveLabScene(stu.grade === 1 ? 'plant' : stu.grade <= 3 ? 'water_cycle' : 'solar');
+    setActiveStudioTool(stu.grade === 1 ? 'numbers' : stu.grade <= 3 ? 'play' : 'fractions');
+    setActiveLabScene(stu.grade === 1 ? 'abacus3d' : stu.grade <= 3 ? 'water_cycle' : 'solar');
   };
 
   // Confirm Appwrite SDK connectivity & restore verified Appwrite JWT session once on startup
@@ -575,19 +576,30 @@ export default function App() {
     }));
   };
 
-  const studentNav: { id: RouteView; label: string; icon: typeof Home }[] = [
-    { id: 'home', label: 'Home', icon: Home },
-    { id: 'subjects', label: 'Subjects', icon: BookOpen },
-    { id: 'classroom', label: 'AI Classroom', icon: GraduationCap },
-    { id: 'playground', label: 'Interactive Studio', icon: Calculator },
-    { id: 'lab3d', label: '3D Lab', icon: Box },
-    { id: 'assessments', label: 'Assessments', icon: ClipboardCheck },
-    { id: 'revision', label: 'Revision', icon: RefreshCw },
-    { id: 'notes', label: 'My Notes', icon: FileText },
-    { id: 'progress', label: 'Progress', icon: BarChart3 },
-    { id: 'achievements', label: 'Achievements', icon: Award },
-    { id: 'settings', label: 'Settings', icon: Settings },
-  ];
+  const isClass1Student = activeStudent.grade === 1;
+  const studentNav: { id: RouteView; label: string; icon: typeof Home }[] = isClass1Student
+    ? [
+        { id: 'home', label: 'My Journey', icon: BookOpen },
+        { id: 'lab3d', label: '3D Lab', icon: Box },
+        { id: 'playground', label: 'Play Studio', icon: Calculator },
+        { id: 'classroom', label: 'AI Classroom', icon: GraduationCap },
+        { id: 'notes', label: 'My Notes', icon: FileText },
+        { id: 'achievements', label: 'Stars & Badges', icon: Award },
+        { id: 'settings', label: 'Settings', icon: Settings },
+      ]
+    : [
+        { id: 'home', label: 'Home', icon: Home },
+        { id: 'subjects', label: 'Subjects', icon: BookOpen },
+        { id: 'classroom', label: 'AI Classroom', icon: GraduationCap },
+        { id: 'playground', label: 'Interactive Studio', icon: Calculator },
+        { id: 'lab3d', label: '3D Lab', icon: Box },
+        { id: 'assessments', label: 'Assessments', icon: ClipboardCheck },
+        { id: 'revision', label: 'Revision', icon: RefreshCw },
+        { id: 'notes', label: 'My Notes', icon: FileText },
+        { id: 'progress', label: 'Progress', icon: BarChart3 },
+        { id: 'achievements', label: 'Achievements', icon: Award },
+        { id: 'settings', label: 'Settings', icon: Settings },
+      ];
 
   const hasHighScore = state.attempts.some(
     (a) => a.studentId === activeStudent.id && a.percentage >= 80,
@@ -875,8 +887,8 @@ export default function App() {
 
           {/* Curriculum Summary */}
           <div className="pt-4 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 space-y-1 px-2">
-            <div className="font-medium text-slate-700 dark:text-slate-300">Kerala SCERT &amp; NCERT</div>
-            <p className="leading-snug">8 Textbooks · 101 Chapters</p>
+            <div className="font-medium text-slate-700 dark:text-slate-300">SCERT Kerala · Class 1</div>
+            <p className="leading-snug">8 Books · 43 Units · 101 Chapters</p>
           </div>
         </aside>
 
@@ -901,6 +913,8 @@ export default function App() {
               importJobs={state.importJobs}
               customQuestions={state.customQuestions}
               auditLog={state.auditLog}
+              activeStudentId={activeStudent.id}
+              activeStudentName={activeStudent.name}
               onApproveImport={handleApproveImport}
               onRegisterImport={(job) =>
                 setState((prev) => ({ ...prev, importJobs: [job, ...prev.importJobs] }))
@@ -908,6 +922,13 @@ export default function App() {
               onAddCustomQuestions={(qs) =>
                 setState((prev) => ({ ...prev, customQuestions: [...qs, ...prev.customQuestions] }))
               }
+            />
+          ) : (activeView === 'home' || activeView === 'subjects') && isClass1Student ? (
+            <Class1JourneyView
+              studentId={activeStudent.id}
+              studentName={activeStudent.preferredName || activeStudent.name}
+              isStaff={canSwitchGrade}
+              onOpen3DScene={(sceneId) => handleNavigate('lab3d', { sceneId })}
             />
           ) : activeView === 'home' ? (
             <StudentHomeView
@@ -976,6 +997,7 @@ export default function App() {
               onCompletePlayChapter={handleCompletePlayChapter}
               solvedChallenges={state.solvedStudioChallenges || []}
               onSolveChallenge={handleSolveChallenge}
+              onNavigateTo3D={(sceneId) => handleNavigate('lab3d', { sceneId })}
             />
           ) : activeView === 'lab3d' ? (
             <Lab3DView

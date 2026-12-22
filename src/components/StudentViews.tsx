@@ -57,6 +57,11 @@ import { getChapterLearningFlow, getHeroChapterForStudent } from '../utils/learn
 import { safeHttpUrl } from '../utils/urlSafety';
 import { ChapterVisualDiagram } from './ChapterVisualDiagram';
 import { MathDisplay } from './MathDisplay';
+import {
+  UnitInteractiveLab,
+  normalizeChapterUnit,
+  normalizeScertUnit,
+} from './UnitInteractiveLab';
 import type {
   AssessmentAttempt,
   ConceptMasteryRecord,
@@ -1253,6 +1258,21 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({
                   </div>
                 )}
 
+                {/* Unit-Wise Interactive Learning Lab (available for every SCERT unit) */}
+                {activeUnit && (
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <UnitInteractiveLab
+                      key={activeUnit.id}
+                      unit={normalizeScertUnit(activeUnit, activeBook.bookTitle, activeBook.subject, 1)}
+                      compact
+                      onOpenStudio={(toolId) =>
+                        onNavigate('playground', { toolId, chapterId: activeBook.linkedChapterId })
+                      }
+                      onOpen3D={(sceneId) => onNavigate('lab3d', { sceneId })}
+                    />
+                  </div>
+                )}
+
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 pt-2">
                   {SCERT_SOURCE_NOTICE}
                 </div>
@@ -1636,6 +1656,17 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({
                           Chapter Quiz
                         </button>
                       </div>
+
+                      {/* Unit-Wise Interactive Learning Lab for this chapter unit */}
+                      <UnitInteractiveLab
+                        key={`unit-${ch.id}`}
+                        unit={normalizeChapterUnit(ch, subjName)}
+                        compact
+                        onOpenStudio={(toolId) =>
+                          onNavigate('playground', { toolId, chapterId: ch.id })
+                        }
+                        onOpen3D={(sceneId) => onNavigate('lab3d', { sceneId })}
+                      />
 
                       <div className="text-[11px] text-slate-500 dark:text-slate-400">{ch.sourceLabel}</div>
                     </div>

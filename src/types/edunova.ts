@@ -84,9 +84,35 @@ export type LabSceneType =
   | 'geometry'
   | 'circuit'
   | 'plant'
-  | 'fractions3d';
+  | 'fractions3d'
+  | 'abacus3d'
+  | 'clock3d'
+  | 'placevalue3d'
+  | 'states_of_matter'
+  | 'magnet_poles'
+  | 'cell3d'
+  | 'landforms3d'
+  | 'globe_lat_lon'
+  | 'computer_3d'
+  | 'prism_light';
 
-export type StudioToolType = 'numbers' | 'fractions' | 'decimals' | 'area' | 'compass' | 'grammar' | 'play';
+export type StudioToolType =
+  | 'units'
+  | 'play'
+  | 'numbers'
+  | 'fractions'
+  | 'decimals'
+  | 'area'
+  | 'clock'
+  | 'money'
+  | 'patterns'
+  | 'angles'
+  | 'phonics'
+  | 'ict'
+  | 'nature'
+  | 'map'
+  | 'compass'
+  | 'grammar';
 
 export interface WorkedExampleRecord {
   id: string;
