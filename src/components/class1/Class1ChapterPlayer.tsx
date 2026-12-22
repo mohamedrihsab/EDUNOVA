@@ -34,13 +34,13 @@ import {
 import { audioGuide, type AudioGuideState } from '../../services/audioGuideService';
 import { AudioGuideBar, type AudioLangOption } from '../AudioGuideBar';
 import { SentenceHighlightReader } from '../SentenceHighlightReader';
+import { getChapterVisualBlueprint } from '../../data/class1Visuals';
 import {
-  ClockTimeStudio,
-  IctDigitalLabStudio,
-  MoneyCoinsStudio,
-  PatternsSymmetryStudio,
-  PhonicsWordStudio,
-} from '../ExtraInteractiveStudios';
+  ChapterSceneIllustration,
+  VocabPictureEmblem,
+} from './ChapterSceneIllustration';
+import { Class1ActivityDeck } from './Class1ActivityDeck';
+import { GuidedDrawingCanvas } from './GuidedDrawingCanvas';
 import type { LabSceneType } from '../../types/edunova';
 
 interface Class1ChapterPlayerProps {
@@ -66,65 +66,6 @@ const STEP_META: { num: StepNum; label: string; short: string; icon: typeof Book
   { num: 4, label: '4. Practice', short: 'Practice', icon: ClipboardCheck },
   { num: 5, label: '5. Master Quiz', short: 'Quiz', icon: Star },
 ];
-
-const CountingBeadPad: React.FC<{ onInteract: () => void }> = ({ onInteract }) => {
-  const [count, setCount] = useState(5);
-  return (
-    <div className="rounded-xl border border-indigo-200 dark:border-indigo-900 bg-white dark:bg-[#151C30] p-5 space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
-          Interactive Counting Beads (1 to 20)
-        </div>
-        <span className="font-mono-num text-lg font-bold text-indigo-600 dark:text-indigo-400">
-          {count} beads
-        </span>
-      </div>
-      <div className="flex flex-wrap gap-2 min-h-[48px]">
-        {Array.from({ length: count }).map((_, i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => audioGuide.speak(String(i + 1), 'en-IN')}
-            className={`w-11 h-11 rounded-xl font-bold text-white text-sm cursor-pointer transition-transform active:scale-95 ${
-              i < 10 ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-sky-600 hover:bg-sky-700'
-            }`}
-          >
-            {i + 1}
-          </button>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center gap-2.5">
-        <button
-          type="button"
-          onClick={() => {
-            const next = Math.max(1, count - 1);
-            setCount(next);
-            audioGuide.speak(String(next), 'en-IN');
-            onInteract();
-          }}
-          className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold text-sm cursor-pointer"
-        >
-          − Take 1
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            const next = Math.min(20, count + 1);
-            setCount(next);
-            audioGuide.speak(String(next), 'en-IN');
-            onInteract();
-          }}
-          className="min-h-[44px] px-4 py-2 rounded-xl bg-indigo-600 text-white font-semibold text-sm cursor-pointer"
-        >
-          + Add 1
-        </button>
-        <span className="text-xs text-slate-500 dark:text-slate-400">
-          {Math.floor(count / 10)} ten(s) and {count % 10} one(s)
-        </span>
-      </div>
-    </div>
-  );
-};
 
 export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
   chapterId,
@@ -169,8 +110,9 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
   const [vocabIdx, setVocabIdx] = useState(0);
   const [storyLang, setStoryLang] = useState<AudioLangCode>(chapter?.languageCode || 'en-IN');
   const [audioState, setAudioState] = useState<AudioGuideState>(() => audioGuide.getState());
-  // Step 3 play tracker
-  const [playInteracted, setPlayInteracted] = useState(false);
+  // Step 3 play tracker & Step 4 drawing tracker
+  const [playedGames, setPlayedGames] = useState<string[]>([]);
+  const [drawingStrokes, setDrawingStrokes] = useState(0);
   // Step 4 checklist
   const [checkedPractice, setCheckedPractice] = useState<Record<number, boolean>>({});
   // Step 5 quiz
@@ -192,7 +134,8 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
     setActiveStep(1);
     setVocabIdx(0);
     setStoryLang(chapter?.languageCode || 'en-IN');
-    setPlayInteracted(false);
+    setPlayedGames([]);
+    setDrawingStrokes(0);
     setCheckedPractice({});
     setAnswers({});
     setQuizResult(null);
@@ -219,9 +162,10 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
     };
   }, [activeStep, chapter, studentId, isStaff]);
 
-  const matchPairs = useMemo(() => (chapter?.vocabulary || []).slice(0, 4), [chapter]);
-  const [matchLeft, setMatchLeft] = useState<number | null>(null);
-  const [matchedSet, setMatchedSet] = useState<Record<number, boolean>>({});
+  const visualBlueprint = useMemo(
+    () => (chapter ? getChapterVisualBlueprint(chapter) : null),
+    [chapter],
+  );
 
   if (!chapter || !subject || !unit) {
     return (
@@ -412,6 +356,15 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
       {/* ═══ STEP 1: LISTEN & LEARN ═══ */}
       {activeStep === 1 && (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 sm:p-7 space-y-6">
+          {visualBlueprint && (
+            <ChapterSceneIllustration
+              blueprint={visualBlueprint}
+              title={chapter.title}
+              lang={chapter.languageCode}
+              dir={chapter.dir}
+            />
+          )}
+
           <AudioGuideBar
             id={`c1-story-${chapter.id}`}
             text={effectiveStoryText}
@@ -505,11 +458,13 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                     : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30]'
                 }`}
               >
-                <div dir={chapter.dir} className="space-y-2 min-w-0 flex-1">
-                  <div className={`text-2xl font-bold text-slate-900 dark:text-white ${chapter.dir === 'rtl' ? 'font-["Noto_Naskh_Arabic",serif]' : ''}`}>
-                    {activeVocab.term}
-                  </div>
-                  <div className="text-sm text-slate-600 dark:text-slate-300">{activeVocab.meaning}</div>
+                <div dir={chapter.dir} className="flex items-start gap-3.5 min-w-0 flex-1">
+                  <VocabPictureEmblem term={activeVocab.term} index={vocabIdx} />
+                  <div className="space-y-1.5 min-w-0 flex-1">
+                    <div className={`text-2xl font-bold text-slate-900 dark:text-white ${chapter.dir === 'rtl' ? 'font-["Noto_Naskh_Arabic",serif]' : ''}`}>
+                      {activeVocab.term}
+                    </div>
+                    <div className="text-sm text-slate-600 dark:text-slate-300">{activeVocab.meaning}</div>
                   {(activeVocab.malayalam || activeVocab.hindi) && (
                     <div dir="ltr" className="flex flex-wrap items-center gap-2 pt-1">
                       {activeVocab.malayalam && (
@@ -544,6 +499,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                       )}
                     </div>
                   )}
+                  </div>
                 </div>
                 <AudioGuideBar
                   id={`c1-vocab-${chapter.id}-${vocabIdx}`}
@@ -601,11 +557,20 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 sm:p-7 space-y-6">
           <AudioGuideBar
             id={`c1-step2-${chapter.id}`}
-            text={`Let us explore ${chapter.title} visually. Open the ${chapter.recommendedScene3dLabel} to turn and inspect the 3D model, then read the learning goals below.`}
+            text={`Let us explore ${chapter.title} visually. Tap any picture in the drawing below, or open the ${chapter.recommendedScene3dLabel} to turn and inspect the 3D model.`}
             lang="en-IN"
             label="Listen to Visual Guide"
             autoSpeak
           />
+
+          {visualBlueprint && (
+            <ChapterSceneIllustration
+              blueprint={visualBlueprint}
+              title={chapter.title}
+              lang={chapter.languageCode}
+              dir={chapter.dir}
+            />
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
             <div className="md:col-span-7 rounded-xl border border-sky-200 dark:border-sky-900 bg-sky-50/60 dark:bg-sky-950/30 p-6 flex flex-col justify-between space-y-4">
@@ -667,94 +632,27 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 sm:p-7 space-y-5">
           <AudioGuideBar
             id={`c1-step3-${chapter.id}`}
-            text={`Time to play! Use the ${chapter.recommendedToolLabel} below to practice ${chapter.title} with your hands.`}
+            text={`Time to play! Try all three interactive games below for ${chapter.title}.`}
             lang="en-IN"
             label="Listen to Game Instructions"
             autoSpeak
           />
 
-          {chapter.recommendedToolId === 'clock' && (
-            <ClockTimeStudio onSolve={() => setPlayInteracted(true)} />
-          )}
-          {chapter.recommendedToolId === 'money' && (
-            <MoneyCoinsStudio onSolve={() => setPlayInteracted(true)} />
-          )}
-          {chapter.recommendedToolId === 'patterns' && (
-            <PatternsSymmetryStudio onSolve={() => setPlayInteracted(true)} />
-          )}
-          {chapter.recommendedToolId === 'ict' && (
-            <IctDigitalLabStudio onSolve={() => setPlayInteracted(true)} />
-          )}
-          {chapter.recommendedToolId === 'phonics' && (
-            <PhonicsWordStudio onSolve={() => setPlayInteracted(true)} />
-          )}
-          {chapter.recommendedToolId === 'numbers' && (
-            <CountingBeadPad onInteract={() => setPlayInteracted(true)} />
-          )}
-
-          {/* Extra tap-to-match mini game from unit vocab */}
-          {matchPairs.length >= 2 && (
-            <div className="rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/40 dark:bg-indigo-950/20 p-4 space-y-3">
-              <div className="flex items-center justify-between text-xs font-semibold text-indigo-800 dark:text-indigo-200">
-                <span>Bonus Word Match Game</span>
-                <span>{Object.keys(matchedSet).length}/{matchPairs.length} matched</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                <div className="space-y-2">
-                  {matchPairs.map((p, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      disabled={Boolean(matchedSet[idx])}
-                      onClick={() => {
-                        setMatchLeft(idx);
-                        audioGuide.speak(p.term, chapter.languageCode);
-                      }}
-                      className={`w-full min-h-[44px] text-left px-3 py-2 rounded-xl border font-semibold cursor-pointer ${
-                        matchedSet[idx]
-                          ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
-                          : matchLeft === idx
-                            ? 'bg-indigo-600 border-indigo-600 text-white'
-                            : 'bg-white dark:bg-[#151C30] border-slate-200 dark:border-slate-700'
-                      }`}
-                    >
-                      {matchedSet[idx] ? 'Matched: ' : ''}{p.term}
-                    </button>
-                  ))}
-                </div>
-                <div className="space-y-2">
-                  {matchPairs.map((p, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      disabled={Boolean(matchedSet[idx])}
-                      onClick={() => {
-                        if (matchLeft === idx) {
-                          setMatchedSet((m) => ({ ...m, [idx]: true }));
-                          setMatchLeft(null);
-                          setPlayInteracted(true);
-                          audioGuide.speak('Correct match!', 'en-IN');
-                        } else if (matchLeft !== null) {
-                          audioGuide.speak('Try another one.', 'en-IN');
-                        }
-                      }}
-                      className={`w-full min-h-[44px] text-left px-3 py-2 rounded-xl border cursor-pointer ${
-                        matchedSet[idx]
-                          ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
-                          : 'bg-white dark:bg-[#151C30] border-slate-200 dark:border-slate-700 hover:border-sky-500'
-                      }`}
-                    >
-                      {p.meaning}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
+          {visualBlueprint && (
+            <Class1ActivityDeck
+              chapter={chapter}
+              blueprint={visualBlueprint}
+              onActivityCompleted={(gid) =>
+                setPlayedGames((prev) => (prev.includes(gid) ? prev : [...prev, gid]))
+              }
+            />
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <span className="text-xs text-slate-500">
-              {playInteracted ? 'Nice playing! Ready for Practice.' : 'Try at least one interactive action above, then continue.'}
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              {playedGames.length > 0
+                ? `Awesome! You played ${playedGames.length} interactive game${playedGames.length === 1 ? '' : 's'}!`
+                : 'Try any game above, then tap Next Step to draw and practice.'}
             </span>
             <button
               type="button"
@@ -774,16 +672,35 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 sm:p-7 space-y-5">
           <AudioGuideBar
             id={`c1-step4-${chapter.id}`}
-            text={`Tap each practice activity as you finish it with your parent or teacher. Then unlock the Master Quiz!`}
-            lang="en-IN"
-            label="Listen to Practice Checklist"
+            text={visualBlueprint?.drawingPrompt || `Trace, colour, and draw below, then check off each practice task!`}
+            lang={chapter.languageCode}
+            dir={chapter.dir}
+            label="Listen to Drawing & Practice Guide"
             autoSpeak
           />
+
+          {visualBlueprint && (
+            <GuidedDrawingCanvas
+              chapterTitle={chapter.title}
+              traceText={visualBlueprint.traceText}
+              drawingPrompt={visualBlueprint.drawingPrompt}
+              coloringTemplate={visualBlueprint.coloringTemplate}
+              dir={chapter.dir}
+              onArtworkProgress={(n) => setDrawingStrokes(n)}
+            />
+          )}
+
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300 pt-1">
+            <span>Practice Checklist</span>
+            {drawingStrokes > 0 && (
+              <span className="text-emerald-700 dark:text-emerald-400">Drawing saved on canvas ✓</span>
+            )}
+          </div>
 
           <div className="space-y-2.5">
             {(chapter.activities.length > 0
               ? chapter.activities
-              : [`Say three words from ${chapter.title} aloud.`, `Show your parent what you learned in the activity.`]
+              : [`Say three words from ${chapter.title} aloud.`, `Show your parent what you drew above.`]
             ).map((act, idx) => {
               const done = Boolean(checkedPractice[idx]);
               return (
@@ -835,13 +752,22 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
       {/* ═══ STEP 5: SERVER-GRADED MASTER QUIZ ═══ */}
       {activeStep === 5 && (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 sm:p-7 space-y-6">
+          {visualBlueprint && (
+            <ChapterSceneIllustration
+              blueprint={visualBlueprint}
+              title={chapter.title}
+              lang={chapter.languageCode}
+              dir={chapter.dir}
+              compact
+            />
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                 Step 5 — Mastery Quiz ({unitLocksEnabled ? `Score ${masteryPassPercent}% to Unlock Next Chapter` : `Target ${masteryPassPercent}% to Earn Mastery Stars`})
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Tap Listen beside any question to hear it aloud. Graded securely on the server.
+                Tap Listen beside any question or answer to hear it aloud. Graded securely on the server.
               </p>
             </div>
             {quizResult && (

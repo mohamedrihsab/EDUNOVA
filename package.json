@@ -13,6 +13,7 @@
     "verify:phase-a": "bun run scripts/verify-phase-a.ts",
     "verify:phase-b": "bun run scripts/verify-phase-b.ts",
     "verify:phase-c": "bun run scripts/verify-phase-c.ts",
+    "verify:phase-d": "bun run scripts/verify-phase-d.ts",
     "seed:class1": "bun run scripts/seed-appwrite-class1.ts"
   },
   "dependencies": {

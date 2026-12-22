@@ -23,6 +23,8 @@ import {
 import type { ChapterProgressRecord, Class1LockConfig } from '../../../api/_lib/class1ProgressStore';
 import { fetchClass1Progress } from '../../services/class1Api';
 import { audioGuide, type AudioGuideState } from '../../services/audioGuideService';
+import { getChapterVisualBlueprint } from '../../data/class1Visuals';
+import { ChapterSceneIllustration } from './ChapterSceneIllustration';
 import { Class1ChapterPlayer } from './Class1ChapterPlayer';
 import type { LabSceneType } from '../../types/edunova';
 
@@ -343,6 +345,7 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
                       ? ([1, 2, 3, 4, 5] as const).filter((n) => pr.steps[n]).length
                       : 0;
 
+                    const bp = getChapterVisualBlueprint(ch);
                     return (
                       <button
                         key={ch.id}
@@ -357,18 +360,26 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
                           setLockedNotice(null);
                           setActiveChapterId(ch.id);
                         }}
-                        className={`text-left min-h-[108px] rounded-xl border p-4 transition-colors flex flex-col justify-between gap-3 ${
+                        className={`text-left rounded-2xl border p-3 transition-colors flex flex-col justify-between gap-2.5 overflow-hidden ${
                           mastered
                             ? 'border-emerald-400 dark:border-emerald-700 bg-emerald-50/50 dark:bg-emerald-950/20 cursor-pointer hover:border-emerald-600'
                             : unlocked
-                              ? 'border-indigo-200 dark:border-indigo-800 bg-indigo-50/30 dark:bg-indigo-950/20 cursor-pointer hover:border-indigo-500'
-                              : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 text-slate-400 cursor-pointer'
+                              ? 'border-indigo-200 dark:border-indigo-800 bg-white dark:bg-[#151C30] cursor-pointer hover:border-indigo-500'
+                              : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 text-slate-400 cursor-pointer opacity-80'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
+                        <ChapterSceneIllustration
+                          blueprint={bp}
+                          title={ch.title}
+                          lang={ch.languageCode}
+                          dir={ch.dir}
+                          compact
+                        />
+
+                        <div className="flex items-start justify-between gap-2 px-0.5">
                           <div dir={ch.dir} className="min-w-0">
                             <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                              Ch {ch.chapterNumber} · {stepsDone}/5 steps
+                              Ch {ch.chapterNumber} · {stepsDone}/5 steps · {bp.recommendedMiniGames.length} games · Draw
                             </div>
                             <div className={`text-sm font-bold leading-snug mt-0.5 ${unlocked ? 'text-slate-900 dark:text-slate-100' : 'text-slate-500'}`}>
                               {ch.title}
@@ -383,7 +394,7 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
                           )}
                         </div>
 
-                        <div className="flex items-center justify-between text-[11px]">
+                        <div className="flex items-center justify-between text-[11px] px-0.5">
                           <span
                             className={`font-semibold ${
                               mastered
