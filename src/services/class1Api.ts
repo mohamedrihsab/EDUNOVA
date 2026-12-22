@@ -25,6 +25,8 @@ export interface QuizSubmitResult {
   record: ChapterProgressRecord;
   nextChapterUnlockedId?: string;
   breakdown: { questionId: string; isCorrect: boolean; correctOptionId: string; explanation: string }[];
+  lockConfig?: Class1LockConfig;
+  persistenceMode?: 'appwrite_cloud' | 'in_memory_dev_fallback';
 }
 
 async function readJsonSafe<T>(res: Response): Promise<T & { error?: string }> {
@@ -40,17 +42,20 @@ export async function fetchClass1Progress(studentId?: string): Promise<{
   studentId: string;
   masteryPassPercent: number;
   lockConfig: Class1LockConfig;
+  persistenceMode?: 'appwrite_cloud' | 'in_memory_dev_fallback';
   progress: ChapterProgressRecord[];
 }> {
-  const qs = new URLSearchParams({ action: 'progress' });
+  const qs = new URLSearchParams();
   if (studentId) qs.set('studentId', studentId);
-  const res = await fetch(`/api/v1/class1?${qs.toString()}`, {
+  const url = qs.toString() ? `/api/v1/progress?${qs.toString()}` : '/api/v1/progress';
+  const res = await fetch(url, {
     headers: { ...getAuthHeaders() },
   });
   const data = await readJsonSafe<{
     studentId: string;
     masteryPassPercent: number;
     lockConfig: Class1LockConfig;
+    persistenceMode?: 'appwrite_cloud' | 'in_memory_dev_fallback';
     progress: ChapterProgressRecord[];
   }>(res);
   if (!res.ok) throw new Error(data.error || 'Failed to load Class 1 progress.');
@@ -61,9 +66,9 @@ export async function fetchClass1Quiz(
   chapterId: string,
   studentId?: string,
 ): Promise<Class1QuizQuestionDTO[]> {
-  const qs = new URLSearchParams({ action: 'quiz', chapterId });
+  const qs = new URLSearchParams({ chapterId });
   if (studentId) qs.set('studentId', studentId);
-  const res = await fetch(`/api/v1/class1?${qs.toString()}`, {
+  const res = await fetch(`/api/v1/assessments?${qs.toString()}`, {
     headers: { ...getAuthHeaders() },
   });
   const data = await readJsonSafe<{ questions: Class1QuizQuestionDTO[] }>(res);
@@ -76,10 +81,10 @@ export async function markClass1StepDone(
   step: 1 | 2 | 3 | 4,
   studentId?: string,
 ): Promise<ChapterProgressRecord> {
-  const res = await fetch('/api/v1/class1', {
+  const res = await fetch('/api/v1/progress/step', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-    body: JSON.stringify({ action: 'complete_step', chapterId, step, studentId }),
+    body: JSON.stringify({ chapterId, step, ...(studentId ? { studentId } : {}) }),
   });
   const data = await readJsonSafe<{ record: ChapterProgressRecord }>(res);
   if (!res.ok) throw new Error(data.error || 'Could not save step progress.');
@@ -92,10 +97,10 @@ export async function submitClass1QuizAttempt(
   durationSec: number,
   studentId?: string,
 ): Promise<QuizSubmitResult> {
-  const res = await fetch('/api/v1/class1', {
+  const res = await fetch('/api/v1/assessments/submit', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-    body: JSON.stringify({ action: 'submit_quiz', chapterId, responses, durationSec, studentId }),
+    body: JSON.stringify({ chapterId, responses, durationSec, ...(studentId ? { studentId } : {}) }),
   });
   const data = await readJsonSafe<QuizSubmitResult>(res);
   if (!res.ok) throw new Error(data.error || 'Could not grade quiz.');
@@ -107,10 +112,10 @@ export async function grantClass1Override(
   chapterId: string,
   reason: string,
 ): Promise<UnlockOverrideRecord> {
-  const res = await fetch('/api/v1/class1', {
+  const res = await fetch('/api/v1/overrides', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-    body: JSON.stringify({ action: 'grant_override', studentId, chapterId, reason }),
+    body: JSON.stringify({ action: 'grant', studentId, chapterId, reason }),
   });
   const data = await readJsonSafe<{ override: UnlockOverrideRecord }>(res);
   if (!res.ok) throw new Error(data.error || 'Could not unlock chapter.');
@@ -118,10 +123,10 @@ export async function grantClass1Override(
 }
 
 export async function revokeClass1Override(studentId: string, chapterId: string): Promise<void> {
-  const res = await fetch('/api/v1/class1', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-    body: JSON.stringify({ action: 'revoke_override', studentId, chapterId }),
+  const qs = new URLSearchParams({ studentId, chapterId });
+  const res = await fetch(`/api/v1/overrides?${qs.toString()}`, {
+    method: 'DELETE',
+    headers: { ...getAuthHeaders() },
   });
   const data = await readJsonSafe<{ ok: boolean }>(res);
   if (!res.ok) throw new Error(data.error || 'Could not revoke override.');
@@ -132,10 +137,12 @@ export async function fetchClass1Audit(studentId?: string): Promise<{
   attempts: QuizAttemptRecord[];
   auditLogs: Class1AuditLogEntry[];
   lockConfig: Class1LockConfig;
+  persistenceMode?: 'appwrite_cloud' | 'in_memory_dev_fallback';
 }> {
-  const qs = new URLSearchParams({ action: 'audit' });
+  const qs = new URLSearchParams();
   if (studentId) qs.set('studentId', studentId);
-  const res = await fetch(`/api/v1/class1?${qs.toString()}`, {
+  const url = qs.toString() ? `/api/v1/overrides?${qs.toString()}` : '/api/v1/overrides';
+  const res = await fetch(url, {
     headers: { ...getAuthHeaders() },
   });
   const data = await readJsonSafe<{
@@ -143,6 +150,7 @@ export async function fetchClass1Audit(studentId?: string): Promise<{
     attempts: QuizAttemptRecord[];
     auditLogs: Class1AuditLogEntry[];
     lockConfig: Class1LockConfig;
+    persistenceMode?: 'appwrite_cloud' | 'in_memory_dev_fallback';
   }>(res);
   if (!res.ok) throw new Error(data.error || 'Could not load audit trail.');
   return data;
@@ -151,10 +159,10 @@ export async function fetchClass1Audit(studentId?: string): Promise<{
 export async function updateClass1LockConfig(
   patch: Partial<Pick<Class1LockConfig, 'unitLocksEnabled' | 'stepLocksEnabled' | 'masteryPassPercent'>>,
 ): Promise<Class1LockConfig> {
-  const res = await fetch('/api/v1/class1', {
+  const res = await fetch('/api/v1/overrides/policy', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-    body: JSON.stringify({ action: 'update_lock_config', ...patch }),
+    body: JSON.stringify({ action: 'policy', ...patch }),
   });
   const data = await readJsonSafe<{ lockConfig: Class1LockConfig }>(res);
   if (!res.ok) throw new Error(data.error || 'Could not update lock settings.');

@@ -229,6 +229,52 @@ app.all('/api/v1/class1', async (req: Request, res: Response) => {
   );
 });
 
+// Phase B dedicated REST APIs: progress, assessments, overrides
+app.all(['/api/v1/progress', '/api/v1/progress/:sub'], async (req: Request, res: Response) => {
+  const { default: handler } = await import('./api/v1/progress.ts');
+  await handler(
+    {
+      method: req.method,
+      query: req.query as Record<string, string | string[] | undefined>,
+      params: req.params?.sub ? { sub: String(req.params.sub) } : undefined,
+      body: req.body,
+      headers: req.headers,
+      ip: req.ip,
+    },
+    res,
+  );
+});
+
+app.all(['/api/v1/assessments', '/api/v1/assessments/:sub'], async (req: Request, res: Response) => {
+  const { default: handler } = await import('./api/v1/assessments.ts');
+  await handler(
+    {
+      method: req.method,
+      query: req.query as Record<string, string | string[] | undefined>,
+      params: req.params?.sub ? { sub: String(req.params.sub) } : undefined,
+      body: req.body,
+      headers: req.headers,
+      ip: req.ip,
+    },
+    res,
+  );
+});
+
+app.all(['/api/v1/overrides', '/api/v1/overrides/:sub'], async (req: Request, res: Response) => {
+  const { default: handler } = await import('./api/v1/overrides.ts');
+  await handler(
+    {
+      method: req.method,
+      query: req.query as Record<string, string | string[] | undefined>,
+      params: req.params?.sub ? { sub: String(req.params.sub) } : undefined,
+      body: req.body,
+      headers: req.headers,
+      ip: req.ip,
+    },
+    res,
+  );
+});
+
 // Infused curriculum, syllabus index, Class 1 SCERT Samagra PDFs, search & Appwrite seed (shared with Vercel route)
 app.all('/api/v1/curriculum', async (req: Request, res: Response) => {
   const { default: handler } = await import('./api/v1/curriculum.ts');

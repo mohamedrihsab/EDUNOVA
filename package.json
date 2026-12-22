@@ -11,6 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "verify:phase-a": "bun run scripts/verify-phase-a.ts",
+    "verify:phase-b": "bun run scripts/verify-phase-b.ts",
     "seed:class1": "bun run scripts/seed-appwrite-class1.ts"
   },
   "dependencies": {

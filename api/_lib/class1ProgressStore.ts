@@ -505,6 +505,47 @@ export function revokeChapterOverride(
   return { ok: true };
 }
 
+export function getPersistenceMode(): 'appwrite_cloud' | 'in_memory_dev_fallback' {
+  return getAppwriteCfg() ? 'appwrite_cloud' : 'in_memory_dev_fallback';
+}
+
+export function getAttemptsForStudent(studentId: string): QuizAttemptRecord[] {
+  return getStore()
+    .attempts.filter((a) => a.studentId === studentId)
+    .slice(0, 100);
+}
+
+export function getUnitProgressSummary(studentId: string) {
+  const records = getAllProgressForStudent(studentId);
+  const byUnit = new Map<
+    string,
+    {
+      unitId: string;
+      subjectId: string;
+      totalChapters: number;
+      masteredChapters: number;
+      unlockedChapters: number;
+      totalStars: number;
+    }
+  >();
+  for (const r of records) {
+    const entry = byUnit.get(r.unitId) || {
+      unitId: r.unitId,
+      subjectId: r.subjectId,
+      totalChapters: 0,
+      masteredChapters: 0,
+      unlockedChapters: 0,
+      totalStars: 0,
+    };
+    entry.totalChapters += 1;
+    if (r.mastered) entry.masteredChapters += 1;
+    if (r.unlocked) entry.unlockedChapters += 1;
+    entry.totalStars += r.stars;
+    byUnit.set(r.unitId, entry);
+  }
+  return Array.from(byUnit.values());
+}
+
 export function getStaffAuditSnapshot(studentId?: string) {
   const store = getStore();
   const overrides = Array.from(store.overrides.values()).filter(
@@ -514,5 +555,11 @@ export function getStaffAuditSnapshot(studentId?: string) {
     .filter((a) => !studentId || a.studentId === studentId)
     .slice(0, 60);
   const auditLogs = store.auditLogs.slice(0, 100);
-  return { overrides, attempts, auditLogs, lockConfig: getLockConfig() };
+  return {
+    overrides,
+    attempts,
+    auditLogs,
+    lockConfig: getLockConfig(),
+    persistenceMode: getPersistenceMode(),
+  };
 }

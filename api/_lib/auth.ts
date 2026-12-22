@@ -15,6 +15,7 @@ export interface ApiRequestLike {
 export interface ApiResponseLike {
   status: (code: number) => ApiResponseLike;
   json: (body: unknown) => void;
+  setHeader?: (name: string, value: string) => unknown;
 }
 
 export interface VerifiedSession {
