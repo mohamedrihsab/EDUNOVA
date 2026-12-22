@@ -70,7 +70,14 @@ export type ActivityGameId =
   | 'arabic_letters'
   | 'clock_studio'
   | 'coins_studio'
-  | 'chart_bars';
+  | 'chart_bars'
+  | 'addition_story'
+  | 'abacus_tens'
+  | 'colour_mixing'
+  | 'daily_routine'
+  | 'syllable_rhyme'
+  | 'ml_word_builder'
+  | 'ar_word_joiner';
 
 export type ColoringTemplateId =
   | 'house'
@@ -82,7 +89,13 @@ export type ColoringTemplateId =
   | 'robot'
   | 'mango'
   | 'balloon'
-  | 'cat';
+  | 'cat'
+  | 'sun_cloud'
+  | 'bus'
+  | 'apple_tree'
+  | 'umbrella'
+  | 'cupcake'
+  | 'star_moon';
 
 export interface SceneCallout {
   id: string;
@@ -1228,6 +1241,19 @@ export function getChapterVisualBlueprint(chapter: CanonicalChapter): ChapterVis
     });
   }
 
+  const enrichedGames: ActivityGameId[] = [...resolved.games];
+  const bonusPool: Record<Class1SubjectCode, ActivityGameId[]> = {
+    'c1-math': ['addition_story', 'abacus_tens', 'daily_routine', 'balance_compare'],
+    'c1-english': ['syllable_rhyme', 'daily_routine', 'colour_mixing', 'memory_match'],
+    'c1-malayalam': ['ml_word_builder', 'colour_mixing', 'order_sequence', 'memory_match'],
+    'c1-arabic': ['ar_word_joiner', 'order_sequence', 'colour_mixing', 'memory_match'],
+    'c1-ict': ['colour_mixing', 'addition_story', 'abacus_tens', 'shape_builder'],
+  };
+  for (const bg of bonusPool[chapter.subjectId]) {
+    if (enrichedGames.length >= 4) break;
+    if (!enrichedGames.includes(bg)) enrichedGames.push(bg);
+  }
+
   return {
     chapterId: chapter.id,
     sceneKey: resolved.scene,
@@ -1236,7 +1262,7 @@ export function getChapterVisualBlueprint(chapter: CanonicalChapter): ChapterVis
     drawingPrompt: resolved.prompt,
     traceText: resolved.trace,
     coloringTemplate: resolved.coloring,
-    recommendedMiniGames: resolved.games,
+    recommendedMiniGames: enrichedGames,
     targetCount: resolved.targetCount ?? 6,
     mathMode: resolved.mathMode ?? 'count',
     visualCallouts: callouts,

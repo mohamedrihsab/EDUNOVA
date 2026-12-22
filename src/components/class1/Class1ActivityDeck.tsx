@@ -23,6 +23,15 @@ import {
   MoneyCoinsStudio,
   PhonicsWordStudio,
 } from '../ExtraInteractiveStudios';
+import {
+  AbacusTensLab,
+  AdditionStoryLab,
+  ArabicWordJoinerLab,
+  ColourMixingLab,
+  DailyRoutineLab,
+  MalayalamWordBuilderLab,
+  SyllableRhymeLab,
+} from './Class1ExtraPlayLabs';
 
 interface Class1ActivityDeckProps {
   chapter: CanonicalChapter;
@@ -47,7 +56,16 @@ const GAME_META: Record<ActivityGameId, { label: string; icon: typeof Gamepad2 }
   clock_studio: { label: 'Clock Lab', icon: Gamepad2 },
   coins_studio: { label: 'Coins Market', icon: Gamepad2 },
   chart_bars: { label: 'Bar Chart', icon: BarChart3 },
+  addition_story: { label: 'Story Math', icon: Sparkles },
+  abacus_tens: { label: 'Tens Bundler', icon: Layers },
+  colour_mixing: { label: 'Colour Mixer', icon: Wand2 },
+  daily_routine: { label: 'My Day Clock', icon: Gamepad2 },
+  syllable_rhyme: { label: 'Rhyme & Clap', icon: Volume2 },
+  ml_word_builder: { label: 'വാക്ക് കൂട്ടം', icon: Volume2 },
+  ar_word_joiner: { label: 'ركّب الكلمة', icon: Volume2 },
 };
+
+const ALL_GAME_IDS = Object.keys(GAME_META) as ActivityGameId[];
 
 /* ── 1. Visual Ten-Frame Counter & Add/Sub ── */
 const VisualCountTenFrame: React.FC<{
@@ -994,18 +1012,21 @@ export const Class1ActivityDeck: React.FC<Class1ActivityDeckProps> = ({
   const games = blueprint.recommendedMiniGames;
   const [activeGame, setActiveGame] = useState<ActivityGameId>(games[0]);
   const [completed, setCompleted] = useState<Record<string, boolean>>({});
+  const [showAllArcade, setShowAllArcade] = useState(false);
 
   const markDone = (id: ActivityGameId) => {
     setCompleted((prev) => ({ ...prev, [id]: true }));
     onActivityCompleted(id);
   };
 
+  const visibleGames = showAllArcade ? ALL_GAME_IDS : games;
+
   return (
     <div className="space-y-4">
       {/* Multi-activity tab bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">
-          {games.map((gid, idx) => {
+          {visibleGames.map((gid, idx) => {
             const meta = GAME_META[gid];
             const Icon = meta.icon;
             const isSelected = activeGame === gid;
@@ -1015,7 +1036,7 @@ export const Class1ActivityDeck: React.FC<Class1ActivityDeckProps> = ({
                 key={gid}
                 type="button"
                 onClick={() => setActiveGame(gid)}
-                className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border text-xs sm:text-sm font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-2 min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                   isSelected
                     ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
                     : isDone
@@ -1025,16 +1046,25 @@ export const Class1ActivityDeck: React.FC<Class1ActivityDeckProps> = ({
               >
                 {isDone ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <Icon className="h-4 w-4 shrink-0" />}
                 <span>
-                  Game {idx + 1}: {meta.label}
+                  {showAllArcade ? meta.label : `Game ${idx + 1}: ${meta.label}`}
                 </span>
               </button>
             );
           })}
         </div>
 
-        <span className="text-xs font-mono-num font-bold text-emerald-700 dark:text-emerald-400">
-          {Object.keys(completed).length}/{games.length} played
-        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowAllArcade((v) => !v)}
+            className="min-h-[36px] px-3 py-1 rounded-lg border border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-xs font-bold text-indigo-800 dark:text-indigo-200 cursor-pointer whitespace-nowrap"
+          >
+            {showAllArcade ? 'Show Chapter Games' : `All ${ALL_GAME_IDS.length} Games Arcade`}
+          </button>
+          <span className="text-xs font-mono-num font-bold text-emerald-700 dark:text-emerald-400">
+            {Object.keys(completed).length}/{games.length} played
+          </span>
+        </div>
       </div>
 
       {/* Active game stage */}
@@ -1089,6 +1119,27 @@ export const Class1ActivityDeck: React.FC<Class1ActivityDeckProps> = ({
       )}
       {activeGame === 'phonics_en' && (
         <PhonicsWordStudio onSolve={() => markDone('phonics_en')} />
+      )}
+      {activeGame === 'addition_story' && (
+        <AdditionStoryLab onDone={() => markDone('addition_story')} />
+      )}
+      {activeGame === 'abacus_tens' && (
+        <AbacusTensLab onDone={() => markDone('abacus_tens')} />
+      )}
+      {activeGame === 'colour_mixing' && (
+        <ColourMixingLab onDone={() => markDone('colour_mixing')} />
+      )}
+      {activeGame === 'daily_routine' && (
+        <DailyRoutineLab onDone={() => markDone('daily_routine')} />
+      )}
+      {activeGame === 'syllable_rhyme' && (
+        <SyllableRhymeLab onDone={() => markDone('syllable_rhyme')} />
+      )}
+      {activeGame === 'ml_word_builder' && (
+        <MalayalamWordBuilderLab onDone={() => markDone('ml_word_builder')} />
+      )}
+      {activeGame === 'ar_word_joiner' && (
+        <ArabicWordJoinerLab onDone={() => markDone('ar_word_joiner')} />
       )}
     </div>
   );

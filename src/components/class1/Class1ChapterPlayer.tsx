@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Award,
   BookOpen,
   Box,
   CheckCircle2,
@@ -13,6 +14,7 @@ import {
   ClipboardCheck,
   Volume2,
   RotateCcw,
+  Trophy,
 } from 'lucide-react';
 import {
   MASTERY_PASS_PERCENT,
@@ -41,6 +43,13 @@ import {
 } from './ChapterSceneIllustration';
 import { Class1ActivityDeck } from './Class1ActivityDeck';
 import { GuidedDrawingCanvas } from './GuidedDrawingCanvas';
+import { Class1ParentGuideCard } from './Class1ParentGuideCard';
+import {
+  recordGamePlayed,
+  recordSceneExplored,
+  saveArtworkToGallery,
+  type StickerDef,
+} from '../../services/class1RewardsStore';
 import type { LabSceneType } from '../../types/edunova';
 
 interface Class1ChapterPlayerProps {
@@ -55,6 +64,7 @@ interface Class1ChapterPlayerProps {
   onOpen3DScene: (sceneId: LabSceneType) => void;
   onBackToTrail: () => void;
   onOpenChapter: (nextChapterId: string) => void;
+  onOpenStickerBook?: () => void;
 }
 
 type StepNum = 1 | 2 | 3 | 4 | 5;
@@ -79,6 +89,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
   onOpen3DScene,
   onBackToTrail,
   onOpenChapter,
+  onOpenStickerBook,
 }) => {
   const chapter = getClass1ChapterById(chapterId) as CanonicalChapter | undefined;
   const subject = chapter ? getClass1SubjectById(chapter.subjectId) : undefined;
@@ -113,6 +124,8 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
   // Step 3 play tracker & Step 4 drawing tracker
   const [playedGames, setPlayedGames] = useState<string[]>([]);
   const [drawingStrokes, setDrawingStrokes] = useState(0);
+  const [gallerySavedMsg, setGallerySavedMsg] = useState<string | null>(null);
+  const [unlockedToast, setUnlockedToast] = useState<StickerDef | null>(null);
   // Step 4 checklist
   const [checkedPractice, setCheckedPractice] = useState<Record<number, boolean>>({});
   // Step 5 quiz
@@ -120,6 +133,8 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
   const [quizLoading, setQuizLoading] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [shownHints, setShownHints] = useState<Record<string, boolean>>({});
+  const [quizFocusMode, setQuizFocusMode] = useState(true);
+  const [quizFocusIdx, setQuizFocusIdx] = useState(0);
   const [quizResult, setQuizResult] = useState<QuizSubmitResult | null>(null);
   const [quizStartMs, setQuizStartMs] = useState(Date.now());
   const [submittingQuiz, setSubmittingQuiz] = useState(false);
@@ -136,11 +151,22 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
     setStoryLang(chapter?.languageCode || 'en-IN');
     setPlayedGames([]);
     setDrawingStrokes(0);
+    setGallerySavedMsg(null);
     setCheckedPractice({});
     setAnswers({});
+    setQuizFocusIdx(0);
     setQuizResult(null);
     setErrorMsg(null);
-  }, [chapterId, chapter?.languageCode]);
+    recordSceneExplored(studentId);
+  }, [chapterId, chapter?.languageCode, studentId]);
+
+  const showUnlockedSticker = (list: StickerDef[]) => {
+    if (list.length === 0) return;
+    const first = list[0];
+    setUnlockedToast(first);
+    audioGuide.speak(`New sticker unlocked! ${first.title}!`, 'en-IN');
+    setTimeout(() => setUnlockedToast((cur) => (cur?.id === first.id ? null : cur)), 4500);
+  };
 
   useEffect(() => {
     if (activeStep !== 5 || !chapter) return;
@@ -259,11 +285,60 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
     effectiveStoryLang === 'en-IN'
       ? chapter.audioScriptEn || chapter.audioScript
       : chapter.audioScriptLocal || chapter.audioScript;
-  const allAnswered =
-    quizQuestions.length > 0 && quizQuestions.every((q) => Boolean(answers[q.id]));
+  const answeredCount = quizQuestions.filter((q) => Boolean(answers[q.id])).length;
+  const allAnswered = quizQuestions.length > 0 && answeredCount === quizQuestions.length;
+  const displayedQuestions =
+    quizFocusMode && !quizResult && quizQuestions.length > 0
+      ? [quizQuestions[Math.min(quizFocusIdx, quizQuestions.length - 1)]]
+      : quizQuestions;
 
   return (
     <div className="space-y-5 animate-fade-up max-w-5xl mx-auto">
+      {/* Sticker Unlocked Celebration Toast */}
+      {unlockedToast && (
+        <div
+          role="status"
+          className="rounded-2xl border-2 border-amber-400 bg-amber-50 dark:bg-amber-950/60 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm animate-fade-up"
+        >
+          <div className="flex items-center gap-3">
+            <div
+              className="w-10 h-10 rounded-full flex items-center justify-center text-white text-lg font-extrabold shrink-0"
+              style={{ backgroundColor: unlockedToast.color }}
+            >
+              {unlockedToast.icon}
+            </div>
+            <div>
+              <div className="text-xs font-extrabold text-amber-900 dark:text-amber-200">
+                New Sticker Unlocked: {unlockedToast.title}!
+              </div>
+              <div className="text-[11px] text-amber-800/80 dark:text-amber-300/80">
+                {unlockedToast.subtitle}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {onOpenStickerBook && (
+              <button
+                type="button"
+                onClick={() => {
+                  setUnlockedToast(null);
+                  onOpenStickerBook();
+                }}
+                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
+              >
+                Open Sticker Book
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setUnlockedToast(null)}
+              className="px-2 py-1 text-xs font-semibold text-amber-800 dark:text-amber-200 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
       {/* Header Breadcrumb & Back */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1 min-w-0">
@@ -632,7 +707,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 sm:p-7 space-y-5">
           <AudioGuideBar
             id={`c1-step3-${chapter.id}`}
-            text={`Time to play! Try all three interactive games below for ${chapter.title}.`}
+            text={`Time to play! Try all ${visualBlueprint?.recommendedMiniGames.length || 4} interactive games below for ${chapter.title}. You can also open the All 23 Games Arcade!`}
             lang="en-IN"
             label="Listen to Game Instructions"
             autoSpeak
@@ -642,9 +717,11 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
             <Class1ActivityDeck
               chapter={chapter}
               blueprint={visualBlueprint}
-              onActivityCompleted={(gid) =>
-                setPlayedGames((prev) => (prev.includes(gid) ? prev : [...prev, gid]))
-              }
+              onActivityCompleted={(gid) => {
+                setPlayedGames((prev) => (prev.includes(gid) ? prev : [...prev, gid]));
+                const res = recordGamePlayed(studentId, gid, progress.mastered ? 1 : 0);
+                showUnlockedSticker(res.newlyUnlocked);
+              }}
             />
           )}
 
@@ -687,13 +764,33 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
               coloringTemplate={visualBlueprint.coloringTemplate}
               dir={chapter.dir}
               onArtworkProgress={(n) => setDrawingStrokes(n)}
+              onSaveToGallery={(dataUrl) => {
+                const res = saveArtworkToGallery(studentId, chapter.id, chapter.title, dataUrl);
+                setGallerySavedMsg('Saved to your Art Wall! Open Sticker Book to admire it anytime.');
+                showUnlockedSticker(res.newlyUnlocked);
+              }}
             />
+          )}
+
+          {gallerySavedMsg && (
+            <div className="rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+              <span>{gallerySavedMsg}</span>
+              {onOpenStickerBook && (
+                <button
+                  type="button"
+                  onClick={onOpenStickerBook}
+                  className="underline font-bold cursor-pointer"
+                >
+                  View Art Wall
+                </button>
+              )}
+            </div>
           )}
 
           <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300 pt-1">
             <span>Practice Checklist</span>
             {drawingStrokes > 0 && (
-              <span className="text-emerald-700 dark:text-emerald-400">Drawing saved on canvas ✓</span>
+              <span className="text-emerald-700 dark:text-emerald-400">Drawing ready on canvas</span>
             )}
           </div>
 
@@ -761,7 +858,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
               compact
             />
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                 Step 5 — Mastery Quiz ({unitLocksEnabled ? `Score ${masteryPassPercent}% to Unlock Next Chapter` : `Target ${masteryPassPercent}% to Earn Mastery Stars`})
@@ -770,26 +867,74 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                 Tap Listen beside any question or answer to hear it aloud. Graded securely on the server.
               </p>
             </div>
-            {quizResult && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuizResult(null);
-                  setAnswers({});
-                  setQuizStartMs(Date.now());
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" /> Try Again
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {!quizResult && quizQuestions.length > 1 && (
+                <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setQuizFocusMode(true)}
+                    className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer ${
+                      quizFocusMode ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    One at a Time
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuizFocusMode(false)}
+                    className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer ${
+                      !quizFocusMode ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    Show All
+                  </button>
+                </div>
+              )}
+              {quizResult && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuizResult(null);
+                    setAnswers({});
+                    setQuizFocusIdx(0);
+                    setQuizStartMs(Date.now());
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> Try Again
+                </button>
+              )}
+            </div>
           </div>
+
+          {/* Live Quiz Progress Bar */}
+          {!quizLoading && quizQuestions.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <span className="font-mono-num">
+                  {quizFocusMode && !quizResult
+                    ? `Question ${Math.min(quizFocusIdx + 1, quizQuestions.length)} of ${quizQuestions.length}`
+                    : `${answeredCount} of ${quizQuestions.length} answered`}
+                </span>
+                <span className="font-mono-num text-indigo-600 dark:text-indigo-400">
+                  {Math.round((answeredCount / quizQuestions.length) * 100)}% complete
+                </span>
+              </div>
+              <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-indigo-600 transition-all duration-300 rounded-full"
+                  style={{ width: `${Math.round((answeredCount / quizQuestions.length) * 100)}%` }}
+                />
+              </div>
+            </div>
+          )}
 
           {quizLoading ? (
             <div className="py-10 text-center text-sm text-slate-500">Loading quiz questions...</div>
           ) : (
             <div className="space-y-4">
-              {quizQuestions.map((q, idx) => {
+              {displayedQuestions.map((q) => {
+                const idx = quizQuestions.findIndex((item) => item.id === q.id);
                 const picked = answers[q.id];
                 const bd = quizResult?.breakdown.find((b) => b.questionId === q.id);
                 const qAudioId = `c1-quiz-${q.id}`;
@@ -809,8 +954,13 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div dir={chapter.dir} className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
-                        {idx + 1}. {q.prompt}
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <span className="w-7 h-7 rounded-lg bg-indigo-600 text-white text-xs font-extrabold font-mono-num flex items-center justify-center shrink-0">
+                          {idx + 1}
+                        </span>
+                        <div dir={chapter.dir} className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 leading-snug">
+                          {q.prompt}
+                        </div>
                       </div>
                       <AudioGuideBar
                         id={qAudioId}
@@ -903,7 +1053,29 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
           )}
 
           {!quizResult ? (
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {quizFocusMode && quizQuestions.length > 1 ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={quizFocusIdx === 0}
+                    onClick={() => setQuizFocusIdx((i) => Math.max(0, i - 1))}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold cursor-pointer disabled:opacity-40"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" /> Prev
+                  </button>
+                  <button
+                    type="button"
+                    disabled={quizFocusIdx >= quizQuestions.length - 1}
+                    onClick={() => setQuizFocusIdx((i) => Math.min(quizQuestions.length - 1, i + 1))}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-200 text-xs font-bold cursor-pointer disabled:opacity-40"
+                  >
+                    Next <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <div />
+              )}
               <button
                 type="button"
                 disabled={!allAnswered || submittingQuiz}
@@ -916,37 +1088,78 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
             </div>
           ) : (
             <div
-              className={`rounded-2xl border p-5 flex flex-wrap items-center justify-between gap-4 ${
+              className={`rounded-2xl border-2 p-6 flex flex-wrap items-center justify-between gap-4 ${
                 quizResult.attempt.passed
-                  ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40'
+                  ? 'border-emerald-500 bg-gradient-to-r from-emerald-50 via-amber-50 to-sky-50 dark:from-emerald-950/50 dark:via-slate-900 dark:to-indigo-950/40'
                   : 'border-amber-500 bg-amber-50 dark:bg-amber-950/40'
               }`}
             >
-              <div className="space-y-1">
-                <div className="text-lg font-bold text-slate-900 dark:text-white">
-                  Score: {quizResult.attempt.score}/{quizResult.attempt.total} ({quizResult.attempt.percent}%)
+              <div className="flex items-center gap-4">
+                <div
+                  className={`h-14 w-14 rounded-2xl flex items-center justify-center text-white shadow-sm shrink-0 ${
+                    quizResult.attempt.passed ? 'bg-amber-500' : 'bg-amber-600'
+                  }`}
+                >
+                  <Trophy className="h-8 w-8" />
                 </div>
-                <div className="text-sm text-slate-700 dark:text-slate-200">
-                  {quizResult.attempt.passed
-                    ? `Mastered! You earned ${quizResult.attempt.starsAwarded} star(s).`
-                    : unitLocksEnabled
+                <div className="space-y-1">
+                  <div className="text-xl font-extrabold text-slate-900 dark:text-white font-mono-num">
+                    {quizResult.attempt.passed ? 'Mastery Trophy Earned! ' : 'Nice Effort! '}
+                    {quizResult.attempt.score}/{quizResult.attempt.total} ({quizResult.attempt.percent}%)
+                  </div>
+                  <div className="text-sm text-slate-700 dark:text-slate-200 flex flex-wrap items-center gap-2">
+                    {quizResult.attempt.passed ? (
+                      <>
+                        <span>You earned {quizResult.attempt.starsAwarded} star(s)!</span>
+                        <span className="inline-flex items-center gap-0.5">
+                          {[1, 2, 3].map((idx) => (
+                            <Star
+                              key={idx}
+                              className={`h-4 w-4 ${
+                                idx <= quizResult.attempt.starsAwarded
+                                  ? 'fill-amber-400 text-amber-500'
+                                  : 'text-slate-300'
+                              }`}
+                            />
+                          ))}
+                        </span>
+                      </>
+                    ) : unitLocksEnabled
                       ? `Keep going! Reach ${masteryPassPercent}% to unlock the next chapter.`
-                      : `Keep going! Reach ${masteryPassPercent}% to earn your Mastery badge.`}
+                      : `Keep going! Reach ${masteryPassPercent}% to earn your Mastery Trophy.`}
+                  </div>
                 </div>
               </div>
-              {quizResult.attempt.passed && nextChapter && (
-                <button
-                  type="button"
-                  onClick={() => onOpenChapter(nextChapter.id)}
-                  className="inline-flex items-center gap-2 min-h-[48px] px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold cursor-pointer"
-                >
-                  Next: {nextChapter.title}
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2.5">
+                {onOpenStickerBook && (
+                  <button
+                    type="button"
+                    onClick={onOpenStickerBook}
+                    className="inline-flex items-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl border border-amber-400 bg-white dark:bg-slate-900 text-amber-800 dark:text-amber-300 text-sm font-bold cursor-pointer"
+                  >
+                    <Award className="h-4 w-4" />
+                    Open Sticker Book
+                  </button>
+                )}
+                {quizResult.attempt.passed && nextChapter && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenChapter(nextChapter.id)}
+                    className="inline-flex items-center gap-2 min-h-[48px] px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold cursor-pointer"
+                  >
+                    Next: {nextChapter.title}
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
+      )}
+
+      {/* Parent & Teacher Companion Guide */}
+      {visualBlueprint && (
+        <Class1ParentGuideCard chapter={chapter} blueprint={visualBlueprint} />
       )}
     </div>
   );

@@ -5,23 +5,30 @@ import {
   Eraser,
   Palette,
   PenTool,
+  Redo2,
   RotateCcw,
+  Save,
   Sparkles,
   Stamp,
+  Undo2,
+  Grid,
 } from 'lucide-react';
 import type { ColoringTemplateId } from '../../data/class1Visuals';
 import { audioGuide } from '../../services/audioGuideService';
 
 interface GuidedDrawingCanvasProps {
+  chapterId?: string;
   chapterTitle: string;
   traceText: string;
   drawingPrompt: string;
   coloringTemplate: ColoringTemplateId;
   dir?: 'ltr' | 'rtl';
   onArtworkProgress?: (strokes: number) => void;
+  onSaveToGallery?: (dataUrl: string) => void;
 }
 
 type DrawMode = 'trace' | 'colour' | 'free';
+type PaperStyle = 'blank' | 'ruled' | 'fourline' | 'grid';
 
 const CRAYONS = [
   '#EF4444',
@@ -36,7 +43,26 @@ const CRAYONS = [
   '#0F172A',
 ];
 
-const STAMPS = ['★', '♥', '✿', '●', '▲', '■', '☀', '♪'];
+const STAMPS = ['★', '♥', '✿', '●', '▲', '■', '☀', '♪', '♦', '☾'];
+
+const ALL_TEMPLATES: { id: ColoringTemplateId; label: string }[] = [
+  { id: 'house', label: 'House' },
+  { id: 'butterfly', label: 'Butterfly' },
+  { id: 'fish', label: 'Fish' },
+  { id: 'kite', label: 'Kite' },
+  { id: 'flower', label: 'Flower' },
+  { id: 'boat', label: 'Boat' },
+  { id: 'robot', label: 'Robot' },
+  { id: 'mango', label: 'Mango' },
+  { id: 'balloon', label: 'Balloon' },
+  { id: 'cat', label: 'Cat' },
+  { id: 'sun_cloud', label: 'Sun & Cloud' },
+  { id: 'bus', label: 'School Bus' },
+  { id: 'apple_tree', label: 'Apple Tree' },
+  { id: 'umbrella', label: 'Umbrella' },
+  { id: 'cupcake', label: 'Cupcake' },
+  { id: 'star_moon', label: 'Star & Moon' },
+];
 
 function drawColoringOutline(
   ctx: CanvasRenderingContext2D,
@@ -183,8 +209,88 @@ function drawColoringOutline(
       ctx.arc(cx + 24, cy - 6, 8, 0, Math.PI * 2);
       ctx.stroke();
       break;
+    case 'sun_cloud':
+      ctx.beginPath();
+      ctx.arc(cx - 72, cy - 32, 46, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.moveTo(cx - 72 + Math.cos(a) * 56, cy - 32 + Math.sin(a) * 56);
+        ctx.lineTo(cx - 72 + Math.cos(a) * 74, cy - 32 + Math.sin(a) * 74);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(cx + 40, cy + 28, 36, 0, Math.PI * 2);
+      ctx.arc(cx + 84, cy + 32, 28, 0, Math.PI * 2);
+      ctx.arc(cx + 8, cy + 34, 26, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case 'bus':
+      ctx.strokeRect(cx - 135, cy - 48, 270, 96);
+      ctx.strokeRect(cx - 116, cy - 32, 50, 38);
+      ctx.strokeRect(cx - 52, cy - 32, 50, 38);
+      ctx.strokeRect(cx + 12, cy - 32, 50, 38);
+      ctx.strokeRect(cx + 76, cy - 32, 44, 52);
+      ctx.beginPath();
+      ctx.arc(cx - 76, cy + 56, 26, 0, Math.PI * 2);
+      ctx.arc(cx + 76, cy + 56, 26, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case 'apple_tree':
+      ctx.strokeRect(cx - 20, cy + 26, 40, 88);
+      ctx.beginPath();
+      ctx.arc(cx, cy - 22, 74, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx - 32, cy - 34, 12, 0, Math.PI * 2);
+      ctx.arc(cx + 28, cy - 18, 12, 0, Math.PI * 2);
+      ctx.arc(cx - 6, cy + 8, 12, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case 'umbrella':
+      ctx.beginPath();
+      ctx.arc(cx, cy + 16, 102, Math.PI, 0);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + 16);
+      ctx.lineTo(cx, cy + 92);
+      ctx.quadraticCurveTo(cx, cy + 114, cx - 26, cy + 110);
+      ctx.stroke();
+      break;
+    case 'cupcake':
+      ctx.beginPath();
+      ctx.moveTo(cx - 68, cy + 12);
+      ctx.lineTo(cx + 68, cy + 12);
+      ctx.lineTo(cx + 46, cy + 92);
+      ctx.lineTo(cx - 46, cy + 92);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy - 12, 66, Math.PI, 0);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy - 86, 16, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case 'star_moon':
+      ctx.beginPath();
+      ctx.arc(cx - 64, cy, 56, 0.4, Math.PI * 1.65);
+      ctx.stroke();
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        const r = i % 2 === 0 ? 58 : 24;
+        const px = cx + 72 + Math.cos(a) * r;
+        const py = cy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      break;
     default:
-      // mango
       ctx.beginPath();
       ctx.ellipse(cx, cy + 6, 64, 84, -0.25, 0, Math.PI * 2);
       ctx.stroke();
@@ -197,6 +303,56 @@ function drawColoringOutline(
   ctx.restore();
 }
 
+function drawPaperLines(ctx: CanvasRenderingContext2D, style: PaperStyle, w: number, h: number) {
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, w, h);
+
+  if (style === 'ruled') {
+    ctx.strokeStyle = '#E2E8F0';
+    ctx.lineWidth = 1;
+    for (let y = 50; y < h; y += 50) {
+      ctx.beginPath();
+      ctx.moveTo(20, y);
+      ctx.lineTo(w - 20, y);
+      ctx.stroke();
+    }
+  } else if (style === 'fourline') {
+    for (let base = 85; base < h; base += 105) {
+      ctx.strokeStyle = '#FDA4AF';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(20, base - 42);
+      ctx.lineTo(w - 20, base - 42);
+      ctx.moveTo(20, base + 22);
+      ctx.lineTo(w - 20, base + 22);
+      ctx.stroke();
+      ctx.strokeStyle = '#93C5FD';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(20, base - 16);
+      ctx.lineTo(w - 20, base - 16);
+      ctx.moveTo(20, base + 4);
+      ctx.lineTo(w - 20, base + 4);
+      ctx.stroke();
+    }
+  } else if (style === 'grid') {
+    ctx.strokeStyle = '#E2E8F0';
+    ctx.lineWidth = 1;
+    for (let x = 34; x < w; x += 34) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+    for (let y = 34; y < h; y += 34) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+  }
+}
+
 export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
   chapterTitle,
   traceText,
@@ -204,18 +360,47 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
   coloringTemplate,
   dir = 'ltr',
   onArtworkProgress,
+  onSaveToGallery,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [mode, setMode] = useState<DrawMode>('trace');
+  const [paper, setPaper] = useState<PaperStyle>('ruled');
+  const [activeTemplate, setActiveTemplate] = useState<ColoringTemplateId>(coloringTemplate);
   const [color, setColor] = useState('#4F46E5');
+  const [rainbow, setRainbow] = useState(false);
   const [brushSize, setBrushSize] = useState(8);
   const [eraser, setEraser] = useState(false);
   const [selectedStamp, setSelectedStamp] = useState<string | null>(null);
   const [strokeCount, setStrokeCount] = useState(0);
+  const [savedToast, setSavedToast] = useState<string | null>(null);
+
+  const historyRef = useRef<string[]>([]);
+  const redoRef = useRef<string[]>([]);
+  const hueRef = useRef(0);
   const drawingRef = useRef(false);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
 
-  const resetCanvas = (targetMode: DrawMode) => {
+  const snapshot = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    historyRef.current = [...historyRef.current.slice(-14), canvas.toDataURL('image/png')];
+    redoRef.current = [];
+  };
+
+  const restoreDataUrl = (url: string) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const img = new Image();
+    img.onload = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0);
+    };
+    img.src = url;
+  };
+
+  const resetCanvas = (targetMode: DrawMode, targetTemplate = activeTemplate, targetPaper = paper) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -226,19 +411,7 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
     canvas.width = w;
     canvas.height = h;
 
-    // Warm crisp drawing sheet background
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, w, h);
-
-    // Subtle lined paper dots for neat Class 1 handwriting
-    ctx.strokeStyle = '#E2E8F0';
-    ctx.lineWidth = 1;
-    for (let y = 60; y < h; y += 60) {
-      ctx.beginPath();
-      ctx.moveTo(24, y);
-      ctx.lineTo(w - 24, y);
-      ctx.stroke();
-    }
+    drawPaperLines(ctx, targetPaper, w, h);
 
     if (targetMode === 'trace') {
       ctx.save();
@@ -252,15 +425,21 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
       ctx.strokeText(traceText, w / 2, h / 2);
       ctx.restore();
     } else if (targetMode === 'colour') {
-      drawColoringOutline(ctx, coloringTemplate, w, h);
+      drawColoringOutline(ctx, targetTemplate, w, h);
     }
 
+    historyRef.current = [canvas.toDataURL('image/png')];
+    redoRef.current = [];
     setStrokeCount(0);
   };
 
   useEffect(() => {
-    resetCanvas(mode);
-  }, [mode, traceText, coloringTemplate]);
+    setActiveTemplate(coloringTemplate);
+  }, [coloringTemplate]);
+
+  useEffect(() => {
+    resetCanvas(mode, activeTemplate, paper);
+  }, [mode, traceText, activeTemplate, paper]);
 
   const getCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current!;
@@ -280,11 +459,13 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
     const pt = getCoords(e);
 
     if (selectedStamp && !eraser) {
+      snapshot();
       ctx.save();
       ctx.font = 'bold 36px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = color;
+      ctx.fillStyle = rainbow ? `hsl(${hueRef.current}, 85%, 52%)` : color;
+      hueRef.current = (hueRef.current + 36) % 360;
       ctx.fillText(selectedStamp, pt.x, pt.y);
       ctx.restore();
       const next = strokeCount + 1;
@@ -293,6 +474,7 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
       return;
     }
 
+    snapshot();
     drawingRef.current = true;
     lastPointRef.current = pt;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -307,7 +489,14 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
 
     const pt = getCoords(e);
     ctx.save();
-    ctx.strokeStyle = eraser ? '#FFFFFF' : color;
+    if (eraser) {
+      ctx.strokeStyle = '#FFFFFF';
+    } else if (rainbow) {
+      ctx.strokeStyle = `hsl(${hueRef.current}, 90%, 50%)`;
+      hueRef.current = (hueRef.current + 5) % 360;
+    } else {
+      ctx.strokeStyle = color;
+    }
     ctx.lineWidth = eraser ? brushSize * 2.2 : brushSize;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -329,6 +518,24 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
     onArtworkProgress?.(next);
   };
 
+  const handleUndo = () => {
+    if (historyRef.current.length <= 1) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    redoRef.current = [...redoRef.current, canvas.toDataURL('image/png')];
+    const prev = historyRef.current.pop()!;
+    restoreDataUrl(prev);
+  };
+
+  const handleRedo = () => {
+    if (redoRef.current.length === 0) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    historyRef.current = [...historyRef.current, canvas.toDataURL('image/png')];
+    const nextUrl = redoRef.current.pop()!;
+    restoreDataUrl(nextUrl);
+  };
+
   const handleDownload = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -336,7 +543,17 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
     link.download = `edunova-${chapterTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'drawing'}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
-    audioGuide.speak('Wonderful drawing saved!', 'en-IN');
+    audioGuide.speak('Wonderful drawing downloaded!', 'en-IN');
+  };
+
+  const handleSaveGallery = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const url = canvas.toDataURL('image/png');
+    onSaveToGallery?.(url);
+    setSavedToast('Saved to your Art Wall! ✓');
+    audioGuide.speak('Saved to your personal Art Wall! You earned a shiny sticker!', 'en-IN');
+    setTimeout(() => setSavedToast(null), 3000);
   };
 
   return (
@@ -345,7 +562,7 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
         <div dir={dir} className="space-y-1 min-w-0 flex-1">
           <div className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700 dark:text-indigo-300">
             <Palette className="h-4 w-4" />
-            Hands-On Drawing, Tracing &amp; Colouring Studio
+            Deluxe Drawing, Tracing &amp; Colouring Studio
           </div>
           <p className="text-sm font-medium text-slate-800 dark:text-slate-100 leading-snug">
             {drawingPrompt}
@@ -382,6 +599,70 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
         </div>
       </div>
 
+      {/* Mode-specific selector bar: 16 coloring pages OR paper style */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        {mode === 'colour' ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold text-slate-600 dark:text-slate-400">Page:</span>
+            <select
+              value={activeTemplate}
+              onChange={(e) => setActiveTemplate(e.target.value as ColoringTemplateId)}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#151C30] text-xs font-semibold cursor-pointer"
+            >
+              {ALL_TEMPLATES.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>
+                  {tpl.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-400">
+              <Grid className="h-3.5 w-3.5" /> Paper:
+            </span>
+            {([
+              ['blank', 'Blank'],
+              ['ruled', 'Ruled'],
+              ['fourline', '4-Line'],
+              ['grid', 'Grid'],
+            ] as const).map(([id, lbl]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setPaper(id)}
+                className={`px-2.5 py-1 rounded-lg border font-semibold cursor-pointer ${
+                  paper === id
+                    ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleUndo}
+            aria-label="Undo last stroke"
+            className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] font-semibold cursor-pointer"
+          >
+            <Undo2 className="h-3.5 w-3.5" /> Undo
+          </button>
+          <button
+            type="button"
+            onClick={handleRedo}
+            aria-label="Redo stroke"
+            className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] font-semibold cursor-pointer"
+          >
+            <Redo2 className="h-3.5 w-3.5" /> Redo
+          </button>
+        </div>
+      </div>
+
       {/* Canvas drawing pad */}
       <div className="rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white overflow-hidden shadow-xs">
         <canvas
@@ -394,7 +675,7 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
         />
       </div>
 
-      {/* Crayon palette, stamps & actions */}
+      {/* Crayon palette, rainbow brush, brush size & save actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {CRAYONS.map((c) => (
@@ -404,16 +685,33 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
               aria-label={`Choose crayon ${c}`}
               onClick={() => {
                 setColor(c);
+                setRainbow(false);
                 setEraser(false);
               }}
               className={`w-8 h-8 rounded-full border-2 cursor-pointer transition-transform ${
-                color === c && !eraser
+                color === c && !eraser && !rainbow
                   ? 'border-slate-900 dark:border-white scale-110'
                   : 'border-white shadow-xs'
               }`}
               style={{ backgroundColor: c }}
             />
           ))}
+          <button
+            type="button"
+            onClick={() => {
+              setRainbow((r) => !r);
+              setEraser(false);
+            }}
+            title="Magic Rainbow Brush"
+            className={`px-2.5 h-8 rounded-full border-2 text-[11px] font-extrabold text-white cursor-pointer ${
+              rainbow ? 'border-slate-900 dark:border-white scale-105' : 'border-white'
+            }`}
+            style={{
+              background: 'linear-gradient(90deg, #EF4444, #F59E0B, #22C55E, #0EA5E9, #8B5CF6)',
+            }}
+          >
+            Magic
+          </button>
           <div className="w-px h-6 bg-slate-300 dark:bg-slate-700 mx-1" />
           {[5, 10, 18].map((sz) => (
             <button
@@ -452,17 +750,26 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => resetCanvas(mode)}
+            onClick={() => resetCanvas(mode, activeTemplate, paper)}
             className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" /> Reset
           </button>
+          {onSaveToGallery && (
+            <button
+              type="button"
+              onClick={handleSaveGallery}
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
+            >
+              <Save className="h-3.5 w-3.5" /> Save to Gallery
+            </button>
+          )}
           <button
             type="button"
             onClick={handleDownload}
             className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
           >
-            <Download className="h-3.5 w-3.5" /> Save Art
+            <Download className="h-3.5 w-3.5" /> PNG
           </button>
         </div>
       </div>
@@ -493,7 +800,7 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
         </div>
 
         <span className="text-xs font-mono-num text-emerald-700 dark:text-emerald-400 font-semibold">
-          {strokeCount > 0 ? `Lovely artwork! ${strokeCount} stroke${strokeCount === 1 ? '' : 's'}` : 'Use your finger or mouse to draw!'}
+          {savedToast || (strokeCount > 0 ? `Lovely artwork! ${strokeCount} stroke${strokeCount === 1 ? '' : 's'}` : 'Draw with finger, stylus, or mouse!')}
         </span>
       </div>
     </div>
