@@ -156,6 +156,17 @@ export default function App() {
       .finally(() => setAuthChecked(true));
   }, []);
 
+  // Return cleanly to Sign In whenever a server API reports an expired or invalidated session token
+  useEffect(() => {
+    const onExpired = () => {
+      setAppwriteReady(false);
+      setState((prev) => ({ ...prev, authUser: null, activeRole: 'student' }));
+      setSignInOpen(true);
+    };
+    window.addEventListener('edunova:auth-expired', onExpired);
+    return () => window.removeEventListener('edunova:auth-expired', onExpired);
+  }, []);
+
   // Load workspace from Appwrite Cloud only after authenticated with a verified Bearer token
   useEffect(() => {
     if (!state.authUser || !isAppwriteConfigured()) return;

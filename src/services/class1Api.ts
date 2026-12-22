@@ -1,4 +1,8 @@
-import { getAuthHeaders } from './authService';
+import {
+  getAuthHeaders,
+  restoreCurrentAuthSession,
+  setAuthToken,
+} from './authService';
 import type {
   ChapterProgressRecord,
   Class1AuditLogEntry,
@@ -29,6 +33,44 @@ export interface QuizSubmitResult {
   persistenceMode?: 'appwrite_cloud' | 'in_memory_dev_fallback';
 }
 
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function tryRefreshSession(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = restoreCurrentAuthSession()
+      .then((user) => Boolean(user))
+      .catch(() => false)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
+
+async function authedFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const buildInit = (): RequestInit => ({
+    ...init,
+    headers: {
+      ...(init.headers as Record<string, string> | undefined),
+      ...getAuthHeaders(),
+    },
+  });
+
+  const res = await fetch(url, buildInit());
+  if (res.status !== 401) return res;
+
+  const refreshed = await tryRefreshSession();
+  if (refreshed) {
+    return fetch(url, buildInit());
+  }
+
+  setAuthToken(null);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('edunova:auth-expired'));
+  }
+  return res;
+}
+
 async function readJsonSafe<T>(res: Response): Promise<T & { error?: string }> {
   const text = await res.text();
   try {
@@ -48,9 +90,7 @@ export async function fetchClass1Progress(studentId?: string): Promise<{
   const qs = new URLSearchParams();
   if (studentId) qs.set('studentId', studentId);
   const url = qs.toString() ? `/api/v1/progress?${qs.toString()}` : '/api/v1/progress';
-  const res = await fetch(url, {
-    headers: { ...getAuthHeaders() },
-  });
+  const res = await authedFetch(url);
   const data = await readJsonSafe<{
     studentId: string;
     masteryPassPercent: number;
@@ -68,9 +108,7 @@ export async function fetchClass1Quiz(
 ): Promise<Class1QuizQuestionDTO[]> {
   const qs = new URLSearchParams({ chapterId });
   if (studentId) qs.set('studentId', studentId);
-  const res = await fetch(`/api/v1/assessments?${qs.toString()}`, {
-    headers: { ...getAuthHeaders() },
-  });
+  const res = await authedFetch(`/api/v1/assessments?${qs.toString()}`);
   const data = await readJsonSafe<{ questions: Class1QuizQuestionDTO[] }>(res);
   if (!res.ok) throw new Error(data.error || 'Could not load quiz questions.');
   return data.questions || [];
@@ -81,9 +119,9 @@ export async function markClass1StepDone(
   step: 1 | 2 | 3 | 4,
   studentId?: string,
 ): Promise<ChapterProgressRecord> {
-  const res = await fetch('/api/v1/progress/step', {
+  const res = await authedFetch('/api/v1/progress/step', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ chapterId, step, ...(studentId ? { studentId } : {}) }),
   });
   const data = await readJsonSafe<{ record: ChapterProgressRecord }>(res);
@@ -97,9 +135,9 @@ export async function submitClass1QuizAttempt(
   durationSec: number,
   studentId?: string,
 ): Promise<QuizSubmitResult> {
-  const res = await fetch('/api/v1/assessments/submit', {
+  const res = await authedFetch('/api/v1/assessments/submit', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ chapterId, responses, durationSec, ...(studentId ? { studentId } : {}) }),
   });
   const data = await readJsonSafe<QuizSubmitResult>(res);
@@ -112,9 +150,9 @@ export async function grantClass1Override(
   chapterId: string,
   reason: string,
 ): Promise<UnlockOverrideRecord> {
-  const res = await fetch('/api/v1/overrides', {
+  const res = await authedFetch('/api/v1/overrides', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action: 'grant', studentId, chapterId, reason }),
   });
   const data = await readJsonSafe<{ override: UnlockOverrideRecord }>(res);
@@ -124,9 +162,8 @@ export async function grantClass1Override(
 
 export async function revokeClass1Override(studentId: string, chapterId: string): Promise<void> {
   const qs = new URLSearchParams({ studentId, chapterId });
-  const res = await fetch(`/api/v1/overrides?${qs.toString()}`, {
+  const res = await authedFetch(`/api/v1/overrides?${qs.toString()}`, {
     method: 'DELETE',
-    headers: { ...getAuthHeaders() },
   });
   const data = await readJsonSafe<{ ok: boolean }>(res);
   if (!res.ok) throw new Error(data.error || 'Could not revoke override.');
@@ -142,9 +179,7 @@ export async function fetchClass1Audit(studentId?: string): Promise<{
   const qs = new URLSearchParams();
   if (studentId) qs.set('studentId', studentId);
   const url = qs.toString() ? `/api/v1/overrides?${qs.toString()}` : '/api/v1/overrides';
-  const res = await fetch(url, {
-    headers: { ...getAuthHeaders() },
-  });
+  const res = await authedFetch(url);
   const data = await readJsonSafe<{
     overrides: UnlockOverrideRecord[];
     attempts: QuizAttemptRecord[];
@@ -159,9 +194,9 @@ export async function fetchClass1Audit(studentId?: string): Promise<{
 export async function updateClass1LockConfig(
   patch: Partial<Pick<Class1LockConfig, 'unitLocksEnabled' | 'stepLocksEnabled' | 'masteryPassPercent'>>,
 ): Promise<Class1LockConfig> {
-  const res = await fetch('/api/v1/overrides/policy', {
+  const res = await authedFetch('/api/v1/overrides/policy', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action: 'policy', ...patch }),
   });
   const data = await readJsonSafe<{ lockConfig: Class1LockConfig }>(res);
