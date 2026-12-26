@@ -91,6 +91,21 @@ const FEMALE_VOICE_HINTS = [
   'ananya',
   'swara',
   'shruti',
+  'samantha',
+  'karen',
+  'moira',
+  'serena',
+  'tessa',
+  'aria',
+  'jenny',
+  'sonia',
+  'libby',
+  'zira',
+  'susan',
+  'hazel',
+  'emma',
+  'google uk english female',
+  'google us english',
   'female',
   'woman',
 ];
@@ -116,7 +131,8 @@ export function selectPreferredIndianFemaleVoice(
   const lower = (s: string) => s.toLowerCase();
   const target = normLang(preferredLang);
 
-  // For English, strictly enforce Indian English (en-IN) — never silently lock to US/UK voices.
+  // For English: prefer authentic Indian English first, then silently pick the
+  // warmest clear English voice so children always hear friendly audio.
   if (target.startsWith('en')) {
     const exactEnIn = voices.filter((v) => {
       const vl = normLang(v.lang || '');
@@ -131,7 +147,19 @@ export function selectPreferredIndianFemaleVoice(
     if (namedFemale) return namedFemale;
     if (namedIndianEn.length > 0) return namedIndianEn[0];
 
-    return null;
+    // Friendly UK English fallback (closest clear syllable cadence to Indian English)
+    const enGb = voices.filter((v) => normLang(v.lang || '').startsWith('en-gb'));
+    const gbFemale = enGb.find((v) => FEMALE_VOICE_HINTS.some((h) => lower(v.name).includes(h)));
+    if (gbFemale) return gbFemale;
+    if (enGb.length > 0) return enGb[0];
+
+    // Warm natural US/AU/other English fallback
+    const anyEn = voices.filter((v) => normLang(v.lang || '').startsWith('en'));
+    const enFemale = anyEn.find((v) => FEMALE_VOICE_HINTS.some((h) => lower(v.name).includes(h)));
+    if (enFemale) return enFemale;
+    if (anyEn.length > 0) return anyEn[0];
+
+    return voices[0];
   }
 
   // Priority 1: Exact locale female voice hints

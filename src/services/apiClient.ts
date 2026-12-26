@@ -99,6 +99,20 @@ export function createInitialState(): PersistedEduNovaState {
         aiChatEnabled: true,
         breakReminderMinutes: 20,
       },
+      {
+        id: 'stu-kiran',
+        name: 'Kiran Nair',
+        preferredName: 'Kiran',
+        grade: 4,
+        board: 'Kerala State SCERT',
+        medium: 'English Medium',
+        avatarUrl: '',
+        points: 710,
+        dailyGoalMinutes: 30,
+        voiceEnabled: true,
+        aiChatEnabled: true,
+        breakReminderMinutes: 20,
+      },
     ],
     authUser: null,
     completedLessons: {
@@ -294,11 +308,16 @@ export function loadState(): PersistedEduNovaState {
       ...(parsed.importJobs || []),
       ...INITIAL_IMPORT_JOBS.filter((j) => !existingJobIds.has(j.id)),
     ];
-    const normalizedStudents = (parsed.students || base.students).map((s) => ({
+    const normalizedStudentsBase = (parsed.students || base.students).map((s) => ({
       ...s,
       grade: s.id === 'stu-diya' && s.grade === 7 ? 6 : s.grade,
       board: s.board.replace(/\s*\(Demo Profile\)/gi, ''),
     }));
+    const existingStudentIds = new Set(normalizedStudentsBase.map((s) => s.id));
+    const normalizedStudents = [
+      ...normalizedStudentsBase,
+      ...base.students.filter((s) => !existingStudentIds.has(s.id)),
+    ];
     const existingTaskIds = new Set((parsed.planTasks || []).map((t) => t.id));
     const mergedTasks = [
       ...(parsed.planTasks || []),

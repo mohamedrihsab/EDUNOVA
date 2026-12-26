@@ -57,6 +57,7 @@ import { SupervisorDashboard } from './components/SupervisorDashboard';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import { Class1JourneyView } from './components/class1/Class1JourneyView';
 import { Class1StickerAndAwardsDrawer } from './components/class1/Class1StickerAndAwardsDrawer';
+import { StorybookKidsShell } from './components/kids/StorybookKidsShell';
 import type {
   AssessmentAttempt,
   AuthSessionUser,
@@ -711,6 +712,135 @@ export default function App() {
           onClose={() => undefined}
           activeRole="student"
           authUser={null}
+          onAuthenticated={handleAuthenticated}
+          onSignOut={handleSignOut}
+        />
+      </div>
+    );
+  }
+
+  // Bright unified Storybook World for ALL young learners (Classes 1–4)
+  if (state.activeRole === 'student' && activeStudent.grade <= 4) {
+    return (
+      <div
+        className={`min-h-dvh ${
+          THEME_CLASS[state.settings.theme] || ''
+        } ${state.settings.fontSize === 'large' ? 'text-[17px]' : ''}`}
+      >
+        <StorybookKidsShell
+          student={activeStudent}
+          students={state.students}
+          onSelectStudent={(id) => {
+            const target = state.students.find((s) => s.id === id);
+            if (!target) return;
+            syncDefaultsForStudent(target);
+            setState((prev) => ({ ...prev, activeStudentId: id }));
+          }}
+          completedPlayChapters={studentCompletedPlay}
+          onCompletePlayChapter={handleCompletePlayChapter}
+          darkMode={state.settings.darkMode}
+          onToggleDarkMode={() =>
+            setState((prev) => ({
+              ...prev,
+              settings: { ...prev.settings, darkMode: !prev.settings.darkMode },
+            }))
+          }
+          isSignedIn={Boolean(state.authUser)}
+          isStaff={canAccessSupervisor}
+          onSwitchRole={handleRoleSwitch}
+          onOpenSignIn={() => setSignInOpen(true)}
+          onSignOut={handleSignOut}
+          onOpenLabSceneInParent={(sceneId) => setActiveLabScene(sceneId)}
+          onRecordPrimaryQuizDone={(ch, scorePct) => {
+            setState((prev) => ({
+              ...prev,
+              students: prev.students.map((s) =>
+                s.id === activeStudent.id
+                  ? { ...s, points: s.points + (scorePct >= 70 ? 50 : 20) }
+                  : s,
+              ),
+              attempts: [
+                {
+                  id: `att-kid-${Date.now()}`,
+                  studentId: activeStudent.id,
+                  chapterId: ch.id,
+                  chapterTitle: ch.title,
+                  subjectName: ch.subjectLabel,
+                  submittedAt: new Date().toISOString(),
+                  score: Math.round((scorePct / 100) * Math.max(1, ch.questions.length)),
+                  totalMarks: Math.max(1, ch.questions.length),
+                  percentage: scorePct,
+                  durationSeconds: 90,
+                  responses: {},
+                  results: [],
+                },
+                ...prev.attempts,
+              ],
+            }));
+          }}
+          renderGrownUpTool={(tool) => {
+            if (tool === 'lab3d') {
+              return (
+                <Lab3DView
+                  initialScene={activeLabScene}
+                  studentGrade={activeStudent.grade}
+                  canSwitchGrade={canSwitchGrade}
+                  onSceneExplored={handleSceneExplored}
+                />
+              );
+            }
+            if (tool === 'notes') {
+              return (
+                <NotesView
+                  studentGrade={activeStudent.grade}
+                  canSwitchGrade={canSwitchGrade}
+                  notes={state.notes}
+                  onAddNote={handleAddNote}
+                  onToggleBookmark={(id) =>
+                    setState((prev) => ({
+                      ...prev,
+                      notes: prev.notes.map((n) => (n.id === id ? { ...n, bookmarked: !n.bookmarked } : n)),
+                    }))
+                  }
+                  onDeleteNote={(id) =>
+                    setState((prev) => ({ ...prev, notes: prev.notes.filter((n) => n.id !== id) }))
+                  }
+                />
+              );
+            }
+            if (tool === 'progress') {
+              return (
+                <ProgressView
+                  mastery={studentMastery}
+                  studyData={studentStudyData}
+                  attempts={state.attempts.filter((a) => a.studentId === activeStudent.id)}
+                />
+              );
+            }
+            return (
+              <SettingsView
+                settings={state.settings}
+                canResetWorkspace={canSwitchGrade}
+                onUpdateSettings={(patch) =>
+                  setState((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }))
+                }
+                onResetWorkspace={() => {
+                  if (!canSwitchGrade) return;
+                  setState((prev) => ({
+                    ...createInitialState(),
+                    authUser: prev.authUser,
+                    activeRole: prev.activeRole,
+                  }));
+                }}
+              />
+            );
+          }}
+        />
+        <SignInModal
+          open={signInOpen}
+          onClose={() => setSignInOpen(false)}
+          activeRole={state.activeRole}
+          authUser={state.authUser}
           onAuthenticated={handleAuthenticated}
           onSignOut={handleSignOut}
         />

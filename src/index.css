@@ -5,7 +5,11 @@
 @layer base {
   :root {
     --font-sans: "Plus Jakarta Sans", "Noto Sans Malayalam", "Noto Sans Devanagari", system-ui, sans-serif;
+    --font-display: "Fredoka", "Plus Jakarta Sans", "Noto Sans Malayalam", "Noto Sans Devanagari", system-ui, sans-serif;
     --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+    --storybook-bg: #FFFDF7;
+    --storybook-surface: #FFFFFF;
+    --storybook-border: #E8E2D5;
     --accent: #635BFF;
     --accent-hover: #5048E5;
     --accent-soft: #EEF0FF;
@@ -72,6 +76,45 @@
       font-size: 16px;
     }
   }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.storybook-canvas {
+  background-color: #FFFDF7;
+  background-image:
+    radial-gradient(circle at 12% 8%, rgba(254, 243, 199, 0.55) 0%, transparent 40%),
+    radial-gradient(circle at 88% 12%, rgba(224, 242, 254, 0.65) 0%, transparent 42%);
+}
+
+.dark .storybook-canvas {
+  background-color: #10172A;
+  background-image:
+    radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.08) 0%, transparent 40%),
+    radial-gradient(circle at 85% 12%, rgba(251, 191, 36, 0.06) 0%, transparent 38%);
+}
+
+.kid-card {
+  border-radius: 1.5rem;
+  border: 2px solid #E8E2D5;
+  background-color: #FFFFFF;
+  box-shadow: 0 4px 0 #E5DEC9;
+}
+
+.dark .kid-card {
+  border-color: #2B3654;
+  background-color: #1A233A;
+  box-shadow: 0 4px 0 #0B1120;
+}
+
+.kid-press {
+  transition: transform 140ms var(--ease-out), box-shadow 140ms var(--ease-out), background-color 140ms ease;
+}
+
+.kid-press:active:not(:disabled) {
+  transform: translateY(2px) scale(0.985);
 }
 
 .font-mono-num {

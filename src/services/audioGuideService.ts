@@ -20,9 +20,12 @@ export const AUDIO_LANGUAGES: AudioLanguageMeta[] = [
   { code: 'ar-SA', shortLabel: 'AR', label: 'Arabic', nativeName: 'العربية', dir: 'rtl' },
 ];
 
+export const AUDIO_SLOW_RATE = 0.78;
+export const AUDIO_NORMAL_RATE = 0.96;
+
 export const AUDIO_RATE_PRESETS: { value: number; label: string; short: string }[] = [
-  { value: 0.78, label: 'Slow (0.8x)', short: '0.8x' },
-  { value: 0.95, label: 'Normal (1.0x)', short: '1.0x' },
+  { value: AUDIO_SLOW_RATE, label: 'Slow (0.8x)', short: '0.8x' },
+  { value: AUDIO_NORMAL_RATE, label: 'Normal (1.0x)', short: '1.0x' },
   { value: 1.12, label: 'Fast (1.1x)', short: '1.1x' },
 ];
 
@@ -508,6 +511,24 @@ class AudioGuideEngine {
     this.persistPrefs();
   }
 
+  isSlow(): boolean {
+    return this.state.rate <= 0.86;
+  }
+
+  toggleSlow(): boolean {
+    const nextSlow = !this.isSlow();
+    const nextRate = nextSlow ? AUDIO_SLOW_RATE : AUDIO_NORMAL_RATE;
+    this.setRate(nextRate);
+    if (this.state.speaking && !this.state.paused && this.lastSourceText) {
+      this.speak(this.lastSourceText, this.lastLang, {
+        ...this.lastOptions,
+        rate: nextRate,
+        startSentenceIndex: Math.max(0, this.state.activeSentenceIndex),
+      });
+    }
+    return nextSlow;
+  }
+
   cycleRate(): number {
     const idx = AUDIO_RATE_PRESETS.findIndex((p) => Math.abs(p.value - this.state.rate) < 0.08);
     const next = AUDIO_RATE_PRESETS[(idx + 1) % AUDIO_RATE_PRESETS.length].value;
@@ -814,11 +835,10 @@ class AudioGuideEngine {
       const picked = resolved.voice;
       const utt = new SpeechSynthesisUtterance(spokenSentence);
       if (effectiveLang === 'en-IN') {
-        if (picked && (isIndianEnglishVoice(picked) || resolved.selectedByUser)) {
+        if (picked) {
           utt.voice = picked;
           utt.lang = isIndianEnglishVoice(picked) ? picked.lang || 'en-IN' : picked.lang || 'en-IN';
         } else {
-          // Strict auto mode: request Indian English (`en-IN`) without locking US/UK voice.
           utt.lang = 'en-IN';
         }
       } else {

@@ -326,6 +326,7 @@ export const SignInModal: React.FC<SignInModalProps> = ({
                   <option value={1}>Class 1</option>
                   <option value={2}>Class 2</option>
                   <option value={3}>Class 3</option>
+                  <option value={4}>Class 4</option>
                   <option value={6}>Class 6</option>
                 </select>
               </div>
@@ -551,7 +552,7 @@ export const SignInModal: React.FC<SignInModalProps> = ({
             EduNova AI
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Interactive learning for Classes 1, 2, 3 &amp; 6
+            Interactive learning for Classes 1–4 &amp; 6
           </p>
         </div>
         {card}
