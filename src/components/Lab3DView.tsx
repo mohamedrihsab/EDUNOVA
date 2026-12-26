@@ -1119,7 +1119,7 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
             <p className="text-xs text-slate-500">{activeMeta.note}</p>
           </div>
         ) : (
-          <div ref={mountRef} className="w-full h-[300px] sm:h-[460px] lg:h-[520px]" />
+          <div ref={mountRef} className="w-full h-[340px] sm:h-[460px] lg:h-[520px]" />
         )}
 
         {/* Solid Bottom Control Dock (no backdrop-blur over WebGL) */}
@@ -1135,7 +1135,7 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
             </button>
 
             {dockOpen && (
-              <div className="w-full rounded-xl bg-slate-900/95 text-white border border-slate-700 px-3 py-2.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+              <div className="w-full rounded-xl bg-slate-900/95 text-white border border-slate-700 px-2.5 py-2 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
                 <div className="flex items-center gap-1.5 sm:gap-2">
                   <button
                     type="button"
@@ -1151,7 +1151,7 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
                     className="btn-tactile inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[38px] sm:min-h-[36px] rounded-lg bg-slate-800 hover:bg-slate-700 text-xs cursor-pointer"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
-                    <span className="hidden xs:inline sm:inline">Reset View</span>
+                    <span className="hidden sm:inline">Reset View</span>
                     <span className="sm:hidden sr-only">Reset View</span>
                   </button>
                 </div>

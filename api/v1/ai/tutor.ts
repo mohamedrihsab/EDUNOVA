@@ -52,6 +52,14 @@ const TutorRequestSchema = z.object({
 let livePausedUntilMs = 0;
 let lastPauseReason = '';
 
+export function getTutorRuntimeStatus(): { livePaused: boolean; pauseReason: string | null } {
+  const paused = livePausedUntilMs > Date.now();
+  return {
+    livePaused: paused,
+    pauseReason: paused ? lastPauseReason || 'Live Gemini Flash credits are paused.' : null,
+  };
+}
+
 export default async function handler(req: ApiRequestLike, res: ApiResponseLike) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });

@@ -41,13 +41,13 @@ export const GlobalAudioDock: React.FC<{ offsetForMobileNav?: boolean }> = ({
 
   return (
     <div
-      className={`no-print fixed ${offsetForMobileNav ? 'bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-4' : 'bottom-[calc(0.75rem+env(safe-area-inset-bottom))] md:bottom-4'} inset-x-2.5 sm:inset-x-4 z-40 max-w-3xl mx-auto`}
+      className={`no-print fixed ${offsetForMobileNav ? 'bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-4' : 'bottom-[calc(0.75rem+env(safe-area-inset-bottom))] md:bottom-4'} inset-x-2.5 sm:inset-x-4 z-[35] max-w-3xl mx-auto`}
       role="region"
       aria-label="Global audio guide controls"
     >
-      <div className="rounded-2xl border border-sky-300 dark:border-sky-800 bg-white/95 dark:bg-[#151C30]/95 backdrop-blur-md shadow-xl px-3 py-2.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+      <div className="rounded-2xl border border-sky-300 dark:border-sky-800 bg-white/95 dark:bg-[#151C30]/95 backdrop-blur-md shadow-xl px-3 py-2 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
         {/* Live caption & language */}
-        <div className="flex items-center gap-3 min-w-0 flex-1">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
           <button
             type="button"
             onClick={() => {
@@ -55,7 +55,7 @@ export const GlobalAudioDock: React.FC<{ offsetForMobileNav?: boolean }> = ({
               audioGuide.togglePause();
             }}
             aria-label={state.paused ? 'Resume audio' : 'Pause audio'}
-            className="inline-flex items-center justify-center min-h-[42px] min-w-[42px] rounded-xl bg-sky-600 hover:bg-sky-700 text-white cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] sm:min-h-[42px] sm:min-w-[42px] rounded-xl bg-sky-600 hover:bg-sky-700 text-white cursor-pointer shrink-0"
           >
             {state.paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
           </button>
@@ -63,13 +63,13 @@ export const GlobalAudioDock: React.FC<{ offsetForMobileNav?: boolean }> = ({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
               {!state.paused && state.speechStarted && (
-                <span className="inline-flex items-end gap-0.5 h-2.5" aria-hidden="true">
+                <span className="inline-flex items-end gap-0.5 h-2.5 shrink-0" aria-hidden="true">
                   <span className="w-0.5 h-2.5 bg-sky-600 dark:bg-sky-400 animate-pulse" />
                   <span className="w-0.5 h-1.5 bg-sky-600 dark:bg-sky-400 animate-pulse" />
                   <span className="w-0.5 h-2.5 bg-sky-600 dark:bg-sky-400 animate-pulse" />
                 </span>
               )}
-              <span>
+              <span className="truncate">
                 {state.paused
                   ? 'Paused'
                   : state.fallbackMode === 'visual_timer'
@@ -78,9 +78,9 @@ export const GlobalAudioDock: React.FC<{ offsetForMobileNav?: boolean }> = ({
                       ? 'Speaking Aloud'
                       : 'Starting Voice'}
               </span>
-              {langMeta && <span className="font-mono-num opacity-80">{langMeta.shortLabel}</span>}
+              {langMeta && <span className="font-mono-num opacity-80 shrink-0">{langMeta.shortLabel}</span>}
               {total > 1 && currentNum > 0 && (
-                <span className="font-mono-num opacity-80">
+                <span className="font-mono-num opacity-80 shrink-0">
                   {currentNum}/{total}
                 </span>
               )}
@@ -100,7 +100,7 @@ export const GlobalAudioDock: React.FC<{ offsetForMobileNav?: boolean }> = ({
         </div>
 
         {/* Transport utilities */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center justify-end gap-1.5 shrink-0 pt-1.5 sm:pt-0 border-t border-slate-100 dark:border-slate-800/80 sm:border-t-0">
           <button
             type="button"
             onClick={() => audioGuide.cycleRate()}

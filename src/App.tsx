@@ -747,7 +747,7 @@ export default function App() {
 
         {/* Clean single-line role links — shown only when user can switch between portals */}
         {canAccessSupervisor && (
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium" aria-label="Portal switcher">
+          <nav className="hidden md:flex items-center gap-3 lg:gap-6 text-sm font-medium shrink-0" aria-label="Portal switcher">
             <button
               type="button"
               onClick={() => handleRoleSwitch('student')}
@@ -790,7 +790,7 @@ export default function App() {
           {state.authUser ? (
             <>
               <div
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0"
+                className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0"
                 title={`Signed in as ${state.authUser.name}`}
               >
                 <UserCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -837,13 +837,13 @@ export default function App() {
           <div
             aria-hidden="true"
             onClick={() => setMobileNavOpen(false)}
-            className="no-print fixed inset-0 top-15 z-30 bg-slate-950/40 backdrop-blur-[1px] lg:hidden"
+            className="no-print fixed inset-0 top-15 z-40 bg-slate-950/40 backdrop-blur-[1px] lg:hidden"
           />
         )}
         {/* Desktop & Mobile Sidebar */}
         <aside
           className={`no-print ${
-            mobileNavOpen ? 'fixed top-15 bottom-0 left-0 z-40 block shadow-xl' : 'hidden'
+            mobileNavOpen ? 'fixed top-15 bottom-0 left-0 z-[45] block shadow-xl' : 'hidden'
           } lg:block lg:sticky lg:top-15 lg:h-[calc(100dvh-3.75rem)] w-60 max-w-[82vw] shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1020] overflow-y-auto p-4 pb-8 space-y-6`}
         >
           {/* Active profile summary */}
@@ -1018,7 +1018,7 @@ export default function App() {
         </aside>
 
         {/* Main Viewport */}
-        <main className="flex-1 min-w-0 p-4 pb-36 sm:p-6 md:pb-24 lg:p-8">
+        <main className="flex-1 min-w-0 p-4 pb-44 sm:p-6 md:pb-28 lg:p-8">
           {state.activeRole === 'supervisor' && canAccessSupervisor ? (
             <SupervisorDashboard
               students={state.students}
@@ -1269,14 +1269,14 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => handleNavigate(item.id)}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                className={`min-h-[48px] min-w-0 flex flex-col items-center justify-center gap-0.5 px-0.5 rounded-lg text-[10px] sm:text-[11px] font-semibold cursor-pointer ${
                   active
                     ? 'text-indigo-600 dark:text-indigo-400'
                     : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
+                <span className="truncate max-w-full leading-tight">{item.label}</span>
               </button>
             );
           })}

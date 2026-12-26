@@ -596,7 +596,7 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
     <div className="space-y-5 animate-fade-up">
       {/* Top Lesson Header & Selector */}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+        <div className="min-w-0 flex-1">
           <div dir={lesson.dir || 'ltr'} className="text-xs text-slate-500 dark:text-slate-400">
             {lesson.subject} · {lesson.chapter}{lesson.pageRange ? ` · pp. ${lesson.pageRange}` : ''} · Topic: {lesson.topic}
           </div>
@@ -608,7 +608,7 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           {canSwitchGrade && (
             <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer mr-1">
               <input
@@ -624,7 +624,7 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
             aria-label="Select interactive lesson"
             value={lesson.lessonId}
             onChange={(e) => onSelectLesson(e.target.value)}
-            className="max-w-[290px] px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-800 dark:text-slate-200 cursor-pointer"
+            className="w-full sm:w-auto sm:max-w-[290px] min-w-0 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-800 dark:text-slate-200 cursor-pointer"
           >
             {(visibleLessons.some((l) => l.lessonId === lesson.lessonId) ? visibleLessons : [lesson, ...visibleLessons]).map((l) => (
               <option key={l.lessonId} value={l.lessonId}>
@@ -670,8 +670,8 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
         </div>
 
         {baseLessons.length > 12 && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 overflow-x-auto max-w-full min-w-0 pb-0.5">
               <button
                 type="button"
                 onClick={() => setSubjectFilter('all')}
@@ -718,7 +718,7 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
               No chapters matched &ldquo;{chapterQuery}&rdquo;. Try clearing your search.
             </div>
           ) : (
-            visibleLessons.slice(0, 60).map((item) => {
+            visibleLessons.map((item) => {
               const active = item.lessonId === lesson.lessonId;
               const done = completedLessons.includes(item.lessonId);
               const dot = SUBJECT_DOT[item.subjectId] || 'bg-indigo-500';
@@ -752,11 +752,6 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
                 </button>
               );
             })
-          )}
-          {visibleLessons.length > 60 && (
-            <div className="shrink-0 flex items-center px-3 text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              +{visibleLessons.length - 60} more — filter by subject or search
-            </div>
           )}
         </div>
 
@@ -820,20 +815,21 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={goPrev}
                   disabled={blockIndex === 0}
-                  className="inline-flex items-center gap-1 px-3 py-2 min-h-[40px] text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 min-h-[40px] text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
-                  Previous
+                  <span className="hidden sm:inline">Previous</span>
+                  <span className="sm:hidden">Prev</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleReplay}
-                  className="inline-flex items-center gap-1 px-3 py-2 min-h-[40px] text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 min-h-[40px] text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Replay
@@ -841,7 +837,7 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
                 <button
                   type="button"
                   onClick={handleTogglePlay}
-                  className="btn-tactile inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                  className="btn-tactile inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 min-h-[40px] text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer whitespace-nowrap"
                 >
                   {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                   {isPlaying ? 'Pause' : 'Play'}
@@ -849,9 +845,16 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
                 <button
                   type="button"
                   onClick={goNext}
-                  className="inline-flex items-center gap-1 px-3 py-2 min-h-[40px] text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 min-h-[40px] text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
                 >
-                  {blockIndex === lesson.blocks.length - 1 ? 'Complete Lesson' : 'Next'}
+                  {blockIndex === lesson.blocks.length - 1 ? (
+                    <>
+                      <span className="hidden sm:inline">Complete Lesson</span>
+                      <span className="sm:hidden">Complete</span>
+                    </>
+                  ) : (
+                    'Next'
+                  )}
                   <ChevronRight className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -1282,17 +1285,17 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
 
             {/* Ask Your Teacher Panel */}
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Ask Ms. Ananya
                 </h3>
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   {latestTeacherData?.source_mode === 'textbook_offline' ? (
-                    <BookOpen className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                    <BookOpen className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                   ) : (
-                    <Sparkles className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
+                    <Sparkles className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
                   )}
-                  {activeTeacherModeLabel}
+                  <span className="whitespace-nowrap">{activeTeacherModeLabel}</span>
                 </span>
               </div>
 

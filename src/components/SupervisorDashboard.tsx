@@ -591,7 +591,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
           <div className="space-y-3 text-xs">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="font-medium text-slate-900 dark:text-slate-100">Live AI Tutor Chat</div>
+                <div className="font-medium text-slate-900 dark:text-slate-100">AI Teacher &amp; Textbook Q&amp;A</div>
                 <div className="text-slate-500">Allow {student.preferredName} to ask academic questions in classroom.</div>
               </div>
               <button

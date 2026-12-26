@@ -353,7 +353,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
       )}
       {/* Header Breadcrumb & Back */}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1 min-w-0">
+        <div className="space-y-1 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBackToTrail}
@@ -417,6 +417,8 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
               disabled={!unlocked}
               onClick={() => setActiveStep(st.num)}
               className={`min-h-[54px] px-3 py-2.5 rounded-xl border text-left transition-colors flex items-center gap-2.5 ${
+                st.num === 5 ? 'col-span-2 sm:col-span-1' : ''
+              } ${
                 active
                   ? 'bg-indigo-600 border-indigo-600 text-white cursor-pointer'
                   : done
@@ -571,7 +573,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
               </div>
 
               <div
-                className={`rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+                className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
                   audioState.speaking && audioState.activeId === `c1-vocab-${chapter.id}-${vocabIdx}`
                     ? 'border-sky-500 bg-sky-50/80 dark:bg-sky-950/40'
                     : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30]'
@@ -849,7 +851,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
               return (
                 <div
                   key={idx}
-                  className={`rounded-xl border p-4 flex items-center justify-between gap-3 ${
+                  className={`rounded-xl border p-4 flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-3 ${
                     done
                       ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/30'
                       : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40'
@@ -905,7 +907,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
             />
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
+            <div className="min-w-0 flex-1">
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                 Step 5 — Mastery Quiz ({unitLocksEnabled ? `Score ${masteryPassPercent}% to Unlock Next Chapter` : `Target ${masteryPassPercent}% to Earn Mastery Stars`})
               </h2>
@@ -1046,13 +1048,13 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                         }
 
                         return (
-                          <div key={opt.id} className="flex items-stretch gap-1.5">
+                          <div key={opt.id} className="flex items-stretch gap-1.5 min-w-0">
                             <button
                               type="button"
                               disabled={Boolean(quizResult)}
                               onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: opt.id }))}
                               dir={chapter.dir}
-                              className={`flex-1 min-h-[48px] text-start px-4 py-2.5 rounded-xl border text-sm transition-colors cursor-pointer disabled:cursor-default ${cls}`}
+                              className={`flex-1 min-w-0 min-h-[48px] text-start px-3.5 sm:px-4 py-2.5 rounded-xl border text-sm transition-colors cursor-pointer disabled:cursor-default break-words ${cls}`}
                             >
                               {opt.text}
                             </button>

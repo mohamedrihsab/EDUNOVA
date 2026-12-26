@@ -150,7 +150,7 @@ const VisualCountTenFrame: React.FC<{
         </button>
       </div>
 
-      <div className="grid grid-cols-5 gap-2.5 max-w-md">
+      <div className="grid grid-cols-5 gap-1.5 sm:gap-2.5 max-w-md">
         {filled.map((isFull, idx) => (
           <button
             key={idx}
@@ -811,23 +811,23 @@ const BarChartBuilderLab: React.FC<{ onDone: () => void }> = ({ onDone }) => {
       <h3 className="text-base font-bold text-slate-900 dark:text-white">
         Count &amp; Build Your Picture Bar Chart!
       </h3>
-      <div className="grid grid-cols-4 gap-3 items-end h-44 px-3 pb-3 pt-6 bg-white dark:bg-[#151C30] rounded-xl border border-slate-200 dark:border-slate-700">
+      <div className="grid grid-cols-4 gap-2 sm:gap-3 items-end h-44 px-2.5 sm:px-3 pb-3 pt-6 bg-white dark:bg-[#151C30] rounded-xl border border-slate-200 dark:border-slate-700">
         {counts.map((c) => (
-          <div key={c.id} className="flex flex-col items-center gap-1 h-full justify-end">
+          <div key={c.id} className="flex flex-col items-center gap-1 h-full justify-end min-w-0">
             <span className="text-xs font-mono-num font-bold text-slate-800 dark:text-slate-100">{c.val}</span>
             <div
               className="w-full max-w-[56px] rounded-t-xl transition-all duration-200"
               style={{ height: `${Math.max(8, c.val * 18)}px`, backgroundColor: c.color }}
             />
-            <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">{c.name}</span>
+            <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate max-w-full text-center">{c.name}</span>
           </div>
         ))}
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {counts.map((c) => (
-          <div key={c.id} className="flex items-center justify-between gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] px-2.5 py-2">
-            <span className="text-xs font-semibold truncate">{c.name}</span>
-            <div className="flex gap-1">
+          <div key={c.id} className="flex items-center justify-between gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] px-2.5 py-2 min-w-0">
+            <span className="text-xs font-semibold truncate min-w-0">{c.name}</span>
+            <div className="flex gap-1 shrink-0">
               <button type="button" onClick={() => change(c.id, -1)} className="w-7 h-7 rounded-lg border font-bold cursor-pointer">−</button>
               <button type="button" onClick={() => change(c.id, 1)} className="w-7 h-7 rounded-lg text-white font-bold cursor-pointer" style={{ backgroundColor: c.color }}>+</button>
             </div>
@@ -880,9 +880,9 @@ const MalayalamAksharamalaLab: React.FC<{ onDone: () => void }> = ({ onDone }) =
           </button>
         ))}
       </div>
-      <div className="rounded-xl bg-white dark:bg-[#151C30] border border-sky-200 dark:border-sky-800 p-4 flex items-center justify-between gap-3">
-        <div className="font-['Noto_Sans_Malayalam',sans-serif]">
-          <div className="text-2xl font-extrabold" style={{ color: active.color }}>
+      <div className="rounded-xl bg-white dark:bg-[#151C30] border border-sky-200 dark:border-sky-800 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="font-['Noto_Sans_Malayalam',sans-serif] min-w-0">
+          <div className="text-xl sm:text-2xl font-extrabold" style={{ color: active.color }}>
             {active.ch} — {active.word}
           </div>
           <div className="text-xs text-slate-500">Meaning: {active.en}</div>
@@ -890,7 +890,7 @@ const MalayalamAksharamalaLab: React.FC<{ onDone: () => void }> = ({ onDone }) =
         <button
           type="button"
           onClick={() => audioGuide.speak(`${active.ch}. ${active.word}`, 'ml-IN', { id: 'ml-board' })}
-          className="inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-xl bg-sky-600 text-white text-xs font-bold cursor-pointer"
+          className="inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-xl bg-sky-600 text-white text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap"
         >
           <Volume2 className="h-4 w-4" /> കേൾക്കൂ
         </button>
@@ -941,9 +941,9 @@ const ArabicLettersLab: React.FC<{ onDone: () => void }> = ({ onDone }) => {
           </button>
         ))}
       </div>
-      <div className="rounded-xl bg-white dark:bg-[#151C30] border border-emerald-200 dark:border-emerald-800 p-4 flex items-center justify-between gap-3">
-        <div className="font-['Noto_Naskh_Arabic',serif]">
-          <div className="text-2xl font-extrabold" style={{ color: active.color }}>
+      <div className="rounded-xl bg-white dark:bg-[#151C30] border border-emerald-200 dark:border-emerald-800 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="font-['Noto_Naskh_Arabic',serif] min-w-0">
+          <div className="text-xl sm:text-2xl font-extrabold" style={{ color: active.color }}>
             {active.ch} — {active.word}
           </div>
           <div dir="ltr" className="text-xs text-slate-500">Meaning: {active.en}</div>
@@ -951,7 +951,7 @@ const ArabicLettersLab: React.FC<{ onDone: () => void }> = ({ onDone }) => {
         <button
           type="button"
           onClick={() => audioGuide.speak(`${active.ch}. ${active.word}`, 'ar-SA', { id: 'ar-board', dir: 'rtl' })}
-          className="inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+          className="inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap"
         >
           <Volume2 className="h-4 w-4" /> اسمع
         </button>

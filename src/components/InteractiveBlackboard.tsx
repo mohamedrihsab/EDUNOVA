@@ -123,14 +123,14 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
   return (
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#151C30]">
       {/* Blackboard Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70">
-        <div className="flex items-center gap-1" role="group" aria-label="Board surface style">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70">
+        <div className="flex items-center gap-1 overflow-x-auto max-w-full pb-0.5 sm:pb-0" role="group" aria-label="Board surface style">
           {BOARD_STYLES.map((s) => (
             <button
               key={s.id}
               type="button"
               onClick={() => onChangeBoardStyle(s.id)}
-              className={`px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              className={`min-h-[34px] px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 boardStyle === s.id
                   ? 'bg-slate-900 text-white dark:bg-indigo-600 dark:text-white'
                   : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
@@ -141,7 +141,7 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setDrawMode((m) => (m === 'pen' ? 'none' : 'pen'))}
@@ -189,7 +189,7 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
       </div>
 
       {/* Main Normalized Coordinate Stage */}
-      <div className={`relative w-full aspect-[16/9.4] min-h-[240px] sm:min-h-[340px] select-none overflow-hidden transition-colors duration-200 ${styleMeta.className}`}>
+      <div className={`relative w-full aspect-[16/9.4] min-h-[300px] sm:min-h-[340px] md:min-h-[360px] select-none overflow-hidden transition-colors duration-200 ${styleMeta.className}`}>
         {/* Subtle wooden chalk rail feel for chalkboard */}
         {boardStyle === 'chalk' && (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2 bg-gradient-to-b from-amber-900/50 to-amber-950/80" />
@@ -221,10 +221,10 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
                     ...style,
                     ...(lineIsRtl ? { left: 'auto', right: `${cmd.x * 100}%`, textAlign: 'right' } : {}),
                     color: colorForTheme(cmd.color),
-                    fontSize: `clamp(13px, ${(cmd.fontSize || 22) / 10}vw, ${cmd.fontSize || 22}px)`,
+                    fontSize: `clamp(11px, ${(cmd.fontSize || 22) / 10}vw, ${cmd.fontSize || 22}px)`,
                     fontWeight: (cmd.fontSize || 22) >= 26 ? 700 : 500,
                     maxWidth: '84%',
-                    lineHeight: 1.35,
+                    lineHeight: 1.32,
                   }}
                 >
                   {full.slice(0, visibleLen)}
@@ -247,18 +247,52 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
               );
             }
 
+            if (cmd.action === 'draw_arrow' && cmd.toX !== undefined && cmd.toY !== undefined) {
+              const x1 = cmd.x * 100;
+              const y1 = cmd.y * 100;
+              const x2 = x1 + (cmd.toX * 100 - x1) * progress;
+              const y2 = y1 + (cmd.toY * 100 - y1) * progress;
+              const stroke = colorForTheme(cmd.color);
+              const markerId = `bb-arrow-${cmd.id.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+              return (
+                <svg
+                  key={cmd.id}
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                  className="pointer-events-none absolute inset-0 w-full h-full"
+                  aria-hidden="true"
+                >
+                  <defs>
+                    <marker id={markerId} markerWidth="4" markerHeight="4" refX="3" refY="2" orient="auto">
+                      <polygon points="0 0, 4 2, 0 4" fill={stroke} />
+                    </marker>
+                  </defs>
+                  <line
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    stroke={stroke}
+                    strokeWidth="0.9"
+                    markerEnd={`url(#${markerId})`}
+                  />
+                </svg>
+              );
+            }
+
             if (cmd.action === 'show_hint') {
-              const hintIsRtl = hasArabicText(cmd.text);
+              const hintIsRtl = dir === 'rtl' || hasArabicText(cmd.text);
               return (
                 <div
                   key={cmd.id}
                   dir={hintIsRtl ? 'rtl' : 'ltr'}
                   style={{
                     ...style,
+                    ...(hintIsRtl ? { left: 'auto', right: `${cmd.x * 100}%`, textAlign: 'right' } : {}),
                     maxWidth: '84%',
                     color: colorForTheme(cmd.color),
                   }}
-                  className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm border ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs leading-snug border ${
                     isLight ? 'bg-amber-50 border-amber-200' : 'bg-white/10 border-white/20'
                   }`}
                 >
@@ -579,17 +613,6 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
             return null;
           })}
 
-          {extraNote && (
-            <div
-              dir={hasArabicText(extraNote) ? 'rtl' : 'ltr'}
-              className={`absolute bottom-4 right-4 max-w-[65%] px-3.5 py-2 rounded-lg text-xs border shadow-sm ${
-                isLight ? 'bg-indigo-50 border-indigo-200 text-indigo-950' : 'bg-indigo-950/85 border-indigo-400/40 text-indigo-100'
-              }`}
-            >
-              <span className="font-semibold">Ms. Ananya&apos;s Board Note: </span>
-              {extraNote}
-            </div>
-          )}
         </div>
 
         {/* Freehand Annotation Canvas */}
@@ -604,6 +627,21 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
           }`}
         />
       </div>
+
+      {/* Dedicated Board Note strip BELOW the stage so it never overlaps board writing */}
+      {extraNote && (
+        <div
+          dir={hasArabicText(extraNote) ? 'rtl' : 'ltr'}
+          className={`px-4 py-2.5 border-t text-xs leading-relaxed ${
+            isLight
+              ? 'border-indigo-200 bg-indigo-50 text-indigo-950'
+              : 'border-indigo-900/60 bg-indigo-950/60 text-indigo-100'
+          }`}
+        >
+          <span className="font-semibold">Ms. Ananya&apos;s Board Note: </span>
+          {extraNote}
+        </div>
+      )}
     </div>
   );
 };

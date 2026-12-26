@@ -117,12 +117,12 @@ export const AudioGuideBar: React.FC<AudioGuideBarProps> = ({
 
   return (
     <div
-      dir={effectiveDir}
-      className="rounded-xl border border-sky-200 dark:border-sky-900/70 bg-sky-50/70 dark:bg-sky-950/30 p-3.5 space-y-3"
+      dir="ltr"
+      className="rounded-xl border border-sky-200 dark:border-sky-900/70 bg-sky-50/70 dark:bg-sky-950/30 p-3 sm:p-3.5 space-y-3"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
         {/* Primary transport buttons */}
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
           {!isThisPlaying && !isThisPaused ? (
             <button
               type="button"
@@ -179,7 +179,7 @@ export const AudioGuideBar: React.FC<AudioGuideBarProps> = ({
           </button>
 
           {/* Status readout */}
-          <div className="min-w-0 text-xs text-slate-700 dark:text-slate-200">
+          <div className="w-full sm:w-auto sm:flex-1 min-w-0 text-xs text-slate-700 dark:text-slate-200">
             <div className="flex items-center gap-2 font-semibold text-sky-800 dark:text-sky-300">
               {isThisPlaying && (
                 <span className="inline-flex items-end gap-0.5 h-3" aria-hidden="true">
@@ -216,7 +216,7 @@ export const AudioGuideBar: React.FC<AudioGuideBarProps> = ({
         </div>
 
         {/* Utility controls: Language, Speed, Auto-read, Mute */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
           {langOptions && langOptions.length > 1 && onLangChange && (
             <div
               className="inline-flex rounded-lg border border-sky-200 dark:border-sky-800 bg-white dark:bg-[#151C30] p-0.5"

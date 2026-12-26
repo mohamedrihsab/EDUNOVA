@@ -16,6 +16,7 @@ import {
   Monitor,
   Calculator,
   Globe,
+  GraduationCap,
   Languages,
   X,
 } from 'lucide-react';
@@ -69,7 +70,7 @@ const SubjectProgressRing: React.FC<{ done: number; total: number; active: boole
   const r = 14;
   const circ = 2 * Math.PI * r;
   return (
-    <svg width="36" height="36" viewBox="0 0 36 36" className="shrink-0" aria-hidden="true">
+    <svg viewBox="0 0 36 36" className="w-8 h-8 sm:w-9 sm:h-9 shrink-0" aria-hidden="true">
       <circle
         cx="18"
         cy="18"
@@ -306,7 +307,7 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 sm:gap-4 shrink-0">
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-x-3 gap-y-2 w-full sm:w-auto shrink-0">
           <div className="flex items-center gap-4 text-xs">
             <div className="inline-flex items-center gap-1.5 font-mono-num font-bold text-amber-700 dark:text-amber-400" title="Stars earned">
               <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
@@ -398,10 +399,20 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
                     <Play className="h-4 w-4 fill-white" />
                     {recSteps > 0 ? 'Continue' : 'Start Now'}
                   </button>
+                  {onOpenInClassroom && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenInClassroom(recommendedChapter.id)}
+                      className="btn-tactile inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-sm font-bold cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <GraduationCap className="h-4 w-4 shrink-0" />
+                      AI Classroom
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setStickerDrawerOpen(true)}
-                    className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[48px] px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer whitespace-nowrap"
                   >
                     <Award className="h-4 w-4 text-amber-500 shrink-0" />
                     <span>
@@ -427,11 +438,12 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
 
       {/* 5 Class 1 Subjects — Clean Compact Picker */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-        {CLASS1_SUBJECTS.map((subj) => {
+        {CLASS1_SUBJECTS.map((subj, idx) => {
           const Icon = SUBJECT_ICONS[subj.id];
           const active = subj.id === selectedSubject;
           const subjProg = progressList.filter((p) => p.subjectId === subj.id);
           const subjDone = subjProg.filter((p) => p.mastered).length;
+          const spanLastOnMobile = idx === CLASS1_SUBJECTS.length - 1 ? 'col-span-2 sm:col-span-1' : '';
           return (
             <button
               key={subj.id}
@@ -441,7 +453,7 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
                 setLockedNotice(null);
                 audioGuide.speak(`${subj.name}. ${subj.unitCount} units.`, 'en-IN');
               }}
-              className={`min-h-[84px] text-left rounded-xl border p-3.5 transition-colors cursor-pointer flex items-center justify-between gap-2.5 ${
+              className={`min-h-[82px] text-left rounded-xl border p-3 sm:p-3.5 transition-colors cursor-pointer flex items-center justify-between gap-2 ${spanLastOnMobile} ${
                 active
                   ? 'border-indigo-600 bg-indigo-600 text-white'
                   : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] text-slate-900 dark:text-slate-100 hover:border-indigo-400'
@@ -532,52 +544,56 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
               )}
             </div>
 
-            <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] p-0.5">
-              {(
-                [
-                  ['all', 'All'],
-                  ['ready', 'Ready'],
-                  ['mastered', 'Mastered'],
-                ] as const
-              ).map(([id, lbl]) => (
+            <div className="flex items-center justify-between sm:justify-start gap-2 w-full sm:w-auto">
+              <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] p-0.5 shrink-0">
+                {(
+                  [
+                    ['all', 'All'],
+                    ['ready', 'Ready'],
+                    ['mastered', 'Mastered'],
+                  ] as const
+                ).map(([id, lbl]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setStatusFilter(id)}
+                    className={`min-h-[32px] px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                      statusFilter === id
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {!isGlobalSearching && subjectUnits.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={toggleAllUnits}
+                    className="min-h-[38px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    {allUnitsExpanded ? 'Collapse all' : 'Expand all'}
+                  </button>
+                )}
+
                 <button
-                  key={id}
                   type="button"
-                  onClick={() => setStatusFilter(id)}
-                  className={`min-h-[32px] px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap ${
-                    statusFilter === id
-                      ? 'bg-indigo-600 text-white'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+                  onClick={() =>
+                    audioGuide.speak(
+                      `${activeSubjectMeta.name}. You have ${subjectUnits.length} units. Tap any chapter to begin.`,
+                      'en-IN',
+                    )
+                  }
+                  aria-label={`Hear guide for ${activeSubjectMeta.name}`}
+                  className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer shrink-0"
                 >
-                  {lbl}
+                  <Volume2 className="h-4 w-4" />
                 </button>
-              ))}
+              </div>
             </div>
-
-            {!isGlobalSearching && subjectUnits.length > 1 && (
-              <button
-                type="button"
-                onClick={toggleAllUnits}
-                className="min-h-[38px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
-              >
-                {allUnitsExpanded ? 'Collapse all' : 'Expand all'}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() =>
-                audioGuide.speak(
-                  `${activeSubjectMeta.name}. You have ${subjectUnits.length} units. Tap any chapter to begin.`,
-                  'en-IN',
-                )
-              }
-              aria-label={`Hear guide for ${activeSubjectMeta.name}`}
-              className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer shrink-0"
-            >
-              <Volume2 className="h-4 w-4" />
-            </button>
           </div>
         </div>
 

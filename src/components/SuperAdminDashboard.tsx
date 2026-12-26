@@ -722,13 +722,13 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                 <div className="font-mono-num font-semibold mt-0.5">{health?.runtime || 'Checking...'}</div>
               </div>
               <div>
-                <div className="text-slate-500">Live Gemini AI Tutor</div>
+                <div className="text-slate-500">AI Teacher Engine</div>
                 <div className={`font-semibold mt-0.5 ${health?.ai_provider === 'gemini_live' ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
                   {!health
                     ? 'Checking server connection...'
                     : health.ai_provider === 'gemini_live'
-                      ? `Connected (${health.gemini_model})`
-                      : 'Not configured (set GEMINI_API_KEY in Settings > Secrets)'}
+                      ? `Gemini Flash (${health.gemini_model}) + Free Textbook fallback`
+                      : 'Textbook Teacher (Free · Offline) active'}
                 </div>
               </div>
               <div>
