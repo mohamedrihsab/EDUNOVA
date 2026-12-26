@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Sparkles, Volume2 } from 'lucide-react';
 import {
+  KG_ACTION_CARDS,
   KG_ANIMAL_SOUNDS,
   KG_ENGLISH_ALPHABET,
   KG_ENGLISH_RHYMES,
   KG_ENGLISH_WORDS,
+  KG_RHYMING_PAIRS,
   KG_STORY_ACTIONS,
   KG_STORY_HEROES,
   KG_STORY_PLACES,
@@ -19,7 +21,7 @@ interface KgEnglishCornerProps {
   initialMode?: EngMode;
 }
 
-export type EngMode = 'abc' | 'words' | 'rhymes' | 'animals' | 'story';
+export type EngMode = 'abc' | 'words' | 'rhymes' | 'animals' | 'rhymeMatch' | 'actions' | 'story';
 
 export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
   onEarnStar,
@@ -43,6 +45,14 @@ export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
   const [placeIdx, setPlaceIdx] = useState(0);
   const [actionIdx, setActionIdx] = useState(0);
 
+  // Rhyme Match state
+  const [rhymePairIdx, setRhymePairIdx] = useState(0);
+  const [rhymeMatchMsg, setRhymeMatchMsg] = useState<string | null>(null);
+
+  // Action Play state
+  const [lastActionId, setLastActionId] = useState<string | null>(null);
+  const [actionDoneCount, setActionDoneCount] = useState(0);
+
   const findOptions = useMemo(() => {
     const others = KG_ENGLISH_ALPHABET.filter((c) => c.letter !== findTarget.letter);
     const shuffled = [...others].sort(() => Math.random() - 0.5).slice(0, 2);
@@ -61,6 +71,15 @@ export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
   }, [animalTarget]);
 
   const builtStory = `One sunny day, ${KG_STORY_HEROES[heroIdx].label} went to the ${KG_STORY_PLACES[placeIdx].label} and ${KG_STORY_ACTIONS[actionIdx].label}! Everyone clapped and laughed. The end!`;
+
+  const currentRhymePair = KG_RHYMING_PAIRS[rhymePairIdx % KG_RHYMING_PAIRS.length];
+  const rhymeMatchOptions = useMemo(() => {
+    const opts = [
+      { word: currentRhymePair.match, emoji: currentRhymePair.matchEmoji, correct: true },
+      { word: currentRhymePair.wrong, emoji: currentRhymePair.wrongEmoji, correct: false },
+    ];
+    return rhymePairIdx % 2 === 0 ? opts : [opts[1], opts[0]];
+  }, [currentRhymePair, rhymePairIdx]);
 
   const tapLetter = (card: typeof KG_ENGLISH_ALPHABET[number]) => {
     soundEffects.playTap();
@@ -88,13 +107,15 @@ export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
 
   return (
     <div className="space-y-5 animate-fade-up">
-      {/* 5 Big Play Buttons */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+      {/* 7 Big Play Buttons */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
         {[
           { id: 'abc' as EngMode, label: 'A–Z Sounds', emoji: '🔤' },
           { id: 'words' as EngMode, label: 'First Words', emoji: '🐶' },
-          { id: 'rhymes' as EngMode, label: '10 Rhymes', emoji: '🎵' },
-          { id: 'animals' as EngMode, label: 'Animal Sounds', emoji: '🦁' },
+          { id: 'rhymes' as EngMode, label: '12 Rhymes', emoji: '🎵' },
+          { id: 'animals' as EngMode, label: 'Animals', emoji: '🦁' },
+          { id: 'rhymeMatch' as EngMode, label: 'Rhyme Match', emoji: '🎩' },
+          { id: 'actions' as EngMode, label: 'Action Play', emoji: '🦘' },
           { id: 'story' as EngMode, label: 'Story Maker', emoji: '📖' },
         ].map((item) => {
           const active = mode === item.id;
@@ -253,10 +274,10 @@ export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
         </div>
       )}
 
-      {/* MODE 3: REAL AUDIO RHYMES JUKEBOX (10 Copyright-Free Songs!) */}
+      {/* MODE 3: REAL AUDIO RHYMES JUKEBOX (12 Copyright-Free Songs!) */}
       {mode === 'rhymes' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
             {KG_ENGLISH_RHYMES.map((r, i) => (
               <button
                 key={r.id}
@@ -461,6 +482,137 @@ export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
             >
               <Sparkles className="h-4 w-4" /> Surprise Story!
             </button>
+          </div>
+        </div>
+      )}
+      {/* MODE 5B: RHYME MATCH GAME */}
+      {mode === 'rhymeMatch' && (
+        <div className="kid-card p-6 sm:p-8 space-y-6 bg-violet-50/70 dark:bg-violet-950/30 border-violet-300 dark:border-violet-700">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <div className="h-28 w-28 sm:h-32 sm:w-32 rounded-3xl bg-white dark:bg-[#1E2942] border-3 border-violet-300 dark:border-violet-600 shadow-md flex flex-col items-center justify-center gap-1">
+              <span className="text-5xl sm:text-6xl" aria-hidden="true">{currentRhymePair.emoji}</span>
+              <span className="font-display text-lg font-bold text-slate-900 dark:text-white">{currentRhymePair.word}</span>
+            </div>
+            <PipMascot
+              size="sm"
+              message={rhymeMatchMsg || `Which word sounds like “${currentRhymePair.word}”?`}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                soundEffects.playTap();
+                audioGuide.unlock();
+                audioGuide.speak(
+                  `Which word rhymes with ${currentRhymePair.word}? ${rhymeMatchOptions[0].word} or ${rhymeMatchOptions[1].word}?`,
+                  'en-IN',
+                  { id: 'kg-rm-q', unmute: true },
+                );
+              }}
+              className="kid-press min-h-[44px] px-5 rounded-2xl bg-violet-500 text-white font-display font-bold text-sm inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Volume2 className="h-4 w-4" /> Listen
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 max-w-lg mx-auto">
+            {rhymeMatchOptions.map((opt) => (
+              <button
+                key={opt.word}
+                type="button"
+                onClick={() => {
+                  audioGuide.unlock();
+                  if (opt.correct) {
+                    soundEffects.playApplause();
+                    soundEffects.playSparkle();
+                    onEarnStar(1);
+                    setRhymeMatchMsg(`Yay! ${currentRhymePair.word} and ${opt.word} rhyme!`);
+                    audioGuide.playPraise('en-IN');
+                    window.setTimeout(() => {
+                      setRhymePairIdx((i) => i + 1);
+                      setRhymeMatchMsg(null);
+                    }, 1500);
+                  } else {
+                    soundEffects.playTryAgain();
+                    audioGuide.playTryAgain('en-IN');
+                    setRhymeMatchMsg(`Hmm, try again! Say “${currentRhymePair.word}”…`);
+                  }
+                }}
+                className="kid-press min-h-[150px] rounded-3xl border-3 border-violet-200 dark:border-violet-800 bg-white dark:bg-[#1E2942] shadow-[0_4px_0_#DDD6FE] dark:shadow-[0_4px_0_#4C1D95] flex flex-col items-center justify-center gap-2 p-4 cursor-pointer"
+              >
+                <span className="text-6xl" aria-hidden="true">{opt.emoji}</span>
+                <span className="font-display text-2xl font-bold text-slate-900 dark:text-white">{opt.word}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* MODE 5C: ACTION PLAY MOVEMENT CARDS */}
+      {mode === 'actions' && (
+        <div className="space-y-5">
+          <div className="kid-card p-5 flex flex-wrap items-center justify-between gap-3 bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-700">
+            <PipMascot
+              size="sm"
+              message={
+                lastActionId
+                  ? `Awesome moving! Actions done: ${actionDoneCount}!`
+                  : 'Tap a card and do the silly action together!'
+              }
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const pick = KG_ACTION_CARDS[Math.floor(Math.random() * KG_ACTION_CARDS.length)];
+                setLastActionId(pick.id);
+                setActionDoneCount((c) => c + 1);
+                soundEffects.playBoing();
+                audioGuide.unlock();
+                audioGuide.speak(pick.label, 'en-IN', { id: `kg-act-${pick.id}`, unmute: true });
+                onEarnStar(1);
+              }}
+              className="kid-press min-h-[50px] px-5 rounded-2xl bg-amber-400 border-2 border-amber-500 text-amber-950 font-display font-bold text-sm shadow-[0_3px_0_#D97706] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Sparkles className="h-4 w-4" /> Surprise Action!
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+            {KG_ACTION_CARDS.map((card) => {
+              const active = lastActionId === card.id;
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={() => {
+                    setLastActionId(card.id);
+                    const next = actionDoneCount + 1;
+                    setActionDoneCount(next);
+                    if (card.id === 'clap') soundEffects.playClap();
+                    else if (card.id === 'jump') soundEffects.playBoing();
+                    else if (card.id === 'spin') soundEffects.playWhoosh();
+                    else if (card.id === 'wave') soundEffects.playWave();
+                    else if (card.id === 'stomp') soundEffects.playDrum();
+                    else soundEffects.playGiggle();
+                    audioGuide.unlock();
+                    audioGuide.speak(card.label, 'en-IN', { id: `kg-act-${card.id}`, unmute: true });
+                    if (next % 3 === 0) {
+                      soundEffects.playApplause();
+                      onEarnStar(1);
+                    }
+                  }}
+                  className={`kid-press rounded-3xl border-3 p-6 flex flex-col items-center justify-center gap-2 text-center cursor-pointer min-h-[175px] transition-transform ${card.bg} ${
+                    active ? 'ring-4 ring-emerald-400 scale-[1.03]' : ''
+                  }`}
+                >
+                  <span className={`text-6xl sm:text-7xl ${active ? 'animate-bounce' : ''}`} aria-hidden="true">
+                    {card.emoji}
+                  </span>
+                  <span className="font-display text-xl font-bold text-slate-900 dark:text-white leading-tight">
+                    {card.label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

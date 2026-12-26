@@ -5,16 +5,26 @@ import {
   KG_DAYS_OF_WEEK,
   KG_DAY_ROUTINES,
   KG_SHAPES,
+  KG_SORT_ROUNDS,
 } from '../../data/kgCurriculum';
 import { audioGuide } from '../../services/audioGuideService';
 import { soundEffects } from '../../services/soundEffectsService';
 import { PipMascot } from '../kids/PipMascot';
+import { KgFingerTracePad } from './KgFingerTracePad';
 
 interface KgMathsPlaygroundProps {
   onEarnStar: (count?: number) => void;
 }
 
-type MathsMode = 'count' | 'shapes' | 'colors' | 'patterns' | 'compare' | 'days';
+type MathsMode = 'count' | 'shapes' | 'colors' | 'patterns' | 'compare' | 'sort' | 'trace' | 'days';
+
+const NUMBER_TRACE_ITEMS = [
+  { char: '1', label: 'One', emoji: '🍎', speakText: 'One!', lang: 'en-IN' as const },
+  { char: '2', label: 'Two', emoji: '🦆', speakText: 'Two!', lang: 'en-IN' as const },
+  { char: '3', label: 'Three', emoji: '🎈', speakText: 'Three!', lang: 'en-IN' as const },
+  { char: '4', label: 'Four', emoji: '⭐', speakText: 'Four!', lang: 'en-IN' as const },
+  { char: '5', label: 'Five', emoji: '🥭', speakText: 'Five!', lang: 'en-IN' as const },
+];
 
 const SCALE_NOTES = [261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25, 587.33, 659.25];
 
@@ -86,6 +96,13 @@ export const KgMathsPlayground: React.FC<KgMathsPlaygroundProps> = ({ onEarnStar
   // Active day of week
   const [selectedDay, setSelectedDay] = useState(0);
 
+  // Sort Game state
+  const [sortRoundIdx, setSortRoundIdx] = useState(0);
+  const [sortItemIdx, setSortItemIdx] = useState(0);
+  const [sortMsg, setSortMsg] = useState<string | null>(null);
+  const [sortedLeft, setSortedLeft] = useState<string[]>([]);
+  const [sortedRight, setSortedRight] = useState<string[]>([]);
+
   const toggleMango = (num: number) => {
     setCounted((prev) => {
       if (prev.includes(num)) return prev.filter((n) => n !== num);
@@ -146,15 +163,17 @@ export const KgMathsPlayground: React.FC<KgMathsPlaygroundProps> = ({ onEarnStar
 
   return (
     <div className="space-y-5 animate-fade-up">
-      {/* 6 Big Play Buttons */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+      {/* 8 Big Play Buttons */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
         {[
           { id: 'count' as MathsMode, label: 'Count 1–10', emoji: '🥭' },
           { id: 'shapes' as MathsMode, label: 'Shapes', emoji: '⭐' },
           { id: 'colors' as MathsMode, label: 'Color Mix', emoji: '🎨' },
-          { id: 'patterns' as MathsMode, label: 'Big & Pattern', emoji: '🚂' },
-          { id: 'compare' as MathsMode, label: 'More or Less', emoji: '🧺' },
-          { id: 'days' as MathsMode, label: 'Days & Time', emoji: '🌅' },
+          { id: 'patterns' as MathsMode, label: 'Patterns', emoji: '🚂' },
+          { id: 'compare' as MathsMode, label: 'More/Less', emoji: '🧺' },
+          { id: 'sort' as MathsMode, label: 'Sort Game', emoji: '🗂️' },
+          { id: 'trace' as MathsMode, label: 'Trace 1–5', emoji: '✍️' },
+          { id: 'days' as MathsMode, label: 'Days/Time', emoji: '🌅' },
         ].map((item) => {
           const active = mode === item.id;
           return (
@@ -568,6 +587,137 @@ export const KgMathsPlayground: React.FC<KgMathsPlaygroundProps> = ({ onEarnStar
             ))}
           </div>
         </div>
+      )}
+      {/* MODE 7: SORTING BUCKETS GAME */}
+      {mode === 'sort' && (() => {
+        const round = KG_SORT_ROUNDS[sortRoundIdx % KG_SORT_ROUNDS.length];
+        const roundComplete = sortItemIdx >= round.items.length;
+        const currentItem = roundComplete ? null : round.items[sortItemIdx];
+
+        const switchRound = (idx: number) => {
+          soundEffects.playFlip();
+          setSortRoundIdx(idx);
+          setSortItemIdx(0);
+          setSortedLeft([]);
+          setSortedRight([]);
+          setSortMsg(null);
+        };
+
+        const pickBucket = (side: 'L' | 'R') => {
+          if (!currentItem) return;
+          if (currentItem.bucket === side) {
+            soundEffects.playSparkle();
+            soundEffects.playCorrect();
+            if (side === 'L') setSortedLeft((prev) => [...prev, currentItem.emoji]);
+            else setSortedRight((prev) => [...prev, currentItem.emoji]);
+            const nextIdx = sortItemIdx + 1;
+            setSortItemIdx(nextIdx);
+            if (nextIdx >= round.items.length) {
+              soundEffects.playApplause();
+              onEarnStar(2);
+              audioGuide.playPraise('en-IN');
+              setSortMsg(`Hooray! You sorted all ${round.title}!`);
+            } else {
+              setSortMsg(`Yes! ${currentItem.name} goes in ${side === 'L' ? round.left.label : round.right.label}!`);
+            }
+          } else {
+            soundEffects.playTryAgain();
+            audioGuide.playTryAgain('en-IN');
+            setSortMsg(`Oops! Try the other basket for ${currentItem.name}!`);
+          }
+        };
+
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {KG_SORT_ROUNDS.map((r, idx) => (
+                <button
+                  key={r.title}
+                  type="button"
+                  onClick={() => switchRound(idx)}
+                  className={`kid-press min-h-[46px] px-4 rounded-2xl border-2 font-display font-bold text-sm cursor-pointer ${
+                    sortRoundIdx === idx
+                      ? 'bg-amber-400 border-amber-500 text-amber-950 shadow-[0_3px_0_#D97706]'
+                      : 'bg-white dark:bg-[#1A233A] border-[#E8E2D5] dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  {r.left.emoji} {r.title}
+                </button>
+              ))}
+            </div>
+
+            <div className="kid-card p-6 sm:p-8 space-y-6 bg-amber-50/60 dark:bg-amber-950/25 border-amber-300 dark:border-amber-700">
+              <div className="flex flex-col items-center gap-3 text-center">
+                {currentItem ? (
+                  <>
+                    <div className="h-28 w-28 sm:h-32 sm:w-32 rounded-3xl bg-white dark:bg-[#1E2942] border-3 border-amber-400 shadow-lg flex flex-col items-center justify-center gap-1 animate-fade-up">
+                      <span className="text-5xl sm:text-6xl" aria-hidden="true">{currentItem.emoji}</span>
+                      <span className="font-display text-sm font-bold text-slate-900 dark:text-white">{currentItem.name}</span>
+                    </div>
+                    <PipMascot
+                      size="sm"
+                      message={sortMsg || `Where does ${currentItem.name} go?`}
+                    />
+                  </>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="text-6xl" aria-hidden="true">🎉</div>
+                    <PipMascot size="sm" message={sortMsg || 'All sorted! Amazing job!'} />
+                    <button
+                      type="button"
+                      onClick={() => switchRound((sortRoundIdx + 1) % KG_SORT_ROUNDS.length)}
+                      className="kid-press min-h-[52px] px-7 rounded-2xl bg-emerald-500 border-2 border-emerald-600 text-white font-display font-bold text-base shadow-[0_4px_0_#047857] cursor-pointer"
+                    >
+                      Play Next Sort Game!
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <button
+                  type="button"
+                  disabled={roundComplete}
+                  onClick={() => pickBucket('L')}
+                  className="kid-press min-h-[160px] rounded-3xl border-3 border-emerald-300 dark:border-emerald-700 bg-white dark:bg-[#1E2942] p-5 flex flex-col items-center justify-between gap-3 cursor-pointer disabled:opacity-75"
+                >
+                  <div className="flex flex-col items-center gap-1">
+                    <span className="text-5xl" aria-hidden="true">{round.left.emoji}</span>
+                    <span className="font-display text-xl font-bold text-emerald-700 dark:text-emerald-300">{round.left.label}</span>
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-1.5 text-2xl min-h-[32px]">
+                    {sortedLeft.map((em, i) => <span key={i}>{em}</span>)}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={roundComplete}
+                  onClick={() => pickBucket('R')}
+                  className="kid-press min-h-[160px] rounded-3xl border-3 border-sky-300 dark:border-sky-700 bg-white dark:bg-[#1E2942] p-5 flex flex-col items-center justify-between gap-3 cursor-pointer disabled:opacity-75"
+                >
+                  <div className="flex flex-col items-center gap-1">
+                    <span className="text-5xl" aria-hidden="true">{round.right.emoji}</span>
+                    <span className="font-display text-xl font-bold text-sky-700 dark:text-sky-300">{round.right.label}</span>
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-1.5 text-2xl min-h-[32px]">
+                    {sortedRight.map((em, i) => <span key={i}>{em}</span>)}
+                  </div>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* MODE 8: TRACE NUMBERS 1–5 */}
+      {mode === 'trace' && (
+        <KgFingerTracePad
+          title="Trace Numbers (1–5)"
+          items={NUMBER_TRACE_ITEMS}
+          accentBg="bg-amber-400 border-amber-500 text-amber-950 shadow-[0_4px_0_#D97706]"
+          onComplete={() => onEarnStar(1)}
+        />
       )}
     </div>
   );

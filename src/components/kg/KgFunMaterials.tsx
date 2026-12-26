@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Bell, Music, Play, RotateCcw, Sparkles, Star, Wind } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Bell, Music, Pause, Play, RotateCcw, Sparkles, Star, Undo2, Wind } from 'lucide-react';
 import { STORYBOOK_ASSETS } from '../../data/storybookAssets';
 import { audioGuide } from '../../services/audioGuideService';
 import { soundEffects } from '../../services/soundEffectsService';
@@ -12,7 +12,20 @@ interface KgFunMaterialsProps {
   onSaveArt?: (dataUrl: string) => void;
 }
 
-type FunMode = 'music' | 'bubbles' | 'draw' | 'memory' | 'giggle' | 'dress' | 'moods';
+type FunMode = 'music' | 'bubbles' | 'draw' | 'memory' | 'giggle' | 'dress' | 'scene' | 'freeze' | 'moods';
+
+const SCENE_BACKGROUNDS = [
+  { id: 'park', label: 'Sunny Park', emoji: '🌳', cls: 'from-sky-300 via-sky-100 to-emerald-300 dark:from-sky-900 dark:via-sky-950 dark:to-emerald-950' },
+  { id: 'ocean', label: 'Blue Ocean', emoji: '🌊', cls: 'from-cyan-300 via-sky-400 to-blue-600 dark:from-cyan-900 dark:via-blue-950 dark:to-indigo-950' },
+  { id: 'farm', label: 'Happy Farm', emoji: '🚜', cls: 'from-amber-200 via-lime-100 to-green-300 dark:from-amber-950 dark:via-lime-950 dark:to-green-950' },
+];
+
+const SCENE_STICKERS = ['☀️', '🌈', '🌳', '🌸', '🦋', '🐶', '🐱', '🐘', '🦆', '🐟', '🐙', '🐳', '🐄', '🐑', '🎈', '⭐', '🏠', '🍦'];
+
+const FREEZE_SONGS = [
+  { id: 'happy', title: 'If You Are Happy', src: '/assets/rhymes/happy.mp3' },
+  { id: 'weasel', title: 'Pop Goes the Weasel', src: '/assets/rhymes/weasel.mp3' },
+];
 
 const XYLOPHONE_KEYS = [
   { label: 'Do', freq: 261.63, color: 'bg-rose-400 border-rose-500 shadow-[0_5px_0_#E11D48] h-48 sm:h-56' },
@@ -125,6 +138,21 @@ export const KgFunMaterials: React.FC<KgFunMaterialsProps> = ({
   const [breathing, setBreathing] = useState(false);
   const [breathPhase, setBreathPhase] = useState<'in' | 'out'>('in');
 
+  // Sticker Scene state
+  const [sceneBgIdx, setSceneBgIdx] = useState(0);
+  const [selectedSticker, setSelectedSticker] = useState('🦋');
+  const [placedStickers, setPlacedStickers] = useState<{ id: number; emoji: string; x: number; y: number }[]>([
+    { id: 1, emoji: '☀️', x: 82, y: 18 },
+    { id: 2, emoji: '🌈', x: 48, y: 24 },
+  ]);
+
+  // Freeze Dance state
+  const [freezeRunning, setFreezeRunning] = useState(false);
+  const [freezePhase, setFreezePhase] = useState<'dance' | 'freeze'>('dance');
+  const [freezeSongIdx, setFreezeSongIdx] = useState(0);
+  const [freezeRounds, setFreezeRounds] = useState(0);
+  const freezeAudioRef = useRef<HTMLAudioElement | null>(null);
+
   useEffect(() => {
     if (!breathing || mode !== 'moods') return;
     const id = window.setInterval(() => {
@@ -132,6 +160,38 @@ export const KgFunMaterials: React.FC<KgFunMaterialsProps> = ({
     }, 3200);
     return () => window.clearInterval(id);
   }, [breathing, mode]);
+
+  // Stop Freeze Dance music when leaving Freeze Dance mode
+  useEffect(() => {
+    if (mode !== 'freeze' && freezeRunning) {
+      setFreezeRunning(false);
+      freezeAudioRef.current?.pause();
+    }
+  }, [mode, freezeRunning]);
+
+  // Random GREEN DANCE / RED FREEZE timer
+  useEffect(() => {
+    if (!freezeRunning || mode !== 'freeze') return;
+    const audio = freezeAudioRef.current;
+    if (freezePhase === 'dance') {
+      audio?.play().catch(() => {});
+      const delay = 4200 + Math.floor(Math.random() * 2400);
+      const t = window.setTimeout(() => {
+        audio?.pause();
+        soundEffects.playBoing();
+        setFreezePhase('freeze');
+        setFreezeRounds((r) => r + 1);
+      }, delay);
+      return () => window.clearTimeout(t);
+    } else {
+      audio?.pause();
+      const t = window.setTimeout(() => {
+        soundEffects.playSparkle();
+        setFreezePhase('dance');
+      }, 2800);
+      return () => window.clearTimeout(t);
+    }
+  }, [freezeRunning, freezePhase, mode]);
 
   // Move giggle critter gently every 1.7s
   useEffect(() => {
@@ -211,16 +271,18 @@ export const KgFunMaterials: React.FC<KgFunMaterialsProps> = ({
 
   return (
     <div className="space-y-5 animate-fade-up">
-      {/* 7 Big Fun Toy Switchers */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+      {/* 9 Big Fun Toy Switchers */}
+      <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2">
         {[
-          { id: 'music' as FunMode, label: 'Music Band', emoji: '🎶' },
-          { id: 'bubbles' as FunMode, label: 'Bubble Pop', emoji: '🫧' },
-          { id: 'draw' as FunMode, label: 'Crayon Art', emoji: '🖍️' },
-          { id: 'memory' as FunMode, label: 'Match Pairs', emoji: '🃏' },
-          { id: 'giggle' as FunMode, label: 'Pop-Up Game', emoji: '🐰' },
+          { id: 'music' as FunMode, label: 'Music', emoji: '🎶' },
+          { id: 'bubbles' as FunMode, label: 'Bubbles', emoji: '🫧' },
+          { id: 'draw' as FunMode, label: 'Crayons', emoji: '🖍️' },
+          { id: 'memory' as FunMode, label: 'Pairs', emoji: '🃏' },
+          { id: 'giggle' as FunMode, label: 'Pop-Up', emoji: '🐰' },
           { id: 'dress' as FunMode, label: 'Dress Pip', emoji: '👑' },
-          { id: 'moods' as FunMode, label: 'Moods & Calm', emoji: '😊' },
+          { id: 'scene' as FunMode, label: 'Stickers', emoji: '🏞️' },
+          { id: 'freeze' as FunMode, label: 'Freeze!', emoji: '💃' },
+          { id: 'moods' as FunMode, label: 'Moods', emoji: '😊' },
         ].map((item) => {
           const active = mode === item.id;
           return (
@@ -669,6 +731,255 @@ export const KgFunMaterials: React.FC<KgFunMaterialsProps> = ({
             >
               {breathing ? 'Stop Breathing Game' : 'Start Calm Breathing'}
             </button>
+          </div>
+        </div>
+      )}
+      {/* TOY 8: STICKER SCENE BUILDER */}
+      {mode === 'scene' && (
+        <div className="kid-card p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <PipMascot size="sm" message="Pick a sticker and tap anywhere in your world!" />
+            <div className="flex flex-wrap gap-2">
+              {SCENE_BACKGROUNDS.map((bg, i) => (
+                <button
+                  key={bg.id}
+                  type="button"
+                  onClick={() => {
+                    soundEffects.playFlip();
+                    setSceneBgIdx(i);
+                  }}
+                  className={`kid-press min-h-[44px] px-3.5 rounded-2xl border-2 font-display font-bold text-xs sm:text-sm cursor-pointer ${
+                    sceneBgIdx === i
+                      ? 'bg-emerald-500 border-emerald-600 text-white'
+                      : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  {bg.emoji} {bg.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Interactive Scene Canvas */}
+          <div
+            role="button"
+            tabIndex={0}
+            aria-label="Tap to place sticker on scene"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const x = Math.max(6, Math.min(94, ((e.clientX - rect.left) / rect.width) * 100));
+              const y = Math.max(8, Math.min(90, ((e.clientY - rect.top) / rect.height) * 100));
+              soundEffects.playPop();
+              setPlacedStickers((prev) => [
+                ...prev.slice(-29),
+                { id: Date.now() + Math.random(), emoji: selectedSticker, x, y },
+              ]);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                soundEffects.playPop();
+                setPlacedStickers((prev) => [
+                  ...prev.slice(-29),
+                  { id: Date.now(), emoji: selectedSticker, x: 50, y: 50 },
+                ]);
+              }
+            }}
+            className={`relative h-[300px] sm:h-[360px] rounded-3xl border-3 border-white dark:border-slate-700 bg-gradient-to-b ${SCENE_BACKGROUNDS[sceneBgIdx].cls} overflow-hidden cursor-crosshair shadow-inner select-none`}
+          >
+            {placedStickers.map((st) => (
+              <span
+                key={st.id}
+                className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-5xl sm:text-6xl drop-shadow-md animate-fade-up"
+                style={{ left: `${st.x}%`, top: `${st.y}%` }}
+                aria-hidden="true"
+              >
+                {st.emoji}
+              </span>
+            ))}
+            {placedStickers.length === 0 && (
+              <div className="absolute inset-0 flex items-center justify-center font-display text-xl font-bold text-white/90 drop-shadow">
+                Tap here to add stickers!
+              </div>
+            )}
+          </div>
+
+          {/* Sticker Tray */}
+          <div className="grid grid-cols-6 sm:grid-cols-9 gap-2">
+            {SCENE_STICKERS.map((em) => (
+              <button
+                key={em}
+                type="button"
+                onClick={() => {
+                  soundEffects.playTap();
+                  setSelectedSticker(em);
+                }}
+                className={`kid-press aspect-square rounded-2xl border-2 text-3xl flex items-center justify-center cursor-pointer ${
+                  selectedSticker === em
+                    ? 'bg-amber-200 border-amber-500 scale-110 shadow-md'
+                    : 'bg-white dark:bg-[#1E2942] border-[#E8E2D5] dark:border-slate-700'
+                }`}
+              >
+                {em}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                soundEffects.playFlip();
+                setPlacedStickers((prev) => prev.slice(0, -1));
+              }}
+              className="kid-press min-h-[48px] px-5 rounded-2xl border-2 border-[#E8E2D5] dark:border-slate-700 bg-white dark:bg-slate-800 font-display font-bold text-sm inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Undo2 className="h-4 w-4" /> Undo
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEffects.playWhoosh();
+                setPlacedStickers([]);
+              }}
+              className="kid-press min-h-[48px] px-5 rounded-2xl border-2 border-[#E8E2D5] dark:border-slate-700 bg-white dark:bg-slate-800 font-display font-bold text-sm inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="h-4 w-4" /> Clear
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEffects.playApplause();
+                soundEffects.playSparkle();
+                onEarnStar(1);
+                audioGuide.playPraise('en-IN');
+              }}
+              className="kid-press min-h-[48px] px-6 rounded-2xl bg-pink-500 border-2 border-pink-600 text-white font-display font-bold text-sm shadow-[0_3px_0_#BE185D] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Sparkles className="h-4 w-4" /> Yay! My Scene!
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* TOY 9: FREEZE DANCE MUSIC GAME */}
+      {mode === 'freeze' && (
+        <div
+          className={`kid-card p-6 sm:p-8 space-y-6 text-center transition-colors duration-300 ${
+            !freezeRunning
+              ? 'bg-violet-50/70 dark:bg-violet-950/30 border-violet-300 dark:border-violet-700'
+              : freezePhase === 'dance'
+              ? 'bg-emerald-100/90 dark:bg-emerald-950/60 border-emerald-500'
+              : 'bg-rose-100/90 dark:bg-rose-950/60 border-rose-500'
+          }`}
+        >
+          <audio
+            ref={freezeAudioRef}
+            src={FREEZE_SONGS[freezeSongIdx].src}
+            loop
+            preload="auto"
+          />
+
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {FREEZE_SONGS.map((song, idx) => (
+              <button
+                key={song.id}
+                type="button"
+                onClick={() => {
+                  soundEffects.playFlip();
+                  setFreezeSongIdx(idx);
+                  if (freezeRunning) {
+                    setFreezePhase('dance');
+                    window.setTimeout(() => freezeAudioRef.current?.play().catch(() => {}), 80);
+                  }
+                }}
+                className={`kid-press min-h-[44px] px-4 rounded-2xl border-2 font-display font-bold text-xs sm:text-sm cursor-pointer ${
+                  freezeSongIdx === idx
+                    ? 'bg-violet-500 border-violet-600 text-white'
+                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                🎵 {song.title}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-col items-center justify-center gap-4 py-4">
+            <div
+              className={`h-44 w-44 sm:h-52 sm:w-52 rounded-full border-6 border-white shadow-2xl flex flex-col items-center justify-center gap-1 transition-all duration-300 ${
+                !freezeRunning
+                  ? 'bg-violet-500 text-white'
+                  : freezePhase === 'dance'
+                  ? 'bg-emerald-500 text-white scale-105'
+                  : 'bg-rose-500 text-white scale-95'
+              }`}
+            >
+              <span className={`text-6xl sm:text-7xl ${freezeRunning && freezePhase === 'dance' ? 'animate-bounce' : ''}`} aria-hidden="true">
+                {!freezeRunning ? '🎧' : freezePhase === 'dance' ? '💃' : '🧊'}
+              </span>
+              <span className="font-display text-2xl sm:text-3xl font-bold tracking-wide">
+                {!freezeRunning ? 'READY!' : freezePhase === 'dance' ? 'DANCE!' : 'FREEZE!'}
+              </span>
+            </div>
+
+            <p className="font-display text-lg font-bold text-slate-800 dark:text-slate-100">
+              {!freezeRunning
+                ? 'Press Start! Dance on GREEN and freeze like a statue on RED!'
+                : freezePhase === 'dance'
+                ? 'Wiggle, jump, and clap to the music!'
+                : 'HOLD STILL! Don’t move a muscle!'}
+            </p>
+            <div className="text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+              Freezes completed: {freezeRounds}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                if (freezeRunning) {
+                  setFreezeRunning(false);
+                  freezeAudioRef.current?.pause();
+                  if (freezeRounds > 0) {
+                    soundEffects.playApplause();
+                    onEarnStar(1);
+                  }
+                } else {
+                  setFreezePhase('dance');
+                  setFreezeRunning(true);
+                  freezeAudioRef.current?.play().catch(() => {});
+                }
+              }}
+              className={`kid-press min-h-[58px] px-8 rounded-2xl border-2 text-white font-display font-bold text-lg inline-flex items-center gap-2 cursor-pointer ${
+                freezeRunning
+                  ? 'bg-rose-500 border-rose-600 shadow-[0_4px_0_#BE123C]'
+                  : 'bg-emerald-500 border-emerald-600 shadow-[0_4px_0_#047857]'
+              }`}
+            >
+              {freezeRunning ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5 fill-current" />}
+              {freezeRunning ? 'Stop & Get Star!' : 'Start Freeze Dance!'}
+            </button>
+
+            {freezeRunning && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = freezePhase === 'dance' ? 'freeze' : 'dance';
+                  if (next === 'freeze') {
+                    freezeAudioRef.current?.pause();
+                    soundEffects.playBoing();
+                    setFreezeRounds((r) => r + 1);
+                  } else {
+                    soundEffects.playSparkle();
+                    freezeAudioRef.current?.play().catch(() => {});
+                  }
+                  setFreezePhase(next);
+                }}
+                className="kid-press min-h-[58px] px-6 rounded-2xl bg-amber-400 border-2 border-amber-500 text-amber-950 font-display font-bold text-base shadow-[0_4px_0_#D97706] cursor-pointer"
+              >
+                {freezePhase === 'dance' ? 'Freeze Now!' : 'Dance Again!'}
+              </button>
+            )}
           </div>
         </div>
       )}

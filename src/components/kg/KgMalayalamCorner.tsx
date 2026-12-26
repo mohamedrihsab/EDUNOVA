@@ -4,16 +4,26 @@ import {
   KG_MALAYALAM_GREETINGS,
   KG_MALAYALAM_VOWELS,
   KG_MALAYALAM_WORDS,
+  KG_ML_SONGS,
 } from '../../data/kgCurriculum';
 import { audioGuide } from '../../services/audioGuideService';
 import { soundEffects } from '../../services/soundEffectsService';
 import { PipMascot } from '../kids/PipMascot';
+import { KgFingerTracePad } from './KgFingerTracePad';
 
 interface KgMalayalamCornerProps {
   onEarnStar: (count?: number) => void;
 }
 
-type MlMode = 'vowels' | 'words' | 'spot' | 'match' | 'greetings';
+type MlMode = 'vowels' | 'words' | 'spot' | 'match' | 'songs' | 'trace' | 'greetings';
+
+const ML_TRACE_ITEMS = [
+  { char: 'അ', label: 'അമ്മ', emoji: '🤱', speakText: 'അ. അമ്മ', lang: 'ml-IN' as const },
+  { char: 'ആ', label: 'ആന', emoji: '🐘', speakText: 'ആ. ആന', lang: 'ml-IN' as const },
+  { char: 'ഇ', label: 'ഇല', emoji: '🍃', speakText: 'ഇ. ഇല', lang: 'ml-IN' as const },
+  { char: 'ഈ', label: 'ഈച്ച', emoji: '🪰', speakText: 'ഈ. ഈച്ച', lang: 'ml-IN' as const },
+  { char: 'ഉ', label: 'ഉറുമ്പ്', emoji: '🐜', speakText: 'ഉ. ഉറുമ്പ്', lang: 'ml-IN' as const },
+];
 
 export const KgMalayalamCorner: React.FC<KgMalayalamCornerProps> = ({ onEarnStar }) => {
   const [mode, setMode] = useState<MlMode>('vowels');
@@ -25,6 +35,10 @@ export const KgMalayalamCorner: React.FC<KgMalayalamCornerProps> = ({ onEarnStar
   // Match Picture Game state
   const [matchIdx, setMatchIdx] = useState(2);
   const [matchMsg, setMatchMsg] = useState<string | null>(null);
+
+  // Malayalam Mini-Songs state
+  const [songIdx, setSongIdx] = useState(0);
+  const [activeSongLine, setActiveSongLine] = useState<number | null>(null);
 
   const groups = ['Family', 'Animals', 'Fruits & Nature', 'Colors', 'Body Parts', 'Numbers'];
   const visibleWords = KG_MALAYALAM_WORDS.filter((w) => w.group === group);
@@ -69,13 +83,15 @@ export const KgMalayalamCorner: React.FC<KgMalayalamCornerProps> = ({ onEarnStar
 
   return (
     <div className="space-y-5 animate-fade-up">
-      {/* 5 Big Play Buttons */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+      {/* 7 Big Play Buttons */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
         {[
           { id: 'vowels' as MlMode, label: 'അ ആ ഇ', emoji: '🌺' },
           { id: 'words' as MlMode, label: 'വാക്കുകൾ', emoji: '🐘' },
           { id: 'spot' as MlMode, label: 'Spot Game', emoji: '🎯' },
           { id: 'match' as MlMode, label: 'Match Word', emoji: '🧩' },
+          { id: 'songs' as MlMode, label: 'കുട്ടിപ്പാട്ട്', emoji: '🎶' },
+          { id: 'trace' as MlMode, label: 'Trace അ–ഉ', emoji: '✍️' },
           { id: 'greetings' as MlMode, label: 'Sweet Words', emoji: '🙏' },
         ].map((item) => {
           const active = mode === item.id;
@@ -311,6 +327,116 @@ export const KgMalayalamCorner: React.FC<KgMalayalamCornerProps> = ({ onEarnStar
             </button>
           ))}
         </div>
+      )}
+      {/* MODE 6: MALAYALAM MINI-SONGS (കുട്ടിപ്പാട്ട്) */}
+      {mode === 'songs' && (() => {
+        const activeSong = KG_ML_SONGS[songIdx % KG_ML_SONGS.length];
+        return (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {KG_ML_SONGS.map((s, idx) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => {
+                    soundEffects.playFlip();
+                    setSongIdx(idx);
+                    setActiveSongLine(null);
+                  }}
+                  className={`kid-press min-h-[64px] px-4 py-2 rounded-2xl border-2 font-['Noto_Sans_Malayalam',var(--font-display),sans-serif] font-bold text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer ${
+                    songIdx === idx
+                      ? 'bg-teal-500 border-teal-600 text-white shadow-[0_4px_0_#0F766E]'
+                      : 'bg-white dark:bg-[#1A233A] border-[#E8E2D5] dark:border-slate-700 text-slate-800 dark:text-slate-100'
+                  }`}
+                >
+                  <span className="text-2xl" aria-hidden="true">{s.emoji}</span>
+                  <span>{s.title}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className={`kid-card p-6 sm:p-8 space-y-5 ${activeSong.bg}`}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="text-5xl" aria-hidden="true">{activeSong.emoji}</span>
+                  <h3 className="font-['Noto_Sans_Malayalam',var(--font-display),sans-serif] text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+                    {activeSong.title}
+                  </h3>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEffects.playDrum();
+                      soundEffects.playClap();
+                    }}
+                    className="kid-press min-h-[48px] px-4 rounded-2xl bg-amber-400 border-2 border-amber-500 text-amber-950 font-display font-bold text-sm cursor-pointer"
+                  >
+                    👏 Clap Beat!
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEffects.playSparkle();
+                      audioGuide.unlock();
+                      setActiveSongLine(0);
+                      audioGuide.speak(activeSong.lines.join('. '), 'ml-IN', {
+                        id: `kg-ml-song-${activeSong.id}`,
+                        unmute: true,
+                      });
+                      onEarnStar(1);
+                    }}
+                    className="kid-press min-h-[48px] px-5 rounded-2xl bg-teal-500 border-2 border-teal-600 text-white font-display font-bold text-sm inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Volume2 className="h-4 w-4" /> പാട്ട് കേൾക്കാം
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                {activeSong.lines.map((line, i) => {
+                  const isActive = activeSongLine === i;
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => {
+                        soundEffects.playClap();
+                        setActiveSongLine(i);
+                        audioGuide.unlock();
+                        audioGuide.speak(line, 'ml-IN', {
+                          id: `kg-ml-song-${activeSong.id}-${i}`,
+                          unmute: true,
+                        });
+                      }}
+                      className={`kid-press w-full text-center rounded-2xl border-2 px-4 py-4 font-['Noto_Sans_Malayalam',sans-serif] text-xl sm:text-2xl font-bold cursor-pointer transition-all ${
+                        isActive
+                          ? 'bg-amber-300 border-amber-500 text-amber-950 scale-[1.01] shadow-md'
+                          : 'bg-white/90 dark:bg-[#1E2942] border-white/80 dark:border-slate-700 text-slate-900 dark:text-white'
+                      }`}
+                    >
+                      {line}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-center text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300">
+                Tap any line to hear it aloud and clap along!
+              </p>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* MODE 7: TRACE MALAYALAM VOWELS (അ–ഉ) */}
+      {mode === 'trace' && (
+        <KgFingerTracePad
+          title="Trace Malayalam Letters (അ–ഉ)"
+          items={ML_TRACE_ITEMS}
+          accentBg="bg-teal-500 border-teal-600 shadow-[0_4px_0_#0F766E]"
+          useMalayalamFont
+          onComplete={() => onEarnStar(1)}
+        />
       )}
     </div>
   );

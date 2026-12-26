@@ -20,10 +20,10 @@ interface KgRhymePlayerProps {
 }
 
 /**
- * Real Copyright-Free Audio Rhyme Player.
- * Plays actual MP3 singing & classic nursery rhyme music (ZERO voiceover/TTS spelling!).
- * Features big kid-friendly Play/Pause, Loop, Slow (0.85x), Replay,
- * karaoke line highlighting, and interactive Clap Drum beat.
+ * Exact-Sync Audio Rhyme Player.
+ * Uses requestAnimationFrame + explicit per-verse lineTimings[] so every verse
+ * highlights smoothly on the exact musical phrase, with a sweeping progress bar
+ * inside the active line. Tap ANY verse to jump right to that line!
  */
 export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
   rhyme,
@@ -31,18 +31,43 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
   onEarnClapStar,
 }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const rafRef = useRef<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [slowMode, setSlowMode] = useState(false);
   const [looping, setLooping] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [progress, setProgress] = useState(0); // 0..1
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [claps, setClaps] = useState(0);
   const [audioError, setAudioError] = useState(false);
 
-  // Reset player cleanly whenever rhyme changes
+  // Stop smooth frame loop helper
+  const stopRaf = () => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+  };
+
+  // Smooth 60fps currentTime sync while playing
   useEffect(() => {
+    if (!playing) {
+      stopRaf();
+      return;
+    }
+    const tick = () => {
+      if (audioRef.current) {
+        setCurrentTime(audioRef.current.currentTime || 0);
+      }
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+    return stopRaf;
+  }, [playing]);
+
+  // Reset cleanly whenever rhyme changes
+  useEffect(() => {
+    stopRaf();
     const el = audioRef.current;
     if (el) {
       el.pause();
@@ -50,19 +75,17 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
       el.load();
     }
     setPlaying(false);
-    setProgress(0);
     setCurrentTime(0);
     setDuration(0);
     setClaps(0);
     setAudioError(false);
   }, [rhyme.id]);
 
-  // Keep playbackRate / loop / muted in sync with audio element
+  // Keep playbackRate / loop / muted in sync
   useEffect(() => {
     const el = audioRef.current;
     if (!el) return;
     el.playbackRate = slowMode ? 0.85 : 1;
-    // Keep singing pitch natural on Safari/Chrome when slowed down
     if ('preservesPitch' in el) {
       (el as HTMLAudioElement & { preservesPitch: boolean }).preservesPitch = true;
     }
@@ -76,9 +99,9 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
     if (audioRef.current) audioRef.current.muted = muted;
   }, [muted]);
 
-  // Stop audio on unmount
   useEffect(() => {
     return () => {
+      stopRaf();
       audioRef.current?.pause();
     };
   }, []);
@@ -108,7 +131,6 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
     if (!el) return;
     soundEffects.playFlip();
     el.currentTime = 0;
-    setProgress(0);
     setCurrentTime(0);
     try {
       await el.play();
@@ -118,12 +140,30 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
     }
   };
 
+  const jumpToLine = async (idx: number) => {
+    const el = audioRef.current;
+    if (!el) return;
+    const t = rhyme.lineTimings[idx] ?? 0;
+    soundEffects.playTap();
+    el.currentTime = t;
+    setCurrentTime(t);
+    if (!playing) {
+      try {
+        el.playbackRate = slowMode ? 0.85 : 1;
+        await el.play();
+        setPlaying(true);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
     const el = audioRef.current;
     if (!el || !duration) return;
-    const ratio = Number(e.target.value);
-    el.currentTime = ratio * duration;
-    setProgress(ratio);
+    const nextSec = Number(e.target.value) * duration;
+    el.currentTime = nextSec;
+    setCurrentTime(nextSec);
   };
 
   const fmt = (sec: number) => {
@@ -133,9 +173,40 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
     return `${m}:${String(s).padStart(2, '0')}`;
   };
 
-  const activeLineIdx = playing
-    ? Math.min(rhyme.lines.length - 1, Math.floor(progress * rhyme.lines.length))
-    : -1;
+  // Compute EXACT active line index from per-verse timestamps!
+  const timings =
+    rhyme.lineTimings && rhyme.lineTimings.length === rhyme.lines.length
+      ? rhyme.lineTimings
+      : rhyme.lines.map((_, i) => (duration ? (i / rhyme.lines.length) * duration : i * 4));
+
+  let activeLineIdx = -1;
+  if (playing || currentTime > 0.05) {
+    for (let i = timings.length - 1; i >= 0; i--) {
+      if (currentTime >= timings[i] - 0.12) {
+        activeLineIdx = i;
+        break;
+      }
+    }
+    if (activeLineIdx === -1 && playing && currentTime < (timings[0] ?? 0)) {
+      activeLineIdx = -2; // Count-in intro!
+    }
+  }
+
+  // Smooth inner progress (0..100%) inside the currently highlighted line
+  const activeLineProgress = (() => {
+    if (activeLineIdx < 0) return 0;
+    const start = timings[activeLineIdx] ?? 0;
+    const end =
+      activeLineIdx < timings.length - 1
+        ? timings[activeLineIdx + 1]
+        : duration > start
+          ? duration
+          : start + 4;
+    const span = Math.max(0.5, end - start);
+    return Math.max(0, Math.min(100, ((currentTime - start) / span) * 100));
+  })();
+
+  const progressRatio = duration > 0 ? Math.min(1, currentTime / duration) : 0;
 
   return (
     <div className={`rounded-3xl border-2 p-5 sm:p-8 space-y-5 transition-colors ${rhyme.color}`}>
@@ -144,16 +215,11 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
         src={rhyme.audioSrc}
         preload="metadata"
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
-        onTimeUpdate={(e) => {
-          const cur = e.currentTarget.currentTime || 0;
-          const dur = e.currentTarget.duration || 0;
-          setCurrentTime(cur);
-          if (dur > 0) setProgress(cur / dur);
-        }}
         onEnded={() => {
           if (!looping) {
+            stopRaf();
             setPlaying(false);
-            setProgress(0);
+            setCurrentTime(0);
             soundEffects.playApplause();
             onCompleteRhyme?.();
           }
@@ -164,7 +230,7 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
         }}
       />
 
-      {/* Song Title + Vocal/Tune Badge */}
+      {/* Song Title + Badge */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div
@@ -180,9 +246,9 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
               {rhyme.title}
             </h3>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs font-bold">
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/80 dark:bg-slate-900/70 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/85 dark:bg-slate-900/70 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700">
                 <Music className="h-3.5 w-3.5 text-pink-500" />
-                {rhyme.audioKind === 'vocals' ? 'Sung Vocals!' : 'Sing-Along Music!'}
+                {rhyme.audioKind === 'vocals' ? 'Sung Vocals!' : 'Studio Sing-Along!'}
               </span>
               <span className="text-slate-600 dark:text-slate-300 tabular-nums">
                 {fmt(duration) !== '0:00' ? fmt(duration) : rhyme.durationLabel}
@@ -192,8 +258,8 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
         </div>
       </div>
 
-      {/* Big Friendly Audio Controls */}
-      <div className="rounded-2xl bg-white/85 dark:bg-slate-900/75 border-2 border-white dark:border-slate-700 p-4 space-y-3 shadow-sm">
+      {/* Controls */}
+      <div className="rounded-2xl bg-white/90 dark:bg-slate-900/80 border-2 border-white dark:border-slate-700 p-4 space-y-3 shadow-sm">
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
@@ -273,8 +339,8 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
             type="range"
             min={0}
             max={1}
-            step={0.01}
-            value={progress}
+            step={0.002}
+            value={progressRatio}
             onChange={handleSeek}
             aria-label="Song progress"
             className="flex-1 h-3 accent-pink-500 cursor-pointer"
@@ -286,32 +352,62 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
 
         {audioError && (
           <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
-            Tap “Play Song” again to allow music in your browser.
+            Tap “Play Song” again to start the music.
           </p>
         )}
       </div>
 
-      {/* Synchronized Karaoke Lyrics */}
+      {/* Exact-Sync Interactive Karaoke Verses (Tap any line to jump!) */}
       <div className="space-y-2 py-1">
+        {activeLineIdx === -2 && (
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-amber-200/80 dark:bg-amber-900/60 font-display text-sm font-bold text-amber-950 dark:text-amber-100">
+            🎶 Get ready to sing…
+          </div>
+        )}
         {rhyme.lines.map((line, i) => {
           const active = i === activeLineIdx;
+          const past = activeLineIdx >= 0 && i < activeLineIdx;
           return (
-            <p
+            <button
               key={i}
-              className={`font-display text-lg sm:text-2xl rounded-2xl px-4 py-2 transition-all duration-300 ${
+              type="button"
+              onClick={() => jumpToLine(i)}
+              className={`relative w-full text-left overflow-hidden rounded-2xl px-4 py-3 transition-all duration-200 cursor-pointer ${
                 active
-                  ? 'bg-white dark:bg-slate-900 text-pink-600 dark:text-pink-300 font-bold scale-[1.02] shadow-sm border-2 border-pink-300 dark:border-pink-700'
-                  : 'text-slate-800 dark:text-slate-100 font-medium opacity-90'
+                  ? 'bg-white dark:bg-slate-900 border-2 border-pink-400 dark:border-pink-600 shadow-md scale-[1.015]'
+                  : past
+                    ? 'bg-white/40 dark:bg-slate-900/25 border-2 border-transparent opacity-60 hover:opacity-90'
+                    : 'bg-white/55 dark:bg-slate-900/35 border-2 border-transparent hover:bg-white/80 dark:hover:bg-slate-900/60'
               }`}
             >
-              {active && <span className="mr-2" aria-hidden="true">🎵</span>}
-              {line}
-            </p>
+              {/* Smooth left-to-right karaoke fill bar inside active line */}
+              {active && (
+                <div
+                  className="absolute inset-y-0 left-0 bg-gradient-to-r from-pink-200/75 via-amber-200/65 to-pink-100/50 dark:from-pink-900/45 dark:via-amber-900/35 dark:to-pink-900/25 transition-[width] duration-75 ease-linear pointer-events-none"
+                  style={{ width: `${activeLineProgress}%` }}
+                />
+              )}
+              <span
+                className={`relative z-10 font-display text-lg sm:text-2xl leading-snug flex items-center gap-2.5 ${
+                  active
+                    ? 'text-pink-700 dark:text-pink-200 font-bold'
+                    : 'text-slate-800 dark:text-slate-100 font-medium'
+                }`}
+              >
+                <span className={`shrink-0 text-base ${active ? 'animate-bounce' : 'opacity-40'}`} aria-hidden="true">
+                  {active ? '🎵' : past ? '✓' : '•'}
+                </span>
+                <span>{line}</span>
+              </span>
+            </button>
           );
         })}
+        <p className="text-[11px] font-medium text-slate-600/80 dark:text-slate-300/75 pl-1">
+          Tip: Tap any line above to jump right to that verse!
+        </p>
       </div>
 
-      {/* Interactive Clap & Attribution Footer */}
+      {/* Interactive Clap & Credit Footer */}
       <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-black/5 dark:border-white/10">
         <div className="flex flex-wrap items-center gap-3">
           <button

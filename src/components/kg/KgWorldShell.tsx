@@ -222,14 +222,14 @@ export const KgWorldShell: React.FC<KgWorldShellProps> = ({
                     onClick={() => openTab('english', 'Let us sing nursery rhymes!', 'rhymes')}
                     className="kid-press min-h-[56px] px-6 rounded-2xl bg-amber-400 hover:bg-amber-300 text-amber-950 font-display font-bold text-base shadow-[0_4px_0_#D97706] inline-flex items-center gap-2 cursor-pointer"
                   >
-                    <Music className="h-5 w-5" /> 10 Rhymes!
+                    <Music className="h-5 w-5" /> 12 Rhymes!
                   </button>
                   <button
                     type="button"
                     onClick={() => openTab('fun', 'Let us play fun music and pop bubbles!')}
                     className="kid-press min-h-[56px] px-6 rounded-2xl bg-pink-500 hover:bg-pink-400 text-white font-display font-bold text-base shadow-[0_4px_0_#BE185D] inline-flex items-center gap-2 cursor-pointer"
                   >
-                    <Palette className="h-5 w-5" /> 7 Fun Toys!
+                    <Palette className="h-5 w-5" /> 9 Fun Toys!
                   </button>
                 </div>
               </div>
@@ -241,38 +241,38 @@ export const KgWorldShell: React.FC<KgWorldShellProps> = ({
                 {
                   id: 'english' as KgTab,
                   title: 'English Garden',
-                  subtitle: 'A–Z · 6 Word Sets · 10 Real Rhymes · Animal Sounds · Story Maker',
+                  subtitle: 'A–Z · 12 Rhymes · Animals · Rhyme Match · Action Play · Story Maker',
                   img: KG_ASSETS.englishAbc,
                   border: 'border-emerald-300 dark:border-emerald-700 shadow-[0_6px_0_#6EE7B7] dark:shadow-[0_6px_0_#064E3B]',
                   badge: 'text-emerald-700 dark:text-emerald-300',
-                  speak: 'English Garden! Learn A B C, animal sounds, stories, and ten rhymes!',
+                  speak: 'English Garden! Learn A B C, twelve rhymes, rhyme match, action play, and stories!',
                 },
                 {
                   id: 'malayalam' as KgTab,
                   title: 'മലയാളം കളിക്കളം',
-                  subtitle: 'അ ആ ഇ · 6 Word Sets · Match Game · Sweet Greetings',
+                  subtitle: 'അ ആ ഇ · Words · Match Game · കുട്ടിപ്പാട്ട് · Trace അ–ഉ · Greetings',
                   img: KG_ASSETS.malayalamKerala,
                   border: 'border-teal-300 dark:border-teal-700 shadow-[0_6px_0_#5EEAD4] dark:shadow-[0_6px_0_#115E59]',
                   badge: 'text-teal-700 dark:text-teal-300',
-                  speak: 'Malayalam! Learn sweet Kerala letters, colors, numbers, and greetings!',
+                  speak: 'Malayalam! Learn Kerala letters, mini songs, letter tracing, and sweet greetings!',
                 },
                 {
                   id: 'maths' as KgTab,
                   title: 'Maths Playground',
-                  subtitle: 'Count 1–10 · Shape Hunt · Color Mix · More/Less · Days & Time',
+                  subtitle: 'Count 1–10 · Shapes · Colors · Sort Game · Trace 1–5 · Days & Time',
                   img: KG_ASSETS.mathsToys,
                   border: 'border-amber-300 dark:border-amber-700 shadow-[0_6px_0_#FCD34D] dark:shadow-[0_6px_0_#78350F]',
                   badge: 'text-amber-700 dark:text-amber-300',
-                  speak: 'Maths Playground! Count mangoes, hunt shapes, mix colors, and play patterns!',
+                  speak: 'Maths Playground! Count mangoes, sort baskets, trace numbers, and hunt shapes!',
                 },
                 {
                   id: 'fun' as KgTab,
                   title: 'Fun Toys & Games',
-                  subtitle: 'Music Band · Bubbles · Art · Memory · Pop-Up · Dress Pip · Moods',
+                  subtitle: 'Music · Bubbles · Art · Pairs · Pop-Up · Dress Pip · Stickers · Freeze Dance',
                   img: KG_ASSETS.funCorner,
                   border: 'border-pink-300 dark:border-pink-700 shadow-[0_6px_0_#F9A8D4] dark:shadow-[0_6px_0_#831843]',
                   badge: 'text-pink-700 dark:text-pink-300',
-                  speak: 'Fun Toys! Play the band, pop bubbles, dress Pip, and draw!',
+                  speak: 'Fun Toys! Play the band, pop bubbles, build sticker scenes, and play freeze dance!',
                 },
               ].map((card) => (
                 <button
