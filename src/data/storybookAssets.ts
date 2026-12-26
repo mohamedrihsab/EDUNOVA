@@ -7,6 +7,19 @@ import worldArabicCourtyard from '../assets/images/world_arabic_courtyard_179826
 import worldIctRobot from '../assets/images/world_ict_robot_1798265577743.jpg';
 import worldEvsHills from '../assets/images/world_evs_hills_1798265580747.jpg';
 import teacherAnanyaPortrait from '../assets/images/teacher_portrait_ananya_1797839387846.jpg';
+import kgSunnyPlayroom from '../assets/images/kg_sunny_playroom_1798306054035.jpg';
+import kgEnglishAbc from '../assets/images/kg_english_abc_1798305971277.jpg';
+import kgMalayalamKerala from '../assets/images/kg_malayalam_kerala_1798305973213.jpg';
+import kgMathsToys from '../assets/images/kg_maths_toys_1798305971667.jpg';
+import kgFunCorner from '../assets/images/kg_fun_corner_1798305972142.jpg';
+
+export const KG_ASSETS = {
+  sunnyPlayroom: kgSunnyPlayroom,
+  englishAbc: kgEnglishAbc,
+  malayalamKerala: kgMalayalamKerala,
+  mathsToys: kgMathsToys,
+  funCorner: kgFunCorner,
+} as const;
 
 export const STORYBOOK_ASSETS = {
   mascotPipOwl,

@@ -140,6 +140,22 @@ class SoundEffectsEngine {
     this.playTone(698.46, 0.12, 0, 'sine', 0.055);
     this.playTone(880, 0.18, 0.08, 'sine', 0.055);
   }
+
+  /** Play a single warm xylophone note (used in KG Rainbow Xylophone & Counting). */
+  playNote(freq: number) {
+    this.playTone(freq, 0.34, 0, 'triangle', 0.1);
+    this.playTone(freq * 2, 0.16, 0, 'sine', 0.03);
+  }
+
+  /** Soft bouncy toy drum thump. */
+  playDrum() {
+    this.playTone(155, 0.18, 0, 'sine', 0.13, 62);
+  }
+
+  /** Crisp happy soap-bubble pop! */
+  playPop() {
+    this.playTone(480, 0.065, 0, 'sine', 0.085, 980);
+  }
 }
 
 export const soundEffects = new SoundEffectsEngine();

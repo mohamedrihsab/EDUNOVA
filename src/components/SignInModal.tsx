@@ -323,6 +323,7 @@ export const SignInModal: React.FC<SignInModalProps> = ({
                   onChange={(e) => setGrade(Number(e.target.value))}
                   className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
                 >
+                  <option value={0}>KG (Kindergarten)</option>
                   <option value={1}>Class 1</option>
                   <option value={2}>Class 2</option>
                   <option value={3}>Class 3</option>
@@ -552,7 +553,7 @@ export const SignInModal: React.FC<SignInModalProps> = ({
             EduNova AI
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Interactive learning for Classes 1–4 &amp; 6
+            Interactive learning for KG, Classes 1–4 &amp; 6
           </p>
         </div>
         {card}

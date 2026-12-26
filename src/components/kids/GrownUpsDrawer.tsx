@@ -310,7 +310,7 @@ export const GrownUpsDrawer: React.FC<GrownUpsDrawerProps> = ({
                           : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                       }`}
                     >
-                      {s.preferredName} (Class {s.grade})
+                      {s.preferredName} ({s.grade === 0 ? 'KG' : `Class ${s.grade}`})
                     </button>
                   );
                 })}

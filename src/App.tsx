@@ -58,6 +58,7 @@ import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import { Class1JourneyView } from './components/class1/Class1JourneyView';
 import { Class1StickerAndAwardsDrawer } from './components/class1/Class1StickerAndAwardsDrawer';
 import { StorybookKidsShell } from './components/kids/StorybookKidsShell';
+import { KgWorldShell } from './components/kg/KgWorldShell';
 import type {
   AssessmentAttempt,
   AuthSessionUser,
@@ -712,6 +713,57 @@ export default function App() {
           onClose={() => undefined}
           activeRole="student"
           authUser={null}
+          onAuthenticated={handleAuthenticated}
+          onSignOut={handleSignOut}
+        />
+      </div>
+    );
+  }
+
+  // Syllabus-free Kindergarten (KG) Playroom World for ages 3–5
+  if (state.activeRole === 'student' && activeStudent.grade === 0) {
+    return (
+      <div
+        className={`min-h-dvh ${
+          THEME_CLASS[state.settings.theme] || ''
+        } ${state.settings.fontSize === 'large' ? 'text-[17px]' : ''}`}
+      >
+        <KgWorldShell
+          student={activeStudent}
+          students={state.students}
+          onSelectStudent={(id) => {
+            const target = state.students.find((s) => s.id === id);
+            if (!target) return;
+            syncDefaultsForStudent(target);
+            setState((prev) => ({ ...prev, activeStudentId: id }));
+          }}
+          onEarnStars={(count) => {
+            setState((prev) => ({
+              ...prev,
+              students: prev.students.map((s) =>
+                s.id === activeStudent.id
+                  ? { ...s, points: s.points + count * 15 }
+                  : s,
+              ),
+            }));
+          }}
+          darkMode={state.settings.darkMode}
+          onToggleDarkMode={() =>
+            setState((prev) => ({
+              ...prev,
+              settings: { ...prev.settings, darkMode: !prev.settings.darkMode },
+            }))
+          }
+          isSignedIn={Boolean(state.authUser)}
+          onSwitchRole={handleRoleSwitch}
+          onOpenSignIn={() => setSignInOpen(true)}
+          onSignOut={handleSignOut}
+        />
+        <SignInModal
+          open={signInOpen}
+          onClose={() => setSignInOpen(false)}
+          activeRole={state.activeRole}
+          authUser={state.authUser}
           onAuthenticated={handleAuthenticated}
           onSignOut={handleSignOut}
         />

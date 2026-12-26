@@ -276,9 +276,11 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                 onChange={(e) => setNewStuGrade(Number(e.target.value))}
                 className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
               >
+                <option value={0}>KG (Kindergarten)</option>
                 <option value={1}>Class 1</option>
                 <option value={2}>Class 2</option>
                 <option value={3}>Class 3</option>
+                <option value={4}>Class 4</option>
                 <option value={6}>Class 6</option>
               </select>
             </div>
