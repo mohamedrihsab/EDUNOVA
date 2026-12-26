@@ -71,24 +71,18 @@ export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
 
   const handleFindGuess = (letter: string) => {
     if (letter === findTarget.letter) {
-      soundEffects.playCorrect();
+      soundEffects.playApplause();
       onEarnStar(1);
       setFindFeedback(`Yay! ${findTarget.letter} is for ${findTarget.word}!`);
-      audioGuide.speak(`Yay! ${findTarget.letter} for ${findTarget.word}!`, 'en-IN', {
-        id: 'kg-en-find',
-        unmute: true,
-      });
+      audioGuide.playPraise('en-IN');
       window.setTimeout(() => {
         setFindTarget(KG_ENGLISH_ALPHABET[Math.floor(Math.random() * KG_ENGLISH_ALPHABET.length)]);
         setFindFeedback(null);
-      }, 1400);
+      }, 1500);
     } else {
       soundEffects.playTryAgain();
       setFindFeedback(`Oops! Try finding ${findTarget.letter} for ${findTarget.word}!`);
-      audioGuide.speak(`Try again! Find ${findTarget.letter} for ${findTarget.word}!`, 'en-IN', {
-        id: 'kg-en-find',
-        unmute: true,
-      });
+      audioGuide.playTryAgain('en-IN');
     }
   };
 
@@ -300,9 +294,11 @@ export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
                 key={a.id}
                 type="button"
                 onClick={() => {
-                  soundEffects.playPop();
+                  soundEffects.playAnimalSound(a.id);
                   audioGuide.unlock();
-                  audioGuide.speak(a.spoken, 'en-IN', { id: `kg-ani-${a.id}`, unmute: true });
+                  window.setTimeout(() => {
+                    audioGuide.speak(a.spoken, 'en-IN', { id: `kg-ani-${a.id}`, unmute: true });
+                  }, 320);
                 }}
                 className={`kid-press rounded-3xl border-2 p-5 flex flex-col items-center justify-center gap-1.5 text-center cursor-pointer min-h-[168px] ${a.color}`}
               >
@@ -340,15 +336,18 @@ export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
                   type="button"
                   onClick={() => {
                     if (c.id === animalTarget.id) {
-                      soundEffects.playCorrect();
+                      soundEffects.playAnimalSound(c.id);
+                      soundEffects.playSparkle();
                       onEarnStar(1);
                       setAnimalMsg(`Yes! The ${c.name} says ${c.soundText}!`);
+                      window.setTimeout(() => audioGuide.playPraise('en-IN'), 260);
                       window.setTimeout(() => {
                         setAnimalTargetIdx((i) => i + 1 + Math.floor(Math.random() * 2));
                         setAnimalMsg(null);
-                      }, 1400);
+                      }, 1500);
                     } else {
                       soundEffects.playTryAgain();
+                      audioGuide.playTryAgain('en-IN');
                       setAnimalMsg(`Try again! Who says ${animalTarget.soundText}?`);
                     }
                   }}

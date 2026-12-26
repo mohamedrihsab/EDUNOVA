@@ -163,10 +163,13 @@ export const KgFunMaterials: React.FC<KgFunMaterialsProps> = ({
     const nextCount = poppedCount + 1;
     setPoppedCount(nextCount);
     audioGuide.unlock();
-    audioGuide.speak(String(nextCount), 'en-IN', { id: 'kg-bubble-count', unmute: true });
+    if (nextCount <= 10) {
+      audioGuide.speak(String(nextCount), 'en-IN', { id: `kg-num-${nextCount}`, unmute: true });
+    }
     if (nextCount % 5 === 0) {
-      soundEffects.playCorrect();
+      soundEffects.playApplause();
       onEarnStar(1);
+      window.setTimeout(() => audioGuide.playPraise('en-IN'), 450);
     }
   };
 
@@ -183,14 +186,14 @@ export const KgFunMaterials: React.FC<KgFunMaterialsProps> = ({
     if (next.length === 2) {
       const [a, b] = next;
       if (deck[a].emoji === deck[b].emoji) {
-        soundEffects.playCorrect();
+        soundEffects.playSparkle();
         const nextMatched = [...matched, a, b];
         setMatched(nextMatched);
         setFlipped([]);
         if (nextMatched.length === deck.length) {
-          soundEffects.playFanfare();
+          soundEffects.playApplause();
           onEarnStar(2);
-          audioGuide.speak('Yay! You matched all pairs!', 'en-IN', { id: 'kg-mem-win', unmute: true });
+          audioGuide.speak('Yay! You matched all pairs!', 'en-IN', { id: 'kg-praise-mem', unmute: true });
         }
       } else {
         window.setTimeout(() => setFlipped([]), 800);
@@ -496,17 +499,18 @@ export const KgFunMaterials: React.FC<KgFunMaterialsProps> = ({
                   type="button"
                   onClick={() => {
                     if (active) {
-                      soundEffects.playPop();
+                      soundEffects.playGiggle();
                       const next = giggleScore + 1;
                       setGiggleScore(next);
                       setGiggleHole((h) => (h + 1 + Math.floor(Math.random() * 5)) % 9);
                       setGiggleEmoji(GIGGLE_CRITTERS[Math.floor(Math.random() * GIGGLE_CRITTERS.length)]);
                       if (next % 4 === 0) {
-                        soundEffects.playCorrect();
+                        soundEffects.playApplause();
                         onEarnStar(1);
+                        audioGuide.playPraise('en-IN');
                       }
                     } else {
-                      soundEffects.playTap();
+                      soundEffects.playBoing();
                     }
                   }}
                   className={`kid-press aspect-square rounded-3xl border-3 flex items-center justify-center cursor-pointer transition-all ${
@@ -553,9 +557,10 @@ export const KgFunMaterials: React.FC<KgFunMaterialsProps> = ({
             <button
               type="button"
               onClick={() => {
-                soundEffects.playFanfare();
+                soundEffects.playSparkle();
+                soundEffects.playGiggle();
                 onEarnStar(1);
-                audioGuide.speak('Wow! Pip looks so cute and happy!', 'en-IN', { id: 'kg-dress', unmute: true });
+                audioGuide.speak('Wow! Pip looks so cute and happy!', 'en-IN', { id: 'kg-praise-dress', unmute: true });
               }}
               className="kid-press mt-2 min-h-[48px] px-6 rounded-2xl bg-pink-500 text-white font-display font-bold text-base shadow-[0_3px_0_#BE185D] cursor-pointer"
             >

@@ -93,10 +93,11 @@ export const KgMathsPlayground: React.FC<KgMathsPlaygroundProps> = ({ onEarnStar
       const countNow = next.length;
       soundEffects.playNote(SCALE_NOTES[(countNow - 1) % SCALE_NOTES.length]);
       audioGuide.unlock();
-      audioGuide.speak(String(countNow), 'en-IN', { id: 'kg-count', unmute: true });
+      audioGuide.speak(String(countNow), 'en-IN', { id: `kg-num-${countNow}`, unmute: true });
       if (countNow === goal) {
-        soundEffects.playFanfare();
+        soundEffects.playApplause();
         onEarnStar(2);
+        window.setTimeout(() => audioGuide.playPraise('en-IN'), 500);
       }
       return next;
     });
@@ -126,17 +127,19 @@ export const KgMathsPlayground: React.FC<KgMathsPlaygroundProps> = ({ onEarnStar
         : activeCompare.left < activeCompare.right;
     const correct = side === 'left' ? isLeftCorrect : !isLeftCorrect;
     if (correct) {
-      soundEffects.playCorrect();
+      soundEffects.playApplause();
       onEarnStar(1);
+      audioGuide.playPraise('en-IN');
       setCompareMsg(
         `Yay! ${side === 'left' ? activeCompare.left : activeCompare.right} is ${activeCompare.ask.toUpperCase()}!`,
       );
       window.setTimeout(() => {
         setCompareIdx((i) => i + 1);
         setCompareMsg(null);
-      }, 1300);
+      }, 1500);
     } else {
       soundEffects.playTryAgain();
+      audioGuide.playTryAgain('en-IN');
       setCompareMsg(`Count carefully! Which basket has ${activeCompare.ask.toUpperCase()}?`);
     }
   };
@@ -273,15 +276,17 @@ export const KgMathsPlayground: React.FC<KgMathsPlaygroundProps> = ({ onEarnStar
                   type="button"
                   onClick={() => {
                     if (s.id === huntTarget.id) {
-                      soundEffects.playCorrect();
+                      soundEffects.playSparkle();
                       onEarnStar(1);
+                      audioGuide.playPraise('en-IN');
                       setHuntMsg(`Yay! You found the ${s.name}!`);
                       window.setTimeout(() => {
                         setHuntIdx((i) => i + 1);
                         setHuntMsg(null);
-                      }, 1200);
+                      }, 1400);
                     } else {
                       soundEffects.playTryAgain();
+                      audioGuide.playTryAgain('en-IN');
                       setHuntMsg(`That is a ${s.name}! Try finding the ${huntTarget.name}.`);
                     }
                   }}

@@ -75,7 +75,7 @@ export const KgWorldShell: React.FC<KgWorldShellProps> = ({
   };
 
   const openTab = (next: KgTab, spokenGreeting?: string, nextEngMode?: EngMode) => {
-    soundEffects.playFlip();
+    soundEffects.playWhoosh();
     audioGuide.stop();
     if (next === 'english') {
       setEngInitialMode(nextEngMode || 'abc');

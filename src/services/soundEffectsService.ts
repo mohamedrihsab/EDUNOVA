@@ -169,6 +169,121 @@ class SoundEffectsEngine {
     this.playTone(1700, 0.04, 0.03, 'triangle', 0.04, 1100);
     this.playTone(1900, 0.05, 0.06, 'sine', 0.035, 1300);
   }
+
+  private playNoiseBurst(durationSec: number, delaySec = 0, filterFreq = 1200, volume = 0.09) {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    try {
+      const startAt = ctx.currentTime + delaySec;
+      const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
+      const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < sampleCount; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sampleCount * 0.35));
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(filterFreq, startAt);
+      filter.Q.setValueAtTime(1.2, startAt);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(volume, startAt);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + durationSec);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(startAt);
+      src.stop(startAt + durationSec + 0.02);
+    } catch {
+      // Ignore Web Audio errors
+    }
+  }
+
+  /** Playful bouncy cartoon boing for big buttons and Pip jumps. */
+  playBoing() {
+    this.playTone(190, 0.24, 0, 'sine', 0.095, 420);
+    this.playTone(380, 0.16, 0.08, 'triangle', 0.045, 250);
+  }
+
+  /** Magical shimmering fairy sparkle for stars, stickers, and color magic. */
+  playSparkle() {
+    const notes = [880, 1046.5, 1318.5, 1568, 2093];
+    notes.forEach((n, idx) => {
+      this.playTone(n, 0.22, idx * 0.045, 'sine', 0.045);
+    });
+  }
+
+  /** Gentle soft breeze whoosh when moving between worlds or tabs. */
+  playWhoosh() {
+    this.playNoiseBurst(0.18, 0, 900, 0.045);
+    this.playTone(320, 0.16, 0, 'sine', 0.03, 560);
+  }
+
+  /** Cute cheerful bouncing giggle chime! */
+  playGiggle() {
+    this.playTone(587.33, 0.09, 0, 'triangle', 0.075, 740);
+    this.playTone(659.25, 0.09, 0.11, 'triangle', 0.075, 840);
+    this.playTone(783.99, 0.14, 0.22, 'sine', 0.08, 1046);
+  }
+
+  /** Crisp friendly hand clap! */
+  playClap() {
+    this.playNoiseBurst(0.09, 0, 1450, 0.12);
+    this.playNoiseBurst(0.07, 0.014, 2100, 0.07);
+  }
+
+  /** Happy mini-round of applause when completing a goal or rhyme! */
+  playApplause() {
+    for (let i = 0; i < 6; i++) {
+      this.playNoiseBurst(0.08, i * 0.085, 1200 + (i % 3) * 450, 0.085);
+    }
+    this.playSparkle();
+  }
+
+  /** Expressive cartoon animal sound effects synthesized right on tap! */
+  playAnimalSound(animalId: string) {
+    switch (animalId) {
+      case 'lion':
+        this.playTone(135, 0.38, 0, 'sawtooth', 0.055, 85);
+        this.playNoiseBurst(0.32, 0.03, 360, 0.05);
+        break;
+      case 'cow':
+        this.playTone(165, 0.48, 0, 'triangle', 0.08, 140);
+        this.playTone(330, 0.36, 0.04, 'sine', 0.025, 290);
+        break;
+      case 'duck':
+        this.playTone(620, 0.12, 0, 'sawtooth', 0.045, 420);
+        this.playTone(640, 0.12, 0.17, 'sawtooth', 0.045, 430);
+        break;
+      case 'cat':
+        this.playTone(540, 0.18, 0, 'sine', 0.07, 790);
+        this.playTone(790, 0.24, 0.17, 'sine', 0.065, 510);
+        break;
+      case 'dog':
+        this.playTone(360, 0.09, 0, 'triangle', 0.085, 210);
+        this.playTone(390, 0.1, 0.14, 'triangle', 0.085, 220);
+        break;
+      case 'frog':
+        this.playTone(230, 0.1, 0, 'square', 0.035, 360);
+        this.playTone(260, 0.12, 0.14, 'square', 0.035, 390);
+        break;
+      case 'sheep':
+        this.playTone(310, 0.16, 0, 'sawtooth', 0.03, 295);
+        this.playTone(315, 0.16, 0.16, 'sawtooth', 0.03, 290);
+        break;
+      case 'rooster':
+        this.playTone(580, 0.11, 0, 'triangle', 0.065, 720);
+        this.playTone(740, 0.1, 0.12, 'triangle', 0.065, 620);
+        this.playTone(660, 0.26, 0.24, 'triangle', 0.07, 880);
+        break;
+      default:
+        this.playBoing();
+    }
+  }
 }
 
 export const soundEffects = new SoundEffectsEngine();

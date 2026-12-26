@@ -35,7 +35,8 @@ export const PipMascot: React.FC<PipMascotProps> = ({
         : 'h-16 w-16 sm:h-20 sm:w-20';
 
   const handlePress = () => {
-    soundEffects.playWave();
+    if (Math.random() > 0.5) soundEffects.playGiggle();
+    else soundEffects.playWave();
     setWaving(true);
     window.setTimeout(() => setWaving(false), 650);
     if (onTap) {

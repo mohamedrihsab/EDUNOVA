@@ -52,18 +52,18 @@ export const KgMalayalamCorner: React.FC<KgMalayalamCornerProps> = ({ onEarnStar
 
   const handleSpotGuess = (id: string) => {
     if (id === targetWord.id) {
-      soundEffects.playCorrect();
+      soundEffects.playApplause();
       onEarnStar(1);
       setSpotMsg(`മിടുക്കൻ! ${targetWord.label} (${targetWord.meaning})!`);
-      audioGuide.speak(`Good job! ${targetWord.meaning}!`, 'en-IN', { id: 'kg-ml-win', unmute: true });
+      audioGuide.playPraise('ml-IN');
       window.setTimeout(() => {
         setTargetIdx((i) => (i + 1 + Math.floor(Math.random() * 4)) % KG_MALAYALAM_WORDS.length);
         setSpotMsg(null);
-      }, 1500);
+      }, 1700);
     } else {
       soundEffects.playTryAgain();
       setSpotMsg(`Try again! Find ${targetWord.label} (${targetWord.helper})`);
-      audioGuide.speak(targetWord.spoken, 'ml-IN', { id: 'kg-ml-try', unmute: true });
+      audioGuide.playTryAgain('ml-IN');
     }
   };
 
@@ -261,15 +261,17 @@ export const KgMalayalamCorner: React.FC<KgMalayalamCornerProps> = ({ onEarnStar
                   audioGuide.unlock();
                   audioGuide.speak(w.spoken, 'ml-IN', { id: `kg-ml-m-${w.id}`, unmute: true });
                   if (w.id === matchTarget.id) {
-                    soundEffects.playCorrect();
+                    soundEffects.playSparkle();
                     onEarnStar(1);
                     setMatchMsg(`ശരിയാണ്! ${w.label} means ${w.meaning}!`);
+                    window.setTimeout(() => audioGuide.playPraise('ml-IN'), 450);
                     window.setTimeout(() => {
                       setMatchIdx((i) => (i + 3 + Math.floor(Math.random() * 3)) % KG_MALAYALAM_WORDS.length);
                       setMatchMsg(null);
-                    }, 1500);
+                    }, 1800);
                   } else {
                     soundEffects.playTryAgain();
+                    window.setTimeout(() => audioGuide.playTryAgain('ml-IN'), 420);
                     setMatchMsg(`Oops, that is ${w.meaning}! Try again!`);
                   }
                 }}

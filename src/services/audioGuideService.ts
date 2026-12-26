@@ -4,6 +4,13 @@ import {
   normalizeForSpeech,
   selectPreferredIndianFemaleVoice,
 } from '../utils/speechNormalizer';
+import {
+  BUNDLED_PRAISE_EN,
+  BUNDLED_PRAISE_ML,
+  BUNDLED_TRY_AGAIN_EN,
+  BUNDLED_TRY_AGAIN_ML,
+  findBundledVoiceClip,
+} from '../data/bundledVoiceManifest';
 
 export interface AudioLanguageMeta {
   code: AudioLangCode;
@@ -223,6 +230,7 @@ class AudioGuideEngine {
   private lastLang: AudioLangCode = 'en-IN';
   private lastOptions: SpeakOptions = {};
   private voicesBound = false;
+  private clipAudio: HTMLAudioElement | null = null;
   private state: AudioGuideState;
 
   private preferredVoicesByLang: Partial<Record<AudioLangCode, string>> = {};
@@ -352,6 +360,15 @@ class AudioGuideEngine {
   }
 
   private cancelHardwareSpeech() {
+    if (this.clipAudio) {
+      try {
+        this.clipAudio.pause();
+        this.clipAudio.currentTime = 0;
+      } catch {
+        // ignore audio stop errors
+      }
+      this.clipAudio = null;
+    }
     const api = this.getSpeechApi();
     if (!api) return;
     try {
@@ -359,6 +376,95 @@ class AudioGuideEngine {
     } catch {
       // ignore cancel errors
     }
+  }
+
+  /** Play a bundled natural Indian English / Malayalam MP3 clip directly (no robotic TTS!). */
+  playBundledClip(
+    src: string,
+    lang: AudioLangCode,
+    text: string,
+    opts: { id?: string; rate?: number; token?: number } = {},
+  ): boolean {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined' || this.state.muted) {
+      return false;
+    }
+    this.cancelHardwareSpeech();
+    this.clearAllTimers();
+    const token = opts.token ?? ++this.runToken;
+    const rate = opts.rate ?? this.state.rate;
+
+    try {
+      const audio = new Audio(src);
+      audio.preload = 'auto';
+      audio.playbackRate = Math.max(0.75, Math.min(1.25, rate <= 0.86 ? 0.85 : 1));
+      if ('preservesPitch' in audio) {
+        (audio as HTMLAudioElement & { preservesPitch: boolean }).preservesPitch = true;
+      }
+      this.clipAudio = audio;
+
+      this.emit({
+        speaking: true,
+        paused: false,
+        speechStarted: true,
+        audioError: null,
+        activeText: text,
+        activeId: opts.id ?? null,
+        sentences: [text],
+        activeSentenceIndex: 0,
+        charIndex: 0,
+        lang,
+        dir: inferDirForLang(lang),
+        rate,
+        hasNativeVoice: true,
+        voiceName: lang === 'ml-IN' ? 'Built-in Malayalam HD' : 'Built-in Indian English HD',
+        fallbackMode: 'native',
+      });
+
+      audio.onended = () => {
+        if (token !== this.runToken) return;
+        this.clipAudio = null;
+        this.emit({
+          speaking: false,
+          paused: false,
+          speechStarted: false,
+          activeSentenceIndex: -1,
+          charIndex: 0,
+        });
+      };
+
+      audio.onerror = () => {
+        if (token !== this.runToken) return;
+        this.clipAudio = null;
+        this.emit({ speaking: false, paused: false, speechStarted: false });
+      };
+
+      void audio.play().catch(() => {
+        if (token !== this.runToken) return;
+        this.clipAudio = null;
+        this.emit({ speaking: false, paused: false, speechStarted: false });
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Play a cheerful random bundled praise voice clip (EN-IN or ML-IN). */
+  playPraise(lang: 'en-IN' | 'ml-IN' = 'en-IN') {
+    const pool = lang === 'ml-IN' ? BUNDLED_PRAISE_ML : BUNDLED_PRAISE_EN;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    this.playBundledClip(pick, lang, lang === 'ml-IN' ? 'മിടുക്കൻ!' : 'Yay! Super job!', {
+      id: `praise-${lang}`,
+    });
+  }
+
+  /** Play a gentle random bundled try-again encouragement clip (EN-IN or ML-IN). */
+  playTryAgain(lang: 'en-IN' | 'ml-IN' = 'en-IN') {
+    const pool = lang === 'ml-IN' ? BUNDLED_TRY_AGAIN_ML : BUNDLED_TRY_AGAIN_EN;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    this.playBundledClip(pick, lang, lang === 'ml-IN' ? 'ഒന്നുകൂടി ശ്രമിക്കൂ!' : 'Try one more time!', {
+      id: `try-${lang}`,
+    });
   }
 
   private emit(partial: Partial<AudioGuideState>) {
@@ -600,6 +706,15 @@ class AudioGuideEngine {
   pause() {
     if (!this.state.speaking || this.state.paused) return;
     this.clearAllTimers();
+    if (this.clipAudio) {
+      try {
+        this.clipAudio.pause();
+      } catch {
+        // ignore
+      }
+      this.emit({ paused: true });
+      return;
+    }
     const api = this.getSpeechApi();
     if (api) {
       try {
@@ -614,6 +729,11 @@ class AudioGuideEngine {
 
   resume() {
     if (!this.state.speaking || !this.state.paused) return;
+    if (this.clipAudio) {
+      void this.clipAudio.play().catch(() => {});
+      this.emit({ paused: false, audioError: null });
+      return;
+    }
     const api = this.getSpeechApi();
     if (this.state.fallbackMode !== 'visual_timer' && api) {
       try {
@@ -725,6 +845,15 @@ class AudioGuideEngine {
     const token = this.runToken;
     this.clearAllTimers();
     this.cancelHardwareSpeech();
+
+    // PREFER BUNDLED NATURAL INDIAN ENGLISH / MALAYALAM MP3 OVER BROWSER TTS!
+    const bundledSrc = findBundledVoiceClip(cleanRaw, opts.id);
+    if (bundledSrc) {
+      if (this.playBundledClip(bundledSrc, lang, cleanRaw, { id: opts.id, rate, token })) {
+        return;
+      }
+    }
+
     this.unlock();
 
     const support = this.computeVoiceSupport(lang);

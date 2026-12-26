@@ -228,6 +228,28 @@ export const GrownUpsDrawer: React.FC<GrownUpsDrawerProps> = ({
                 </span>
               </div>
 
+              <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-3 py-2 text-[11px] text-emerald-900 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  <strong>Built-in HD Voices Active:</strong> 160+ natural Indian English &amp; Malayalam clips play directly inside the app (no TTS needed for core words, letters, numbers &amp; praise).
+                </span>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => audioGuide.playPraise('en-IN')}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer"
+                  >
+                    Test EN
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => audioGuide.playPraise('ml-IN')}
+                    className="px-2.5 py-1 rounded-lg bg-teal-600 text-white font-bold cursor-pointer"
+                  >
+                    Test ML
+                  </button>
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"

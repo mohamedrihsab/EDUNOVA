@@ -154,7 +154,7 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
           if (!looping) {
             setPlaying(false);
             setProgress(0);
-            soundEffects.playCorrect();
+            soundEffects.playApplause();
             onCompleteRhyme?.();
           }
         }}
@@ -317,11 +317,11 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
           <button
             type="button"
             onClick={() => {
-              soundEffects.playDrum();
+              soundEffects.playClap();
               const next = claps + 1;
               setClaps(next);
               if (next % 4 === 0) {
-                soundEffects.playCorrect();
+                soundEffects.playApplause();
                 onEarnClapStar?.();
               }
             }}
