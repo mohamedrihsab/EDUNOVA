@@ -77,7 +77,20 @@ export type ActivityGameId =
   | 'daily_routine'
   | 'syllable_rhyme'
   | 'ml_word_builder'
-  | 'ar_word_joiner';
+  | 'ar_word_joiner'
+  | 'memory_pairs'
+  | 'skip_count_hop'
+  | 'listen_tap'
+  | 'balloon_pop_math'
+  | 'body_parts_tap'
+  | 'weather_dress'
+  | 'animal_sounds'
+  | 'number_trace_count'
+  | 'fruit_shop_cashier'
+  | 'opposite_pairs'
+  | 'traffic_safety'
+  | 'shape_detective'
+  | 'music_xylophone';
 
 export type ColoringTemplateId =
   | 'house'
@@ -95,7 +108,13 @@ export type ColoringTemplateId =
   | 'apple_tree'
   | 'umbrella'
   | 'cupcake'
-  | 'star_moon';
+  | 'star_moon'
+  | 'elephant'
+  | 'coconut_tree'
+  | 'peacock'
+  | 'train'
+  | 'lantern'
+  | 'clock';
 
 export interface SceneCallout {
   id: string;
@@ -427,12 +446,12 @@ const EXACT_CHAPTER_MAP: Record<
     games: ['shadow_match', 'memory_match', 'ict_explorer'],
   },
   'scert-c1-ict-u2-c5': {
-    scene: 'colours_rainbow',
+    scene: 'flower_bloom',
     palette: 'coral',
     coloring: 'flower',
     trace: 'RED BLUE',
     prompt: 'Colour the big flower petals with red, yellow, blue, and green!',
-    games: ['pattern_seq', 'shape_builder', 'ict_explorer'],
+    games: ['colour_mixing', 'shape_detective', 'ict_explorer'],
   },
   'scert-c1-ict-u2-c6': {
     scene: 'word_rain',
@@ -440,7 +459,7 @@ const EXACT_CHAPTER_MAP: Record<
     coloring: 'kite',
     trace: 'CAT SUN FUN',
     prompt: 'Draw raindrops and write one short word inside each big raindrop!',
-    games: ['phonics_en', 'order_sequence', 'memory_match'],
+    games: ['phonics_en', 'opposite_pairs', 'memory_match'],
   },
   'scert-c1-ict-u3-c1': {
     scene: 'ten_frame',
@@ -448,7 +467,7 @@ const EXACT_CHAPTER_MAP: Record<
     coloring: 'balloon',
     trace: '• • • • •',
     prompt: 'Draw groups of glowing dots and count how many dots you see in each box.',
-    games: ['count_tenframe', 'balance_compare', 'chart_bars'],
+    games: ['number_trace_count', 'count_tenframe', 'chart_bars'],
     mathMode: 'count',
     targetCount: 6,
   },
@@ -458,7 +477,7 @@ const EXACT_CHAPTER_MAP: Record<
     coloring: 'mango',
     trace: '4 + 3 = 7',
     prompt: 'Draw 4 yellow mangoes and 3 green apples together in one basket.',
-    games: ['count_tenframe', 'balance_compare', 'sort_baskets'],
+    games: ['fruit_shop_cashier', 'balloon_pop_math', 'sort_baskets'],
     mathMode: 'add',
     targetCount: 7,
   },
@@ -468,7 +487,7 @@ const EXACT_CHAPTER_MAP: Record<
     coloring: 'balloon',
     trace: '7 − 2 = 5',
     prompt: 'Draw 7 balloons, cross out 2 that flew away, and count how many remain!',
-    games: ['count_tenframe', 'balance_compare', 'order_sequence'],
+    games: ['balloon_pop_math', 'count_tenframe', 'order_sequence'],
     mathMode: 'subtract',
     targetCount: 7,
   },
@@ -478,17 +497,17 @@ const EXACT_CHAPTER_MAP: Record<
     coloring: 'flower',
     trace: '6 + __ = 10',
     prompt: 'Fill in a 10-box grid with 6 stars and draw 4 more circles to reach 10!',
-    games: ['count_tenframe', 'balance_compare', 'pattern_seq'],
+    games: ['count_tenframe', 'skip_count_hop', 'pattern_seq'],
     mathMode: 'make10',
     targetCount: 10,
   },
   'scert-c1-ict-u3-c5': {
-    scene: 'shadow_forest',
+    scene: 'sparkler_night',
     palette: 'indigo',
     coloring: 'butterfly',
     trace: 'SHADOW?',
     prompt: 'Draw your hand outline or a butterfly silhouette and colour it dark indigo.',
-    games: ['shadow_match', 'shape_builder', 'memory_match'],
+    games: ['shadow_match', 'number_trace_count', 'music_xylophone'],
   },
 
   // ── ENGLISH (12) ──
@@ -501,12 +520,12 @@ const EXACT_CHAPTER_MAP: Record<
     games: ['phonics_en', 'sort_baskets', 'shadow_match'],
   },
   'scert-c1-eng-vol2-u1-c2': {
-    scene: 'vehicle_bus',
+    scene: 'walk_trail',
     palette: 'sky',
     coloring: 'balloon',
     trace: 'STOP GO',
     prompt: 'Draw a bright red, yellow, and green traffic signal beside the road.',
-    games: ['left_right_path', 'phonics_en', 'pattern_seq'],
+    games: ['traffic_safety', 'left_right_path', 'phonics_en'],
   },
   'scert-c1-eng-vol2-u2-c1': {
     scene: 'jungle_ride',
@@ -514,15 +533,15 @@ const EXACT_CHAPTER_MAP: Record<
     coloring: 'flower',
     trace: 'TREE LEAF',
     prompt: 'Draw a big green leafy tree with a friendly bird perched on a branch.',
-    games: ['phonics_en', 'sort_baskets', 'shadow_match'],
+    games: ['animal_sounds', 'phonics_en', 'sort_baskets'],
   },
   'scert-c1-eng-vol2-u2-c2': {
-    scene: 'jungle_ride',
+    scene: 'gazelle_meadow',
     palette: 'meadow',
     coloring: 'butterfly',
     trace: 'LION DEER',
     prompt: 'Draw a sunny forest path with tall grass, a flower, and a hopping bunny.',
-    games: ['shadow_match', 'sort_baskets', 'memory_match'],
+    games: ['animal_sounds', 'opposite_pairs', 'memory_match'],
   },
   'scert-c1-eng-vol2-u3-c1': {
     scene: 'cat_play',
@@ -991,7 +1010,7 @@ function buildSortSpec(ch: CanonicalChapter, scene: ChapterSceneKey): SortGroupS
         { id: 'ball', label: 'Circle', subLabel: 'വൃത്തം', group: 'a', icon: '●', color: '#0EA5E9' },
         { id: 'tri', label: 'Triangle', subLabel: 'ത്രികോണം', group: 'b', icon: '▲', color: '#6366F1' },
         { id: 'oval', label: 'Oval Egg', subLabel: 'മുട്ട', group: 'a', icon: '⬭', color: '#06B6D4' },
-        { id: 'sq', label: 'Square', subLabel: 'ചതുരം', group: 'b', icon: '■', color: '#8B5CF6' },
+        { id: 'sq', label: 'Square', subLabel: 'സമചതുരം', group: 'b', icon: '■', color: '#8B5CF6' },
         { id: 'coin', label: 'Coin ₹5', subLabel: 'നാണയം', group: 'a', icon: '◉', color: '#F59E0B' },
         { id: 'rect', label: 'Door', subLabel: 'വാതിൽ', group: 'b', icon: '▬', color: '#EC4899' },
       ],
@@ -1243,14 +1262,16 @@ export function getChapterVisualBlueprint(chapter: CanonicalChapter): ChapterVis
 
   const enrichedGames: ActivityGameId[] = [...resolved.games];
   const bonusPool: Record<Class1SubjectCode, ActivityGameId[]> = {
-    'c1-math': ['addition_story', 'abacus_tens', 'daily_routine', 'balance_compare'],
-    'c1-english': ['syllable_rhyme', 'daily_routine', 'colour_mixing', 'memory_match'],
-    'c1-malayalam': ['ml_word_builder', 'colour_mixing', 'order_sequence', 'memory_match'],
-    'c1-arabic': ['ar_word_joiner', 'order_sequence', 'colour_mixing', 'memory_match'],
-    'c1-ict': ['colour_mixing', 'addition_story', 'abacus_tens', 'shape_builder'],
+    'c1-math': ['balloon_pop_math', 'fruit_shop_cashier', 'shape_detective', 'number_trace_count', 'addition_story', 'abacus_tens', 'skip_count_hop'],
+    'c1-english': ['weather_dress', 'animal_sounds', 'opposite_pairs', 'body_parts_tap', 'syllable_rhyme', 'traffic_safety', 'music_xylophone'],
+    'c1-malayalam': ['ml_word_builder', 'animal_sounds', 'body_parts_tap', 'weather_dress', 'music_xylophone', 'colour_mixing', 'memory_pairs'],
+    'c1-arabic': ['ar_word_joiner', 'body_parts_tap', 'opposite_pairs', 'weather_dress', 'number_trace_count', 'colour_mixing', 'memory_pairs'],
+    'c1-ict': ['number_trace_count', 'shape_detective', 'traffic_safety', 'music_xylophone', 'colour_mixing', 'balloon_pop_math', 'listen_tap'],
   };
-  for (const bg of bonusPool[chapter.subjectId]) {
-    if (enrichedGames.length >= 4) break;
+  const pool = bonusPool[chapter.subjectId];
+  const seed = chapter.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  for (let i = 0; i < pool.length && enrichedGames.length < 5; i++) {
+    const bg = pool[(seed + i) % pool.length];
     if (!enrichedGames.includes(bg)) enrichedGames.push(bg);
   }
 

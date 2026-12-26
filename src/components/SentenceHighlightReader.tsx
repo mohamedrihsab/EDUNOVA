@@ -65,14 +65,15 @@ export const SentenceHighlightReader: React.FC<SentenceHighlightReaderProps> = (
               key={`${audioId}-${idx}`}
               type="button"
               onClick={() => {
-                if (state.muted) audioGuide.setMuted(false);
-                if (isOwner && state.sentences.length === sentences.length) {
+                audioGuide.unlock();
+                if (isOwner && state.lang === lang && state.sentences.length === sentences.length && !state.muted) {
                   audioGuide.jumpToSentence(idx);
                 } else {
                   audioGuide.speak(text, lang, {
                     id: audioId,
                     dir: effectiveDir,
                     startSentenceIndex: idx,
+                    unmute: true,
                   });
                 }
               }}

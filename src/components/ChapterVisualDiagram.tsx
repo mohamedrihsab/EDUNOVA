@@ -21,7 +21,7 @@ const WaterCycleDiagram: React.FC<{ onSpeak?: (t: string) => void }> = ({ onSpea
   };
   return (
     <div className="space-y-2.5">
-      <svg viewBox="0 0 420 175" className="w-full h-40 rounded-xl bg-sky-50 dark:bg-slate-900 border border-sky-200 dark:border-slate-700">
+      <svg viewBox="0 0 420 175" className="w-full h-40 rounded-xl bg-sky-50 dark:bg-slate-900 border border-sky-200 dark:border-slate-700" role="img" aria-label="Interactive water cycle diagram">
         <circle cx="52" cy="40" r="22" fill="#F59E0B" />
         {/* Cloud */}
         <g onClick={() => pick('condensation')} className="cursor-pointer">
@@ -69,7 +69,7 @@ const PlantDiagram: React.FC<{ onSpeak?: (t: string) => void }> = ({ onSpeak }) 
   };
   return (
     <div className="space-y-2.5">
-      <svg viewBox="0 0 360 170" className="w-full h-40 rounded-xl bg-emerald-50/70 dark:bg-slate-900 border border-emerald-200 dark:border-slate-700">
+      <svg viewBox="0 0 360 170" className="w-full h-40 rounded-xl bg-emerald-50/70 dark:bg-slate-900 border border-emerald-200 dark:border-slate-700" role="img" aria-label="Interactive plant parts diagram">
         <rect x="0" y="128" width="360" height="42" fill="#92400E" opacity="0.25" />
         {/* Stem */}
         <rect x="175" y="54" width="10" height="76" rx="4" fill={part === 'stem' ? '#047857' : '#10B981'} className="cursor-pointer" onClick={() => pick('stem')} />
@@ -121,7 +121,7 @@ const CircuitDiagram: React.FC<{ onSpeak?: (t: string) => void }> = ({ onSpeak }
           Switch: {closed ? 'ON (Closed)' : 'OFF (Open)'}
         </button>
       </div>
-      <svg viewBox="0 0 380 140" className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800">
+      <svg viewBox="0 0 380 140" className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800" role="img" aria-label="Interactive electric circuit diagram">
         <rect x="44" y="42" width="44" height="54" rx="6" fill="#1E293B" stroke="#38BDF8" strokeWidth="2" />
         <text x="66" y="73" textAnchor="middle" fontSize="11" fontWeight="bold" fill="#F8FAFC">+ 1.5V -</text>
         <path d="M88 52 H180" stroke={closed ? '#22C55E' : '#64748B'} strokeWidth="4" />
@@ -159,7 +159,7 @@ const SolarOrCompassDiagram: React.FC<{ mode: 'solar' | 'compass'; onSpeak?: (t:
   if (mode === 'solar') {
     return (
       <div className="space-y-2.5">
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {planets.map((p, idx) => (
             <button
               key={p.name}

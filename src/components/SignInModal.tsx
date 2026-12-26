@@ -66,6 +66,15 @@ export const SignInModal: React.FC<SignInModalProps> = ({
     });
   }, [open, required]);
 
+  useEffect(() => {
+    if (!open || required) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, required, onClose]);
+
   if (!open && !required) return null;
 
   const isStaffSetupNeeded =
@@ -140,7 +149,7 @@ export const SignInModal: React.FC<SignInModalProps> = ({
   };
 
   const card = (
-    <div className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] shadow-2xl overflow-hidden animate-fade-up">
+    <div className="w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] shadow-2xl animate-modal-pop">
       {/* Header */}
       <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-2.5">
@@ -149,12 +158,16 @@ export const SignInModal: React.FC<SignInModalProps> = ({
           </div>
           <div>
             <h2 id="signin-modal-title" className="text-base font-bold text-slate-900 dark:text-slate-100">
-              {required ? 'Sign In to EduNova AI' : 'Account & Access Control'}
+              {tab === 'staff'
+                ? 'Parent, Teacher & Admin Sign In'
+                : required
+                  ? 'Welcome to EduNova AI'
+                  : 'Your Account'}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {required
-                ? 'Protected workspace — authenticate to access your role and class data'
-                : 'Verified server-side role session'}
+              {tab === 'staff'
+                ? 'Sign in to view progress, assign tasks, or manage classes.'
+                : 'Sign in to continue your lessons and stickers.'}
             </p>
           </div>
         </div>
@@ -198,37 +211,38 @@ export const SignInModal: React.FC<SignInModalProps> = ({
       {/* Tabs (shown only when signed out) */}
       {!authUser && (
         <>
-          <div className="grid grid-cols-3 gap-1 p-2 bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800">
-            {[
-              { id: 'signin', label: 'Student Login', icon: LogIn },
-              { id: 'signup', label: 'New Student', icon: UserPlus },
-              { id: 'staff', label: 'Staff / Admin', icon: KeyRound },
-            ].map((t) => {
-              const Icon = t.icon;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => {
-                    setTab(t.id as typeof tab);
-                    setError(null);
-                  }}
-                  className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                    tab === t.id
-                      ? 'bg-white dark:bg-[#151C30] text-indigo-700 dark:text-indigo-300 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {t.label}
-                </button>
-              );
-            })}
-          </div>
+          {tab !== 'staff' && (
+            <div className="grid grid-cols-2 gap-1 p-2 bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800">
+              {[
+                { id: 'signin', label: 'Student Sign In', icon: LogIn },
+                { id: 'signup', label: 'New Student', icon: UserPlus },
+              ].map((t) => {
+                const Icon = t.icon;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => {
+                      setTab(t.id as typeof tab);
+                      setError(null);
+                    }}
+                    className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      tab === t.id
+                        ? 'bg-white dark:bg-[#151C30] text-indigo-700 dark:text-indigo-300 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <div className="p-5 space-y-4">
         {error && (
-          <div className="flex items-start gap-2 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200">
+          <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
@@ -237,10 +251,11 @@ export const SignInModal: React.FC<SignInModalProps> = ({
         {tab === 'signin' && (
           <form onSubmit={handleEmailSignIn} className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="signin-email" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Email Address
               </label>
               <input
+                id="signin-email"
                 type="email"
                 required
                 autoComplete="email"
@@ -251,10 +266,11 @@ export const SignInModal: React.FC<SignInModalProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="signin-password" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Password
               </label>
               <input
+                id="signin-password"
                 type="password"
                 required
                 minLength={8}
@@ -268,13 +284,13 @@ export const SignInModal: React.FC<SignInModalProps> = ({
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+              className="btn-tactile w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
             >
-              {busy ? 'Verifying Session...' : 'Sign In'}
+              {busy ? 'Signing In...' : 'Sign In'}
             </button>
             <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-              <span>Verified directly with Appwrite Account and locked to your assigned Class.</span>
+              <span>Your progress and stickers stay saved to your class.</span>
             </div>
           </form>
         )}
@@ -283,11 +299,13 @@ export const SignInModal: React.FC<SignInModalProps> = ({
           <form onSubmit={handleSignUp} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="signup-name" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Student Full Name
                 </label>
                 <input
+                  id="signup-name"
                   type="text"
+                  dir="auto"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -296,10 +314,11 @@ export const SignInModal: React.FC<SignInModalProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="signup-grade" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Class / Grade
                 </label>
                 <select
+                  id="signup-grade"
                   value={grade}
                   onChange={(e) => setGrade(Number(e.target.value))}
                   className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
@@ -314,10 +333,11 @@ export const SignInModal: React.FC<SignInModalProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="signup-board" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Curriculum Board
                 </label>
                 <select
+                  id="signup-board"
                   value={board}
                   onChange={(e) => setBoard(e.target.value)}
                   className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
@@ -327,10 +347,11 @@ export const SignInModal: React.FC<SignInModalProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="signup-medium" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Medium
                 </label>
                 <select
+                  id="signup-medium"
                   value={medium}
                   onChange={(e) => setMedium(e.target.value)}
                   className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
@@ -344,10 +365,11 @@ export const SignInModal: React.FC<SignInModalProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="signup-email" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Email
                 </label>
                 <input
+                  id="signup-email"
                   type="email"
                   required
                   autoComplete="email"
@@ -358,10 +380,11 @@ export const SignInModal: React.FC<SignInModalProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="signup-password" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Password (min 8)
                 </label>
                 <input
+                  id="signup-password"
                   type="password"
                   required
                   minLength={8}
@@ -377,28 +400,39 @@ export const SignInModal: React.FC<SignInModalProps> = ({
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+              className="btn-tactile w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
             >
               {busy ? 'Creating Account...' : 'Create Student Account'}
             </button>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Self-registration always creates a least-privilege Student account locked to your selected Class and Board.
+              Creates a student account for your selected class and board.
             </p>
           </form>
         )}
 
         {tab === 'staff' && (
           <form onSubmit={handleStaffAuth} className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setTab('signin');
+                setError(null);
+              }}
+              className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+            >
+              ← Back to student sign in
+            </button>
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Staff role">
               <button
                 type="button"
+                aria-pressed={staffRole === 'super_admin'}
                 onClick={() => {
                   setStaffRole('super_admin');
                   setError(null);
                   setStaffPassword('');
                   setStaffConfirm('');
                 }}
-                className={`py-2 px-3 rounded-xl border text-xs font-semibold cursor-pointer ${
+                className={`min-h-[40px] py-2 px-3 rounded-xl border text-xs font-semibold cursor-pointer ${
                   staffRole === 'super_admin'
                     ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
@@ -408,13 +442,14 @@ export const SignInModal: React.FC<SignInModalProps> = ({
               </button>
               <button
                 type="button"
+                aria-pressed={staffRole === 'supervisor'}
                 onClick={() => {
                   setStaffRole('supervisor');
                   setError(null);
                   setStaffPassword('');
                   setStaffConfirm('');
                 }}
-                className={`py-2 px-3 rounded-xl border text-xs font-semibold cursor-pointer ${
+                className={`min-h-[40px] py-2 px-3 rounded-xl border text-xs font-semibold cursor-pointer ${
                   staffRole === 'supervisor'
                     ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
@@ -431,12 +466,13 @@ export const SignInModal: React.FC<SignInModalProps> = ({
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="staff-password" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 {isStaffSetupNeeded
                   ? `Set ${staffRole === 'super_admin' ? 'Admin' : 'Supervisor'} Password`
                   : `${staffRole === 'super_admin' ? 'Admin' : 'Supervisor'} Password`}
               </label>
               <input
+                id="staff-password"
                 type="password"
                 required
                 minLength={isStaffSetupNeeded ? 8 : 1}
@@ -450,10 +486,11 @@ export const SignInModal: React.FC<SignInModalProps> = ({
 
             {isStaffSetupNeeded && (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="staff-confirm" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Confirm Password
                 </label>
                 <input
+                  id="staff-confirm"
                   type="password"
                   required
                   minLength={8}
@@ -469,7 +506,7 @@ export const SignInModal: React.FC<SignInModalProps> = ({
             <button
               type="submit"
               disabled={busy}
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+              className="btn-tactile w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
             >
               <Lock className="h-4 w-4" />
               {busy
@@ -485,6 +522,22 @@ export const SignInModal: React.FC<SignInModalProps> = ({
             </form>
           )}
           </div>
+
+          {tab !== 'staff' && (
+            <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 text-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('staff');
+                  setError(null);
+                }}
+                className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer"
+              >
+                <KeyRound className="h-3 w-3" />
+                Parent, teacher, or admin sign in
+              </button>
+            </div>
+          )}
         </>
       )}
     </div>
@@ -492,13 +545,13 @@ export const SignInModal: React.FC<SignInModalProps> = ({
 
   if (required) {
     return (
-      <div className="min-h-screen bg-[#F7F9FC] dark:bg-[#0B1020] flex flex-col items-center justify-center p-4">
+      <div className="min-h-dvh bg-[#F7F9FC] dark:bg-[#0B1020] flex flex-col items-center justify-center p-4 py-8 overflow-y-auto">
         <div className="mb-5 text-center space-y-1">
           <div className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
             EduNova AI
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Role-protected learning platform · Classes 1, 2, 3 &amp; 6
+            Interactive learning for Classes 1, 2, 3 &amp; 6
           </p>
         </div>
         {card}
@@ -508,7 +561,7 @@ export const SignInModal: React.FC<SignInModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="signin-modal-title"

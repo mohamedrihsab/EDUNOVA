@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   CheckCircle2,
@@ -11,6 +11,8 @@ import {
   VolumeX,
   BookOpenCheck,
   BookOpen,
+  ChevronDown,
+  ChevronUp,
   Monitor,
   Calculator,
   Globe,
@@ -29,7 +31,11 @@ import {
 import type { ChapterProgressRecord, Class1LockConfig } from '../../../api/_lib/class1ProgressStore';
 import { fetchClass1Progress } from '../../services/class1Api';
 import { audioGuide, type AudioGuideState } from '../../services/audioGuideService';
-import { loadStudentRewards } from '../../services/class1RewardsStore';
+import {
+  CLASS1_STICKERS,
+  getNextStickerHint,
+  loadStudentRewards,
+} from '../../services/class1RewardsStore';
 import { getChapterVisualBlueprint } from '../../data/class1Visuals';
 import { ChapterSceneIllustration } from './ChapterSceneIllustration';
 import { Class1ChapterPlayer } from './Class1ChapterPlayer';
@@ -40,7 +46,10 @@ interface Class1JourneyViewProps {
   studentId: string;
   studentName: string;
   isStaff?: boolean;
+  externalRewardsTick?: number;
+  onSummaryChange?: (summary: { totalStars: number; masteredCount: number }) => void;
   onOpen3DScene: (sceneId: LabSceneType) => void;
+  onOpenInClassroom?: (chapterId: string) => void;
 }
 
 const SUBJECT_ICONS: Record<Class1SubjectCode, typeof Calculator> = {
@@ -99,7 +108,10 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
   studentId,
   studentName,
   isStaff = false,
+  externalRewardsTick = 0,
+  onSummaryChange,
   onOpen3DScene,
+  onOpenInClassroom,
 }) => {
   const [selectedSubject, setSelectedSubject] = useState<Class1SubjectCode>('c1-math');
   const [progressList, setProgressList] = useState<ChapterProgressRecord[]>([]);
@@ -115,6 +127,9 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
   const [lockedNotice, setLockedNotice] = useState<string | null>(null);
   const [stickerDrawerOpen, setStickerDrawerOpen] = useState(false);
+  const [rewardsTick, setRewardsTick] = useState(0);
+  const didSyncDefaultSubjectRef = useRef<string | null>(null);
+  const [expandedUnitIds, setExpandedUnitIds] = useState<Set<string>>(() => new Set());
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'ready' | 'mastered'>('all');
   const [audioState, setAudioState] = useState<AudioGuideState>(() => audioGuide.getState());
@@ -149,7 +164,15 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
 
   const totalStars = progressList.reduce((s, p) => s + p.stars, 0);
   const masteredTotal = progressList.filter((p) => p.mastered).length;
-  const rewards = loadStudentRewards(studentId);
+  const rewards = useMemo(
+    () => loadStudentRewards(studentId),
+    [studentId, rewardsTick, externalRewardsTick],
+  );
+  const nextSticker = useMemo(() => getNextStickerHint(rewards), [rewards]);
+
+  useEffect(() => {
+    onSummaryChange?.({ totalStars, masteredCount: masteredTotal });
+  }, [onSummaryChange, totalStars, masteredTotal]);
 
   const recommendedChapter = useMemo(() => {
     const firstInProgress = CLASS1_CHAPTERS.find((c) => {
@@ -161,11 +184,55 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
     return firstUnmastered || CLASS1_CHAPTERS[0];
   }, [progressByChapter]);
 
+  useEffect(() => {
+    if (loading) return;
+    if (didSyncDefaultSubjectRef.current === studentId) return;
+    didSyncDefaultSubjectRef.current = studentId;
+    if (recommendedChapter?.subjectId) {
+      setSelectedSubject(recommendedChapter.subjectId);
+    }
+  }, [loading, studentId, recommendedChapter]);
+
   const activeSubjectMeta = CLASS1_SUBJECTS.find((s) => s.id === selectedSubject) || CLASS1_SUBJECTS[0];
   const subjectUnits = useMemo(
     () => CLASS1_UNITS.filter((u) => u.subjectId === selectedSubject),
     [selectedSubject],
   );
+
+  // Default expand only the active/first-unmastered unit per subject to avoid a 101-chapter scroll wall
+  useEffect(() => {
+    if (subjectUnits.length === 0) return;
+    const recUnit = subjectUnits.find((u) =>
+      getClass1ChaptersForUnit(u.id).some((c) => c.id === recommendedChapter?.id),
+    );
+    const firstOpenUnit = subjectUnits.find((u) =>
+      getClass1ChaptersForUnit(u.id).some((c) => !progressByChapter.get(c.id)?.mastered),
+    );
+    const targetUnit = recUnit || firstOpenUnit || subjectUnits[0];
+    setExpandedUnitIds(new Set([targetUnit.id]));
+    // Re-pick default only when switching subjects or finishing initial progress load
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSubject, loading]);
+
+  const toggleUnit = (unitId: string) => {
+    setExpandedUnitIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(unitId)) next.delete(unitId);
+      else next.add(unitId);
+      return next;
+    });
+  };
+
+  const allUnitsExpanded =
+    subjectUnits.length > 0 && subjectUnits.every((u) => expandedUnitIds.has(u.id));
+
+  const toggleAllUnits = () => {
+    if (allUnitsExpanded) {
+      setExpandedUnitIds(new Set());
+    } else {
+      setExpandedUnitIds(new Set(subjectUnits.map((u) => u.id)));
+    }
+  };
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const isGlobalSearching = normalizedQuery.length > 0;
@@ -199,16 +266,24 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
           masteryPassPercent={lockConfig.masteryPassPercent}
           onProgressUpdated={() => loadProgress()}
           onOpen3DScene={onOpen3DScene}
-          onBackToTrail={() => setActiveChapterId(null)}
+          onBackToTrail={() => {
+            setActiveChapterId(null);
+            setRewardsTick((t) => t + 1);
+          }}
           onOpenChapter={(nextId) => {
             setActiveChapterId(nextId);
             loadProgress();
+            setRewardsTick((t) => t + 1);
           }}
           onOpenStickerBook={() => setStickerDrawerOpen(true)}
+          onOpenInClassroom={onOpenInClassroom}
         />
         <Class1StickerAndAwardsDrawer
           open={stickerDrawerOpen}
-          onClose={() => setStickerDrawerOpen(false)}
+          onClose={() => {
+            setStickerDrawerOpen(false);
+            setRewardsTick((t) => t + 1);
+          }}
           studentId={studentId}
           studentName={studentName}
           totalStars={totalStars}
@@ -219,85 +294,66 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
   }
 
   return (
-    <div className="space-y-6 animate-fade-up max-w-6xl mx-auto">
-      {/* Friendly Hero Greeting */}
-      <div className="rounded-2xl border border-indigo-200 dark:border-indigo-900/60 bg-white dark:bg-[#151C30] p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1.5 min-w-0">
-          <div className="text-xs font-semibold text-indigo-700 dark:text-indigo-400">
-            SCERT Kerala · Class 1 Guided Learning Journey
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white leading-tight">
-            Hello, {studentName}! Ready to learn?
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            {lockConfig.unitLocksEnabled
-              ? `Pick a subject below. Finish all 5 steps in each chapter (score ${lockConfig.masteryPassPercent}% on the quiz) to unlock the next adventure.`
-              : `Pick any subject, unit, and chapter below to start learning. Complete the 5 steps and score ${lockConfig.masteryPassPercent}% on the quiz to earn stars.`}
+    <div className="space-y-5 animate-fade-up max-w-6xl mx-auto">
+      {/* Compact Top Greeting & Quiet Controls Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            SCERT Kerala · Class 1
           </p>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white leading-tight text-balance">
+            Hello, {studentName}!
+          </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setStickerDrawerOpen(true)}
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-lg border border-amber-400 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 hover:bg-amber-100"
-            >
-              <Award className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-              Sticker Book &amp; Art
-            </button>
-            <span className="inline-flex items-center gap-1 min-h-[38px] px-3 py-1.5 rounded-lg border border-orange-300 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/40 text-xs font-bold text-orange-800 dark:text-orange-300 font-mono-num whitespace-nowrap shrink-0">
-              <Flame className="h-3.5 w-3.5 text-orange-500" />
-              {rewards.streakDays}d
-            </span>
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4 shrink-0">
+          <div className="flex items-center gap-4 text-xs">
+            <div className="inline-flex items-center gap-1.5 font-mono-num font-bold text-amber-700 dark:text-amber-400" title="Stars earned">
+              <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
+              <span>{totalStars}</span>
+            </div>
+            <div className="inline-flex items-center gap-1 font-mono-num font-semibold text-emerald-700 dark:text-emerald-400" title="Chapters mastered">
+              <CheckCircle2 className="h-4 w-4" />
+              <span>{masteredTotal}/101</span>
+            </div>
+            <div className="inline-flex items-center gap-1 font-mono-num font-semibold text-orange-700 dark:text-orange-400" title="Daily streak">
+              <Flame className="h-4 w-4 text-orange-500" />
+              <span>{rewards.streakDays}d</span>
+            </div>
+          </div>
+          <div className="hidden sm:block h-5 w-px bg-slate-200 dark:bg-slate-800" />
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => audioGuide.toggleAutoRead()}
               aria-pressed={audioState.autoRead}
-              className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
                 audioState.autoRead
-                  ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200'
-                  : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300'
+                  ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
+                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
               }`}
             >
               <BookOpenCheck className="h-3.5 w-3.5" />
-              Auto-Read {audioState.autoRead ? 'On' : 'Off'}
+              <span className="hidden sm:inline">Auto-Read</span> {audioState.autoRead ? 'On' : 'Off'}
             </button>
             <button
               type="button"
               onClick={() => audioGuide.toggleMuted()}
               aria-pressed={audioState.muted}
               aria-label={audioState.muted ? 'Unmute audio guide' : 'Mute audio guide'}
-              className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-lg border cursor-pointer shrink-0 ${
+              className={`inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-lg border cursor-pointer shrink-0 transition-colors ${
                 audioState.muted
-                  ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
-                  : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-200'
+                  ? 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300'
+                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
               }`}
             >
               {audioState.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             </button>
           </div>
-          <div className="hidden sm:block h-9 w-px bg-slate-200 dark:bg-slate-800" />
-          <div className="flex items-center gap-5 shrink-0">
-            <div className="text-center">
-              <div className="text-2xl font-bold font-mono-num text-amber-600 dark:text-amber-400 flex items-center justify-center gap-1">
-                <Star className="h-5 w-5 fill-amber-400 text-amber-500" />
-                {totalStars}
-              </div>
-              <div className="text-[11px] text-slate-500">Stars Earned</div>
-            </div>
-            <div className="h-9 w-px bg-slate-200 dark:bg-slate-800" />
-            <div className="text-center">
-              <div className="text-2xl font-bold font-mono-num text-emerald-600 dark:text-emerald-400">
-                {masteredTotal} / 101
-              </div>
-              <div className="text-[11px] text-slate-500">Chapters Mastered</div>
-            </div>
-          </div>
         </div>
       </div>
 
-      {/* Continue Where You Left Off Spotlight */}
+      {/* Single Focused Hero: Continue Where You Left Off */}
       {recommendedChapter && (
         (() => {
           const recBp = getChapterVisualBlueprint(recommendedChapter);
@@ -307,8 +363,8 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
             ? ([1, 2, 3, 4, 5] as const).filter((n) => recPr.steps[n]).length
             : 0;
           return (
-            <div className="rounded-2xl border border-sky-200 dark:border-sky-900 bg-gradient-to-r from-sky-50 via-white to-indigo-50 dark:from-slate-900 dark:via-[#151C30] dark:to-indigo-950/40 p-4 sm:p-5 flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
-              <div className="w-full sm:w-44 shrink-0">
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4 sm:p-6 flex flex-col md:flex-row items-stretch md:items-center gap-5 shadow-xs">
+              <div className="w-full md:w-56 shrink-0 rounded-xl overflow-hidden">
                 <ChapterSceneIllustration
                   blueprint={recBp}
                   title={recommendedChapter.title}
@@ -317,32 +373,60 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
                   compact
                 />
               </div>
-              <div className="flex-1 min-w-0 space-y-1">
-                <div className="text-[11px] font-bold text-sky-700 dark:text-sky-300 uppercase tracking-wide">
-                  {recSteps > 0 ? 'Continue Where You Left Off' : 'Start Next Adventure'}
+              <div className="flex-1 min-w-0 flex flex-col justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                    {recSteps > 0 ? 'Continue Where You Left Off' : 'Start Next Adventure'}
+                  </div>
+                  <h2
+                    dir={recommendedChapter.dir}
+                    className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white leading-snug text-balance"
+                  >
+                    {recommendedChapter.title}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 tabular-nums">
+                    {recSubj?.name} · Ch {recommendedChapter.chapterNumber} · {recSteps}/5 steps done · {recBp.recommendedMiniGames.length} games &amp; drawing
+                  </p>
                 </div>
-                <div dir={recommendedChapter.dir} className="text-lg font-extrabold text-slate-900 dark:text-white truncate">
-                  {recommendedChapter.title}
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setActiveChapterId(recommendedChapter.id)}
+                    className="btn-tactile inline-flex items-center justify-center gap-2 min-h-[48px] px-7 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Play className="h-4 w-4 fill-white" />
+                    {recSteps > 0 ? 'Continue' : 'Start Now'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStickerDrawerOpen(true)}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer whitespace-nowrap"
+                  >
+                    <Award className="h-4 w-4 text-amber-500 shrink-0" />
+                    <span>
+                      Stickers <span className="font-mono-num text-slate-500 dark:text-slate-400">({rewards.unlockedStickers.length}/{CLASS1_STICKERS.length})</span>
+                    </span>
+                  </button>
                 </div>
-                <div className="text-xs text-slate-600 dark:text-slate-300">
-                  {recSubj?.name} · Ch {recommendedChapter.chapterNumber} · {recSteps}/5 steps done · {recBp.recommendedMiniGames.length} games &amp; drawing
-                </div>
+
+                {nextSticker && (
+                  <button
+                    type="button"
+                    onClick={() => setStickerDrawerOpen(true)}
+                    className="text-left text-[11px] text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer truncate max-w-full"
+                  >
+                    Next sticker: <span className="font-semibold text-slate-700 dark:text-slate-200">{nextSticker.title}</span> — {nextSticker.unlockHint}
+                  </button>
+                )}
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveChapterId(recommendedChapter.id)}
-                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Play className="h-4 w-4 fill-white" />
-                {recSteps > 0 ? 'Continue' : 'Start Now'}
-              </button>
             </div>
           );
         })()
       )}
 
-      {/* 5 True Class 1 Subjects */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+      {/* 5 Class 1 Subjects — Clean Compact Picker */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
         {CLASS1_SUBJECTS.map((subj) => {
           const Icon = SUBJECT_ICONS[subj.id];
           const active = subj.id === selectedSubject;
@@ -357,79 +441,31 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
                 setLockedNotice(null);
                 audioGuide.speak(`${subj.name}. ${subj.unitCount} units.`, 'en-IN');
               }}
-              className={`min-h-[112px] text-left rounded-2xl border p-4 transition-colors cursor-pointer flex flex-col justify-between gap-2 ${
+              className={`min-h-[84px] text-left rounded-xl border p-3.5 transition-colors cursor-pointer flex items-center justify-between gap-2.5 ${
                 active
                   ? 'border-indigo-600 bg-indigo-600 text-white'
                   : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] text-slate-900 dark:text-slate-100 hover:border-indigo-400'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Icon className={`h-5 w-5 shrink-0 ${active ? 'text-white' : subj.accentTextClass}`} />
-                  <span className={`text-[11px] font-mono-num font-semibold ${active ? 'text-indigo-100' : 'text-slate-500'}`}>
-                    {subjDone}/{subj.chapterCount}
-                  </span>
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-1.5">
+                  <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : subj.accentTextClass}`} />
+                  <span className="text-sm font-bold leading-snug truncate">{subj.name}</span>
                 </div>
-                <SubjectProgressRing done={subjDone} total={subj.chapterCount} active={active} />
-              </div>
-              <div>
-                <div className="text-sm font-bold leading-snug">{subj.name}</div>
                 <div
                   dir={subj.dir}
-                  className={`text-xs mt-0.5 ${active ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'}`}
+                  className={`text-[11px] truncate ${active ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'}`}
                 >
-                  {subj.localName} · {subj.unitCount} units
+                  {subj.localName}
+                </div>
+                <div className={`text-[11px] font-mono-num tabular-nums ${active ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                  {subjDone}/{subj.chapterCount} done
                 </div>
               </div>
+              <SubjectProgressRing done={subjDone} total={subj.chapterCount} active={active} />
             </button>
           );
         })}
-      </div>
-
-      {/* Search & Status Filter Bar */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-3 flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search all 101 chapters (English, Malayalam, Arabic)..."
-            className="w-full min-h-[40px] pl-9 pr-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Clear search"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-        <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-0.5">
-          {(
-            [
-              ['all', 'All'],
-              ['ready', 'Ready'],
-              ['mastered', 'Mastered'],
-            ] as const
-          ).map(([id, lbl]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setStatusFilter(id)}
-              className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap ${
-                statusFilter === id
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              {lbl}
-            </button>
-          ))}
-        </div>
       </div>
 
       {errorMsg && (
@@ -438,7 +474,7 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
           <button
             type="button"
             onClick={loadProgress}
-            className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer whitespace-nowrap shrink-0"
+            className="btn-tactile px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer whitespace-nowrap shrink-0"
           >
             Retry
           </button>
@@ -461,35 +497,106 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
         </div>
       )}
 
-      {/* Unit & Chapter Trail */}
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-              {activeSubjectMeta.name} — {subjectUnits.length} Units · {activeSubjectMeta.chapterCount} Chapters
+      {/* Unit & Chapter Trail with Integrated Search/Filter */}
+      <div className="space-y-3.5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 leading-snug">
+              {activeSubjectMeta.name}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {activeSubjectMeta.bookTitles.join(' · ')}
+            <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              {subjectUnits.length} units · {activeSubjectMeta.chapterCount} chapters · {activeSubjectMeta.bookTitles.join(' · ')}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              audioGuide.speak(
-                `${activeSubjectMeta.name}. You have ${subjectUnits.length} units. Tap the first unlocked chapter to begin.`,
-                'en-IN',
-              )
-            }
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 text-xs font-semibold text-sky-800 dark:text-sky-200 cursor-pointer"
-          >
-            <Volume2 className="h-3.5 w-3.5" /> Hear Guide
-          </button>
+
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+            <div className="relative w-full sm:w-auto sm:flex-1 min-w-0 sm:min-w-[180px] md:w-60">
+              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                aria-label="Search all 101 chapters"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search chapters..."
+                className="w-full min-h-[38px] pl-8 pr-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] p-0.5">
+              {(
+                [
+                  ['all', 'All'],
+                  ['ready', 'Ready'],
+                  ['mastered', 'Mastered'],
+                ] as const
+              ).map(([id, lbl]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setStatusFilter(id)}
+                  className={`min-h-[32px] px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                    statusFilter === id
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
+            {!isGlobalSearching && subjectUnits.length > 1 && (
+              <button
+                type="button"
+                onClick={toggleAllUnits}
+                className="min-h-[38px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {allUnitsExpanded ? 'Collapse all' : 'Expand all'}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() =>
+                audioGuide.speak(
+                  `${activeSubjectMeta.name}. You have ${subjectUnits.length} units. Tap any chapter to begin.`,
+                  'en-IN',
+                )
+              }
+              aria-label={`Hear guide for ${activeSubjectMeta.name}`}
+              className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer shrink-0"
+            >
+              <Volume2 className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {isGlobalSearching ? (
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-4">
-            <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              Search results for &ldquo;{searchQuery}&rdquo; ({searchMatches.length} found)
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Search results for &ldquo;{searchQuery}&rdquo; ({searchMatches.length} found)
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setStatusFilter('all');
+                }}
+                className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+              >
+                Clear search
+              </button>
             </div>
             {searchMatches.length === 0 ? (
               <div className="py-10 text-center text-sm text-slate-500">
@@ -507,7 +614,7 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
                       key={ch.id}
                       type="button"
                       onClick={() => setActiveChapterId(ch.id)}
-                      className="text-left rounded-2xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-[#151C30] p-3 cursor-pointer hover:border-indigo-500 flex flex-col gap-2"
+                      className="text-left rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] p-3 cursor-pointer hover:border-indigo-500 flex flex-col gap-2"
                     >
                       <ChapterSceneIllustration blueprint={bp} title={ch.title} lang={ch.languageCode} dir={ch.dir} compact />
                       <div dir={ch.dir}>
@@ -526,11 +633,11 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
             )}
           </div>
         ) : loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {[1, 2, 3, 4].map((n) => (
+          <div className="space-y-3">
+            {[1, 2, 3].map((n) => (
               <div
                 key={n}
-                className="h-28 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900/50 animate-pulse"
+                className="h-16 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900/50 animate-pulse"
               />
             ))}
           </div>
@@ -545,23 +652,36 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
             const unitMastered = unitChapters.filter(
               (c) => progressByChapter.get(c.id)?.mastered,
             ).length;
+            const isExpanded = statusFilter !== 'all' || expandedUnitIds.has(unit.id);
 
             return (
               <div
                 key={unit.id}
-                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-4"
+                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] overflow-hidden"
               >
-                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-                  <div dir={unit.dir} className="space-y-0.5">
-                    <div className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-                      Unit {unit.unitNumber} · pp. {unit.pageRange} · {unit.bookTitle}
+                <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-900/40 transition-colors">
+                  <button
+                    type="button"
+                    onClick={() => toggleUnit(unit.id)}
+                    aria-expanded={isExpanded}
+                    className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer"
+                  >
+                    <span className="h-7 w-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-mono-num font-bold flex items-center justify-center shrink-0">
+                      {unit.unitNumber}
+                    </span>
+                    <div dir={unit.dir} className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+                        {unit.title}
+                      </h3>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {unit.theme || `Unit ${unit.unitNumber}`} · pp. {unit.pageRange}
+                      </div>
                     </div>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                      {unit.title}
-                    </h3>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">{unit.theme}</div>
-                  </div>
-                  <div className="flex items-center gap-2.5 shrink-0">
+                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs font-mono-num font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap tabular-nums">
+                      {unitMastered}/{unitChapters.length}
+                    </span>
                     <button
                       type="button"
                       onClick={() => {
@@ -573,111 +693,117 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
                         );
                       }}
                       aria-label={`Listen to ${unit.title}`}
-                      className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/40 text-xs font-semibold text-sky-800 dark:text-sky-200 cursor-pointer whitespace-nowrap shrink-0"
+                      className="inline-flex items-center justify-center min-h-[34px] min-w-[34px] rounded-lg text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer shrink-0"
                     >
-                      <Volume2 className="h-3.5 w-3.5" />
-                      Listen
+                      <Volume2 className="h-4 w-4" />
                     </button>
-                    <span className="text-xs font-mono-num font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                      {unitMastered}/{unitChapters.length} mastered
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => toggleUnit(unit.id)}
+                      aria-label={isExpanded ? `Collapse ${unit.title}` : `Expand ${unit.title}`}
+                      className="inline-flex items-center justify-center min-h-[34px] min-w-[34px] rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+                    >
+                      {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                    </button>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {unitChapters.map((ch) => {
-                    const pr = progressByChapter.get(ch.id);
-                    const unlocked =
-                      isStaff || !lockConfig.unitLocksEnabled || ch.subjectOrder === 1 || Boolean(pr?.unlocked);
-                    const mastered = Boolean(pr?.mastered);
-                    const stepsDone = pr
-                      ? ([1, 2, 3, 4, 5] as const).filter((n) => pr.steps[n]).length
-                      : 0;
+                {isExpanded && (
+                  <div className="border-t border-slate-100 dark:border-slate-800 p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                    {unitChapters.map((ch) => {
+                      const pr = progressByChapter.get(ch.id);
+                      const unlocked =
+                        isStaff || !lockConfig.unitLocksEnabled || ch.subjectOrder === 1 || Boolean(pr?.unlocked);
+                      const mastered = Boolean(pr?.mastered);
+                      const stepsDone = pr
+                        ? ([1, 2, 3, 4, 5] as const).filter((n) => pr.steps[n]).length
+                        : 0;
 
-                    const bp = getChapterVisualBlueprint(ch);
-                    return (
-                      <button
-                        key={ch.id}
-                        type="button"
-                        onClick={() => {
-                          if (!unlocked) {
-                            setLockedNotice(
-                              `Finish the previous chapter with ${lockConfig.masteryPassPercent}% on the quiz to unlock "${ch.title}".`,
-                            );
-                            return;
-                          }
-                          setLockedNotice(null);
-                          setActiveChapterId(ch.id);
-                        }}
-                        className={`text-left rounded-2xl border p-3 transition-colors flex flex-col justify-between gap-2.5 overflow-hidden ${
-                          mastered
-                            ? 'border-emerald-400 dark:border-emerald-700 bg-emerald-50/50 dark:bg-emerald-950/20 cursor-pointer hover:border-emerald-600'
-                            : unlocked
-                              ? 'border-indigo-200 dark:border-indigo-800 bg-white dark:bg-[#151C30] cursor-pointer hover:border-indigo-500'
-                              : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 text-slate-400 cursor-pointer opacity-80'
-                        }`}
-                      >
-                        <ChapterSceneIllustration
-                          blueprint={bp}
-                          title={ch.title}
-                          lang={ch.languageCode}
-                          dir={ch.dir}
-                          compact
-                        />
+                      const bp = getChapterVisualBlueprint(ch);
+                      return (
+                        <button
+                          key={ch.id}
+                          type="button"
+                          onClick={() => {
+                            if (!unlocked) {
+                              setLockedNotice(
+                                `Finish the previous chapter with ${lockConfig.masteryPassPercent}% on the quiz to unlock "${ch.title}".`,
+                              );
+                              return;
+                            }
+                            setLockedNotice(null);
+                            setActiveChapterId(ch.id);
+                          }}
+                          className={`text-left rounded-2xl border p-3 transition-colors flex flex-col justify-between gap-2.5 overflow-hidden ${
+                            mastered
+                              ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/20 cursor-pointer hover:border-emerald-500'
+                              : unlocked
+                                ? 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] cursor-pointer hover:border-indigo-400'
+                                : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 text-slate-400 cursor-pointer opacity-80'
+                          }`}
+                        >
+                          <ChapterSceneIllustration
+                            blueprint={bp}
+                            title={ch.title}
+                            lang={ch.languageCode}
+                            dir={ch.dir}
+                            compact
+                          />
 
-                        <div className="flex items-start justify-between gap-2 px-0.5">
-                          <div dir={ch.dir} className="min-w-0">
-                            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                              Ch {ch.chapterNumber} · {stepsDone}/5 steps · {bp.recommendedMiniGames.length} games · Draw
+                          <div className="flex items-start justify-between gap-2 px-0.5">
+                            <div dir={ch.dir} className="min-w-0">
+                              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+                                Ch {ch.chapterNumber} · {stepsDone}/5 steps
+                              </div>
+                              <div className={`text-sm font-bold leading-snug mt-0.5 ${unlocked ? 'text-slate-900 dark:text-slate-100' : 'text-slate-500'}`}>
+                                {ch.title}
+                              </div>
                             </div>
-                            <div className={`text-sm font-bold leading-snug mt-0.5 ${unlocked ? 'text-slate-900 dark:text-slate-100' : 'text-slate-500'}`}>
-                              {ch.title}
-                            </div>
+                            {mastered ? (
+                              <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+                            ) : unlocked ? (
+                              <Play className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
+                            ) : (
+                              <Lock className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
+                            )}
                           </div>
-                          {mastered ? (
-                            <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-                          ) : unlocked ? (
-                            <Play className="h-5 w-5 text-indigo-600 shrink-0" />
-                          ) : (
-                            <Lock className="h-4 w-4 text-slate-400 shrink-0" />
-                          )}
-                        </div>
 
-                        <div className="flex items-center justify-between text-[11px] px-0.5">
-                          <span
-                            className={`font-semibold ${
-                              mastered
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : unlocked
-                                  ? 'text-indigo-700 dark:text-indigo-300'
-                                  : 'text-slate-500'
-                            }`}
-                          >
-                            {mastered
-                              ? `Mastered (${pr?.bestScorePercent || 0}%)`
-                              : pr?.overrideActive
-                                ? 'Unlocked by Parent'
-                                : unlocked
-                                  ? 'Ready to Learn'
-                                  : 'Locked'}
-                          </span>
-                          <span className="inline-flex items-center gap-0.5 font-mono-num text-amber-600">
-                            {[1, 2, 3].map((stIdx) => (
-                              <Star
-                                key={stIdx}
-                                className={`h-3.5 w-3.5 ${
-                                  stIdx <= (pr?.stars || 0)
-                                    ? 'fill-amber-400 text-amber-500'
-                                    : 'text-slate-300 dark:text-slate-700'
-                                }`}
-                              />
-                            ))}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                          <div className="flex items-center justify-between text-[11px] px-0.5">
+                            <span
+                              className={`font-semibold ${
+                                mastered
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : unlocked
+                                    ? 'text-indigo-700 dark:text-indigo-300'
+                                    : 'text-slate-500'
+                              }`}
+                            >
+                              {mastered
+                                ? `Mastered (${pr?.bestScorePercent || 0}%)`
+                                : pr?.overrideActive
+                                  ? 'Unlocked by Parent'
+                                  : unlocked
+                                    ? 'Ready'
+                                    : 'Locked'}
+                            </span>
+                            <span className="inline-flex items-center gap-0.5 font-mono-num text-amber-600">
+                              {[1, 2, 3].map((stIdx) => (
+                                <Star
+                                  key={stIdx}
+                                  className={`h-3.5 w-3.5 ${
+                                    stIdx <= (pr?.stars || 0)
+                                      ? 'fill-amber-400 text-amber-500'
+                                      : 'text-slate-300 dark:text-slate-700'
+                                  }`}
+                                />
+                              ))}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             );
           })
@@ -686,7 +812,10 @@ export const Class1JourneyView: React.FC<Class1JourneyViewProps> = ({
 
       <Class1StickerAndAwardsDrawer
         open={stickerDrawerOpen}
-        onClose={() => setStickerDrawerOpen(false)}
+        onClose={() => {
+          setStickerDrawerOpen(false);
+          setRewardsTick((t) => t + 1);
+        }}
         studentId={studentId}
         studentName={studentName}
         totalStars={totalStars}

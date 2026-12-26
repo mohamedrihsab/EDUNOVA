@@ -103,12 +103,12 @@ export const TeacherAvatar: React.FC<TeacherAvatarProps> = ({
             <StateIcon state={state} />
             {meta.label}
           </span>
-          <span className="text-slate-500 dark:text-slate-400 truncate max-w-[140px]" title={teacherVoiceName}>
-            {teacherVoiceName || 'Browser en-IN'}
+          <span className="text-slate-500 dark:text-slate-400 truncate max-w-[160px]" title={teacherVoiceName}>
+            {teacherVoiceName || 'No native voice'}
           </span>
         </div>
         <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-          Illustrated educator fallback · GLB/3D rigged avatar slot available in Admin.
+          Illustrated educator · {isSpeaking ? 'Speaking live audio.' : 'Tap Read Aloud to hear narration.'}
         </div>
       </div>
     </div>

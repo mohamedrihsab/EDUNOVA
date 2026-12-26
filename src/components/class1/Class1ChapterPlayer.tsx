@@ -7,6 +7,7 @@ import {
   Box,
   CheckCircle2,
   Gamepad2,
+  GraduationCap,
   HelpCircle,
   Lock,
   Sparkles,
@@ -33,7 +34,7 @@ import {
   type Class1QuizQuestionDTO,
   type QuizSubmitResult,
 } from '../../services/class1Api';
-import { audioGuide, type AudioGuideState } from '../../services/audioGuideService';
+import { audioGuide, inferSpeechLang, type AudioGuideState } from '../../services/audioGuideService';
 import { AudioGuideBar, type AudioLangOption } from '../AudioGuideBar';
 import { SentenceHighlightReader } from '../SentenceHighlightReader';
 import { getChapterVisualBlueprint } from '../../data/class1Visuals';
@@ -44,8 +45,10 @@ import {
 import { Class1ActivityDeck } from './Class1ActivityDeck';
 import { GuidedDrawingCanvas } from './GuidedDrawingCanvas';
 import { Class1ParentGuideCard } from './Class1ParentGuideCard';
+import { Class1TeacherDrawer } from './Class1TeacherDrawer';
 import {
   recordGamePlayed,
+  recordQuizPerfected,
   recordSceneExplored,
   saveArtworkToGallery,
   type StickerDef,
@@ -65,6 +68,7 @@ interface Class1ChapterPlayerProps {
   onBackToTrail: () => void;
   onOpenChapter: (nextChapterId: string) => void;
   onOpenStickerBook?: () => void;
+  onOpenInClassroom?: (chapterId: string) => void;
 }
 
 type StepNum = 1 | 2 | 3 | 4 | 5;
@@ -90,6 +94,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
   onBackToTrail,
   onOpenChapter,
   onOpenStickerBook,
+  onOpenInClassroom,
 }) => {
   const chapter = getClass1ChapterById(chapterId) as CanonicalChapter | undefined;
   const subject = chapter ? getClass1SubjectById(chapter.subjectId) : undefined;
@@ -117,9 +122,9 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
   const [savingStep, setSavingStep] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Step 1 vocab flipper & story language
+  // Step 1 vocab flipper & story language (default to Indian English for every chapter)
   const [vocabIdx, setVocabIdx] = useState(0);
-  const [storyLang, setStoryLang] = useState<AudioLangCode>(chapter?.languageCode || 'en-IN');
+  const [storyLang, setStoryLang] = useState<AudioLangCode>('en-IN');
   const [audioState, setAudioState] = useState<AudioGuideState>(() => audioGuide.getState());
   // Step 3 play tracker & Step 4 drawing tracker
   const [playedGames, setPlayedGames] = useState<string[]>([]);
@@ -138,6 +143,8 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
   const [quizResult, setQuizResult] = useState<QuizSubmitResult | null>(null);
   const [quizStartMs, setQuizStartMs] = useState(Date.now());
   const [submittingQuiz, setSubmittingQuiz] = useState(false);
+  const [retryQuizTick, setRetryQuizTick] = useState(0);
+  const [teacherDrawerOpen, setTeacherDrawerOpen] = useState(false);
 
   useEffect(() => audioGuide.subscribe(setAudioState), []);
 
@@ -148,7 +155,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
   useEffect(() => {
     setActiveStep(1);
     setVocabIdx(0);
-    setStoryLang(chapter?.languageCode || 'en-IN');
+    setStoryLang('en-IN');
     setPlayedGames([]);
     setDrawingStrokes(0);
     setGallerySavedMsg(null);
@@ -157,6 +164,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
     setQuizFocusIdx(0);
     setQuizResult(null);
     setErrorMsg(null);
+    setTeacherDrawerOpen(false);
     recordSceneExplored(studentId);
   }, [chapterId, chapter?.languageCode, studentId]);
 
@@ -172,6 +180,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
     if (activeStep !== 5 || !chapter) return;
     let alive = true;
     setQuizLoading(true);
+    setErrorMsg(null);
     setQuizStartMs(Date.now());
     fetchClass1Quiz(chapter.id, isStaff ? studentId : undefined)
       .then((qs) => {
@@ -186,7 +195,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
     return () => {
       alive = false;
     };
-  }, [activeStep, chapter, studentId, isStaff]);
+  }, [activeStep, chapter, studentId, isStaff, retryQuizTick]);
 
   const visualBlueprint = useMemo(
     () => (chapter ? getChapterVisualBlueprint(chapter) : null),
@@ -239,6 +248,8 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
       setQuizResult(res);
       setProgress(res.record);
       onProgressUpdated(res.record);
+      const rewardRes = recordQuizPerfected(studentId, res.attempt.percent, res.record.mastered ? 1 : 0);
+      showUnlockedSticker(rewardRes.newlyUnlocked);
       if (res.attempt.passed) {
         audioGuide.speak(
           `Hurray! You scored ${res.attempt.percent} percent and earned ${res.attempt.starsAwarded} stars! Next chapter is unlocked.`,
@@ -266,16 +277,16 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
   const storyLangOptions: AudioLangOption[] = hasBilingualStory
     ? [
         {
-          code: chapter.languageCode,
-          label: chapter.languageCode === 'ar-SA' ? 'AR' : chapter.languageCode === 'ml-IN' ? 'ML' : 'Local',
-          text: chapter.audioScriptLocal,
-          dir: chapter.dir,
-        },
-        {
           code: 'en-IN',
           label: 'EN',
           text: chapter.audioScriptEn,
           dir: 'ltr',
+        },
+        {
+          code: chapter.languageCode,
+          label: chapter.languageCode === 'ar-SA' ? 'AR' : chapter.languageCode === 'ml-IN' ? 'ML' : 'Local',
+          text: chapter.audioScriptLocal,
+          dir: chapter.dir,
         },
       ]
     : [];
@@ -298,7 +309,8 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
       {unlockedToast && (
         <div
           role="status"
-          className="rounded-2xl border-2 border-amber-400 bg-amber-50 dark:bg-amber-950/60 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm animate-fade-up"
+          aria-live="polite"
+          className="rounded-2xl border-2 border-amber-400 bg-amber-50 dark:bg-amber-950/60 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm animate-modal-pop"
         >
           <div className="flex items-center gap-3">
             <div
@@ -361,17 +373,27 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
           </h1>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {[1, 2, 3].map((idx) => (
-            <Star
-              key={idx}
-              className={`h-6 w-6 ${
-                idx <= progress.stars
-                  ? 'text-amber-500 fill-amber-400'
-                  : 'text-slate-300 dark:text-slate-700'
-              }`}
-            />
-          ))}
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setTeacherDrawerOpen(true)}
+            className="btn-tactile inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <GraduationCap className="h-4 w-4 shrink-0" />
+            Ask Teacher
+          </button>
+          <div className="flex items-center gap-1">
+            {[1, 2, 3].map((idx) => (
+              <Star
+                key={idx}
+                className={`h-5 w-5 ${
+                  idx <= progress.stars
+                    ? 'text-amber-500 fill-amber-400'
+                    : 'text-slate-300 dark:text-slate-700'
+                }`}
+              />
+            ))}
+          </div>
           {progress.mastered && (
             <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
               Mastered
@@ -423,8 +445,17 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
       </div>
 
       {errorMsg && (
-        <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
-          {errorMsg}
+        <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm text-amber-900 dark:text-amber-200">
+          <span>{errorMsg}</span>
+          {activeStep === 5 && (
+            <button
+              type="button"
+              onClick={() => setRetryQuizTick((t) => t + 1)}
+              className="btn-tactile px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+            >
+              Retry Quiz Load
+            </button>
+          )}
         </div>
       )}
 
@@ -474,8 +505,13 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                       key={c}
                       type="button"
                       onClick={() => {
-                        if (audioState.muted) audioGuide.setMuted(false);
-                        audioGuide.speak(c, chapter.languageCode, { id: conceptId, dir: chapter.dir });
+                        const conceptLang = inferSpeechLang(c, chapter.languageCode);
+                        audioGuide.unlock();
+                        audioGuide.speak(c, conceptLang, {
+                          id: conceptId,
+                          dir: conceptLang === 'ar-SA' ? 'rtl' : 'ltr',
+                          unmute: true,
+                        });
                       }}
                       className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-xl border text-sm font-medium cursor-pointer transition-colors ${
                         isPlayingConcept
@@ -505,7 +541,11 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                       const nextIdx = (vocabIdx - 1 + chapter.vocabulary.length) % chapter.vocabulary.length;
                       setVocabIdx(nextIdx);
                       const v = chapter.vocabulary[nextIdx];
-                      if (v) audioGuide.speak(`${v.term}. ${v.meaning}`, chapter.languageCode, { id: `c1-vocab-${chapter.id}-${nextIdx}`, dir: chapter.dir, autoTriggered: true });
+                      if (v) {
+                        const vText = `${v.term}. ${v.meaning}`;
+                        const vLang = inferSpeechLang(vText, chapter.languageCode);
+                        audioGuide.speak(vText, vLang, { id: `c1-vocab-${chapter.id}-${nextIdx}`, dir: vLang === 'ar-SA' ? 'rtl' : 'ltr', autoTriggered: true });
+                      }
                     }}
                     className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] cursor-pointer font-semibold"
                   >
@@ -517,7 +557,11 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                       const nextIdx = (vocabIdx + 1) % chapter.vocabulary.length;
                       setVocabIdx(nextIdx);
                       const v = chapter.vocabulary[nextIdx];
-                      if (v) audioGuide.speak(`${v.term}. ${v.meaning}`, chapter.languageCode, { id: `c1-vocab-${chapter.id}-${nextIdx}`, dir: chapter.dir, autoTriggered: true });
+                      if (v) {
+                        const vText = `${v.term}. ${v.meaning}`;
+                        const vLang = inferSpeechLang(vText, chapter.languageCode);
+                        audioGuide.speak(vText, vLang, { id: `c1-vocab-${chapter.id}-${nextIdx}`, dir: vLang === 'ar-SA' ? 'rtl' : 'ltr', autoTriggered: true });
+                      }
                     }}
                     className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] cursor-pointer font-semibold"
                   >
@@ -579,7 +623,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                 <AudioGuideBar
                   id={`c1-vocab-${chapter.id}-${vocabIdx}`}
                   text={`${activeVocab.term}. ${activeVocab.meaning}`}
-                  lang={chapter.languageCode}
+                  lang={inferSpeechLang(`${activeVocab.term}. ${activeVocab.meaning}`, chapter.languageCode)}
                   dir={chapter.dir}
                   compact
                 />
@@ -593,10 +637,12 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                       type="button"
                       onClick={() => {
                         setVocabIdx(i);
-                        if (audioState.muted) audioGuide.setMuted(false);
-                        audioGuide.speak(v.term, chapter.languageCode, {
+                        const termLang = inferSpeechLang(v.term, chapter.languageCode);
+                        audioGuide.unlock();
+                        audioGuide.speak(v.term, termLang, {
                           id: `c1-vocab-${chapter.id}-${i}`,
-                          dir: chapter.dir,
+                          dir: termLang === 'ar-SA' ? 'rtl' : 'ltr',
+                          unmute: true,
                         });
                       }}
                       className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
@@ -707,7 +753,7 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 sm:p-7 space-y-5">
           <AudioGuideBar
             id={`c1-step3-${chapter.id}`}
-            text={`Time to play! Try all ${visualBlueprint?.recommendedMiniGames.length || 4} interactive games below for ${chapter.title}. You can also open the All 23 Games Arcade!`}
+            text={`Time to play! Try all ${visualBlueprint?.recommendedMiniGames.length || 5} interactive games below for ${chapter.title}. You can also open the All 36 Games Arcade!`}
             lang="en-IN"
             label="Listen to Game Instructions"
             autoSpeak
@@ -750,8 +796,8 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
           <AudioGuideBar
             id={`c1-step4-${chapter.id}`}
             text={visualBlueprint?.drawingPrompt || `Trace, colour, and draw below, then check off each practice task!`}
-            lang={chapter.languageCode}
-            dir={chapter.dir}
+            lang={inferSpeechLang(visualBlueprint?.drawingPrompt || 'Trace, colour, and draw below', chapter.languageCode)}
+            dir={inferSpeechLang(visualBlueprint?.drawingPrompt || 'Trace', chapter.languageCode) === 'ar-SA' ? 'rtl' : 'ltr'}
             label="Listen to Drawing & Practice Guide"
             autoSpeak
           />
@@ -823,8 +869,8 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                   <AudioGuideBar
                     id={`c1-practice-${chapter.id}-${idx}`}
                     text={act}
-                    lang={chapter.languageCode}
-                    dir={chapter.dir}
+                    lang={inferSpeechLang(act, chapter.languageCode)}
+                    dir={inferSpeechLang(act, chapter.languageCode) === 'ar-SA' ? 'rtl' : 'ltr'}
                     compact
                   />
                 </div>
@@ -920,7 +966,14 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                   {Math.round((answeredCount / quizQuestions.length) * 100)}% complete
                 </span>
               </div>
-              <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div
+                role="progressbar"
+                aria-label="Quiz completion progress"
+                aria-valuenow={answeredCount}
+                aria-valuemin={0}
+                aria-valuemax={quizQuestions.length}
+                className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"
+              >
                 <div
                   className="h-full bg-indigo-600 transition-all duration-300 rounded-full"
                   style={{ width: `${Math.round((answeredCount / quizQuestions.length) * 100)}%` }}
@@ -965,8 +1018,8 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                       <AudioGuideBar
                         id={qAudioId}
                         text={q.audioPrompt}
-                        lang={chapter.languageCode}
-                        dir={chapter.dir}
+                        lang={inferSpeechLang(q.audioPrompt, chapter.languageCode)}
+                        dir={inferSpeechLang(q.audioPrompt, chapter.languageCode) === 'ar-SA' ? 'rtl' : 'ltr'}
                         compact
                       />
                     </div>
@@ -1007,10 +1060,12 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
                               type="button"
                               aria-label={`Listen to option ${opt.text}`}
                               onClick={() => {
-                                if (audioState.muted) audioGuide.setMuted(false);
-                                audioGuide.speak(opt.text, chapter.languageCode, {
+                                const optLang = inferSpeechLang(opt.text, chapter.languageCode);
+                                audioGuide.unlock();
+                                audioGuide.speak(opt.text, optLang, {
                                   id: optAudioId,
-                                  dir: chapter.dir,
+                                  dir: optLang === 'ar-SA' ? 'rtl' : 'ltr',
+                                  unmute: true,
                                 });
                               }}
                               className={`min-h-[48px] w-11 rounded-xl border flex items-center justify-center cursor-pointer shrink-0 transition-colors ${
@@ -1161,6 +1216,16 @@ export const Class1ChapterPlayer: React.FC<Class1ChapterPlayerProps> = ({
       {visualBlueprint && (
         <Class1ParentGuideCard chapter={chapter} blueprint={visualBlueprint} />
       )}
+
+      {/* In-Chapter Ask Ms. Ananya Drawer */}
+      <Class1TeacherDrawer
+        open={teacherDrawerOpen}
+        onClose={() => setTeacherDrawerOpen(false)}
+        chapter={chapter}
+        subject={subject}
+        unitTitle={`Unit ${unit.unitNumber}: ${unit.title}`}
+        onOpenInClassroom={onOpenInClassroom}
+      />
     </div>
   );
 };

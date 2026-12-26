@@ -36,6 +36,7 @@ import {
   Gamepad2,
   Lightbulb,
 } from 'lucide-react';
+import { VoicePickerGuide } from './VoicePickerGuide';
 import {
   ASSETS,
   CHAPTERS,
@@ -137,6 +138,9 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
   const heroSubjName = SUBJECTS.find((s) => s.id === heroChapter.subjectId)?.name || 'Mathematics';
   const heroNext = heroFlow.nextStep;
 
+  const hour = new Date().getHours();
+  const timeGreeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+
   return (
     <div className="space-y-6 animate-fade-up">
       {/* Greeting Row */}
@@ -145,11 +149,11 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Class {student.grade} · {student.board} · {student.medium}
           </p>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 mt-1">
-            Good morning, {student.preferredName}
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 mt-1 text-balance">
+            {timeGreeting}, {student.preferredName}
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-            Your Class {student.grade} guided path: Study Visuals &rarr; AI Class &rarr; Play &amp; Learn &rarr; Quiz &rarr; Flashcard Revision.
+            Pick up your next step below or choose a subject to explore.
           </p>
         </div>
 
@@ -195,7 +199,7 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
                   {heroFlow.percent}%
                 </span>
               </div>
-              <div className="grid grid-cols-5 gap-1.5">
+              <div className="flex flex-nowrap overflow-x-auto sm:grid sm:grid-cols-5 gap-1.5 pb-1 sm:pb-0">
                 {heroFlow.steps.map((st) => (
                   <button
                     key={st.id}
@@ -207,7 +211,7 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
                         toolId: st.id === 'play' ? 'play' : heroChapter.studioToolId,
                       })
                     }
-                    className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium text-center cursor-pointer transition-colors truncate ${
+                    className={`shrink-0 sm:shrink min-h-[38px] sm:min-h-0 px-3 sm:px-2 py-1.5 rounded-lg border text-[11px] font-medium text-center cursor-pointer transition-colors whitespace-nowrap sm:truncate ${
                       st.done
                         ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
                         : st.id === heroNext.id
@@ -221,7 +225,7 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={() =>
@@ -231,23 +235,15 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
                     toolId: heroNext.id === 'play' ? 'play' : heroChapter.studioToolId,
                   })
                 }
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                className="btn-tactile inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
               >
                 <Play className="h-4 w-4" />
                 Continue Step {heroNext.number}: {heroNext.label}
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate('playground', { toolId: 'play', chapterId: heroChapter.id })}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <Gamepad2 className="h-4 w-4" />
-                Play &amp; Learn
-              </button>
-              <button
-                type="button"
                 onClick={() => onNavigate('assessments', { chapterId: heroChapter.id })}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-medium rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <ClipboardCheck className="h-4 w-4" />
                 Take Quiz
@@ -264,34 +260,6 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
             className="w-full h-full object-cover"
           />
         </div>
-      </div>
-
-      {/* Quick Class-Relevant Launchers */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {(student.grade <= 3
-          ? [
-              { label: `Class ${student.grade} Chapters`, sub: `${gradeChapters.length} guided study packs`, action: () => onNavigate('subjects') },
-              { label: `Play & Learn Class ${student.grade}`, sub: 'Games for every chapter', action: () => onNavigate('playground', { toolId: 'play', chapterId: heroChapter.id }) },
-              { label: 'Number & Word Lab', sub: 'Ten-frames, bundles & hops', action: () => onNavigate('playground', { toolId: 'numbers' }) },
-              { label: `3D Lab (Class ${student.grade})`, sub: 'Plants, Earth & 3D shapes', action: () => onNavigate('lab3d', { sceneId: 'plant' }) },
-            ]
-          : [
-              { label: 'Class 6 Study Chapters', sub: `${gradeChapters.length} NCERT & SCERT packs`, action: () => onNavigate('subjects') },
-              { label: 'Play & Learn Class 6', sub: 'Games & worked examples', action: () => onNavigate('playground', { toolId: 'play', chapterId: heroChapter.id }) },
-              { label: 'Decimals & Area Lab', sub: '10×10 grid, shop & garden', action: () => onNavigate('playground', { toolId: 'decimals' }) },
-              { label: '3D Science & Math Lab', sub: 'Circuits, water cycle & solids', action: () => onNavigate('lab3d', { sceneId: 'solar' }) },
-            ]
-        ).map((item) => (
-          <button
-            key={item.label}
-            type="button"
-            onClick={item.action}
-            className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4 hover:border-indigo-400 dark:hover:border-indigo-500 transition-colors cursor-pointer"
-          >
-            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">{item.label}</div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{item.sub}</div>
-          </button>
-        ))}
       </div>
 
       {/* Subjects Grid (Scoped strictly to student's class chapters) */}
@@ -372,50 +340,65 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
             </span>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {stuTasks.map((t) => (
-              <div key={t.id} className="py-3 flex items-center justify-between gap-3">
+            {stuTasks.length === 0 ? (
+              <div className="py-6 text-center space-y-2">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  No tasks assigned yet. Continue your next chapter step above.
+                </p>
                 <button
                   type="button"
-                  onClick={() => onToggleTask(t.id)}
-                  className="flex items-center gap-3 text-left cursor-pointer"
+                  onClick={() => onNavigate('subjects')}
+                  className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
                 >
-                  {t.completed ? (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                  ) : (
-                    <Circle className="h-4 w-4 text-slate-400 shrink-0" />
-                  )}
-                  <div>
-                    <div className={`text-sm font-medium ${t.completed ? 'line-through text-slate-400' : 'text-slate-900 dark:text-slate-100'}`}>
-                      {t.title}
-                    </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
-                      {t.subject} · {t.durationMinutes} min · {t.type}
-                    </div>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const matchedLessonId =
-                      LESSONS.find((l) => l.chapterId === t.chapterId)?.lessonId || heroLessonId;
-                    if (t.type === 'assessment') {
-                      onNavigate('assessments', { chapterId: t.chapterId });
-                    } else if (t.type === 'lab') {
-                      onNavigate('lab3d', { sceneId: student.grade === 1 ? 'plant' : 'water_cycle' });
-                    } else if (t.type === 'practice') {
-                      onNavigate('playground', { toolId: 'play', chapterId: t.chapterId });
-                    } else if (t.type === 'revision') {
-                      onNavigate('revision');
-                    } else {
-                      onNavigate('classroom', { lessonId: matchedLessonId });
-                    }
-                  }}
-                  className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline shrink-0 cursor-pointer"
-                >
-                  Open
+                  Browse Class {student.grade} chapters
                 </button>
               </div>
-            ))}
+            ) : (
+              stuTasks.map((t) => (
+                <div key={t.id} className="py-3 flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onToggleTask(t.id)}
+                    className="flex items-center gap-3 text-left cursor-pointer"
+                  >
+                    {t.completed ? (
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                    ) : (
+                      <Circle className="h-4 w-4 text-slate-400 shrink-0" />
+                    )}
+                    <div>
+                      <div className={`text-sm font-medium ${t.completed ? 'line-through text-slate-400' : 'text-slate-900 dark:text-slate-100'}`}>
+                        {t.title}
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        {t.subject} · {t.durationMinutes} min · {t.type}
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const matchedLessonId =
+                        LESSONS.find((l) => l.chapterId === t.chapterId)?.lessonId || heroLessonId;
+                      if (t.type === 'assessment') {
+                        onNavigate('assessments', { chapterId: t.chapterId });
+                      } else if (t.type === 'lab') {
+                        onNavigate('lab3d', { sceneId: student.grade === 1 ? 'plant' : 'water_cycle' });
+                      } else if (t.type === 'practice') {
+                        onNavigate('playground', { toolId: 'play', chapterId: t.chapterId });
+                      } else if (t.type === 'revision') {
+                        onNavigate('revision');
+                      } else {
+                        onNavigate('classroom', { lessonId: matchedLessonId });
+                      }
+                    }}
+                    className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline shrink-0 cursor-pointer"
+                  >
+                    Open
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </div>
 
@@ -454,7 +437,7 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
               onClick={() => onNavigate('lab3d', { sceneId: student.grade === 1 ? 'plant' : 'water_cycle' })}
               className="group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 text-left aspect-[16/9] cursor-pointer"
             >
-              <img src={ASSETS.waterCycleBanner} alt="Water cycle over Kerala Western Ghats" referrerPolicy="no-referrer" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+              <img src={ASSETS.waterCycleBanner} alt="Water cycle over Kerala Western Ghats" referrerPolicy="no-referrer" className="w-full h-full object-cover hover-zoom" />
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-transparent p-3.5 flex flex-col justify-end text-white">
                 <span className="inline-flex items-center gap-1 text-[11px] text-cyan-200">
                   <Box className="h-3 w-3" /> 3D Lab
@@ -467,7 +450,7 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
               onClick={() => onNavigate('lab3d', { sceneId: student.grade === 1 ? 'earth_day_night' : 'solar' })}
               className="group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 text-left aspect-[16/9] cursor-pointer"
             >
-              <img src={ASSETS.solarSystemBanner} alt="Solar system planets orbiting Sun" referrerPolicy="no-referrer" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+              <img src={ASSETS.solarSystemBanner} alt="Solar system planets orbiting Sun" referrerPolicy="no-referrer" className="w-full h-full object-cover hover-zoom" />
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-transparent p-3.5 flex flex-col justify-end text-white">
                 <span className="inline-flex items-center gap-1 text-[11px] text-amber-200">
                   <Box className="h-3 w-3" /> 3D Lab
@@ -776,7 +759,7 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({
             })}
           </div>
 
-          <div className="relative flex-1 min-w-[220px] max-w-sm">
+          <div className="relative w-full sm:w-auto sm:flex-1 min-w-0 sm:min-w-[200px] max-w-sm">
             <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -828,7 +811,7 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({
               </div>
             )}
 
-            <div className="relative flex-1 min-w-[200px] max-w-xs">
+            <div className="relative w-full sm:w-auto sm:flex-1 min-w-0 sm:min-w-[180px] max-w-xs">
               <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
@@ -967,7 +950,7 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({
                     {activeBook.edition} · {activeBook.units.length} units
                   </div>
                 </div>
-                <div className="max-h-[680px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                <div className="max-h-[320px] lg:max-h-[680px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
                   {activeBook.units.map((unit) => (
                     <div key={unit.id} className="p-3 space-y-1.5">
                       <div className="px-1">
@@ -1760,6 +1743,9 @@ export const NotesView: React.FC<NotesViewProps> = ({
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [showAllGrades, setShowAllGrades] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [bookmarkedOnly, setBookmarkedOnly] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const gradeChapters = CHAPTERS.filter((c) => c.grade === studentGrade);
   const allowAllGrades = canSwitchGrade && showAllGrades;
@@ -1772,7 +1758,19 @@ export const NotesView: React.FC<NotesViewProps> = ({
   }, [studentGrade]);
 
   const gradeChapterIds = new Set(gradeChapters.map((c) => c.id));
-  const visibleNotes = allowAllGrades ? notes : notes.filter((n) => gradeChapterIds.has(n.chapterId));
+  const gradeScopedNotes = allowAllGrades ? notes : notes.filter((n) => gradeChapterIds.has(n.chapterId));
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const visibleNotes = gradeScopedNotes.filter((n) => {
+    if (bookmarkedOnly && !n.bookmarked) return false;
+    if (!normalizedQuery) return true;
+    return (
+      n.title.toLowerCase().includes(normalizedQuery) ||
+      n.content.toLowerCase().includes(normalizedQuery) ||
+      n.chapterTitle.toLowerCase().includes(normalizedQuery) ||
+      n.subject.toLowerCase().includes(normalizedQuery)
+    );
+  });
+  const hasFilters = Boolean(normalizedQuery) || bookmarkedOnly;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1811,41 +1809,166 @@ export const NotesView: React.FC<NotesViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <form onSubmit={handleSubmit} className="lg:col-span-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-3">
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Add Study Note</h2>
-          <select value={chapterId} onChange={(e) => setChapterId(e.target.value)} className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
-            {selectableChapters.map((c) => (
-              <option key={c.id} value={c.id}>Class {c.grade} · {c.title}</option>
-            ))}
-          </select>
-          <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Note heading..." className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
-          <textarea value={content} onChange={(e) => setContent(e.target.value)} rows={4} placeholder="Write key ideas in your own words..." className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
-          <button type="submit" className="w-full inline-flex items-center justify-center gap-1.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer">
+          <div className="space-y-1">
+            <label htmlFor="note-chapter" className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              Chapter
+            </label>
+            <select
+              id="note-chapter"
+              value={chapterId}
+              onChange={(e) => setChapterId(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
+            >
+              {selectableChapters.map((c) => (
+                <option key={c.id} value={c.id}>Class {c.grade} · {c.title}</option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="note-title" className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              Heading
+            </label>
+            <input
+              id="note-title"
+              type="text"
+              dir="auto"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Note heading..."
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
+            />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="note-content" className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              Note
+            </label>
+            <textarea
+              id="note-content"
+              dir="auto"
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              rows={4}
+              placeholder="Write key ideas in your own words..."
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={!title.trim() || !content.trim()}
+            className="btn-tactile w-full inline-flex items-center justify-center gap-1.5 py-2.5 min-h-[40px] text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white cursor-pointer"
+          >
             <Plus className="h-3.5 w-3.5" /> Save Note
           </button>
         </form>
 
         <div className="lg:col-span-8 space-y-3">
+          {gradeScopedNotes.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[180px]">
+                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  aria-label="Search notes"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search notes by title, chapter, or text..."
+                  className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30]"
+                />
+              </div>
+              <button
+                type="button"
+                aria-pressed={bookmarkedOnly}
+                onClick={() => setBookmarkedOnly((b) => !b)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] text-xs font-medium rounded-lg border cursor-pointer transition-colors ${
+                  bookmarkedOnly
+                    ? 'border-amber-500 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <Bookmark className="h-3.5 w-3.5" fill={bookmarkedOnly ? 'currentColor' : 'none'} />
+                Bookmarked
+              </button>
+            </div>
+          )}
+
           {visibleNotes.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-xs text-slate-500">
-              No Class {studentGrade} notes yet. Save a note on the left or directly from any AI Classroom slide.
+            <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center space-y-3">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {hasFilters
+                  ? 'No notes match your search or bookmark filter.'
+                  : `No Class ${studentGrade} notes yet. Save a note on the left or directly from any AI Classroom slide.`}
+              </p>
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setBookmarkedOnly(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-indigo-600 dark:text-indigo-400 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
           ) : (
             visibleNotes.map((n) => (
               <div key={n.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-2">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">{n.subject} · {n.chapterTitle} · {n.updatedAt}</div>
-                    <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mt-0.5">{n.title}</h3>
+                  <div className="min-w-0">
+                    <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                      {n.subject} · {n.chapterTitle} · {n.updatedAt}
+                    </div>
+                    <h3 dir="auto" className="text-sm font-semibold text-slate-900 dark:text-slate-100 mt-0.5 break-words">
+                      {n.title}
+                    </h3>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <button type="button" onClick={() => onToggleBookmark(n.id)} aria-label="Toggle bookmark" className={`p-1.5 rounded-md cursor-pointer ${n.bookmarked ? 'text-amber-500' : 'text-slate-400 hover:text-slate-700'}`}>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onToggleBookmark(n.id)}
+                      aria-label={n.bookmarked ? 'Remove bookmark' : 'Add bookmark'}
+                      className={`p-1.5 min-w-[34px] min-h-[34px] inline-flex items-center justify-center rounded-md cursor-pointer ${
+                        n.bookmarked ? 'text-amber-500' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                      }`}
+                    >
                       <Bookmark className="h-4 w-4" fill={n.bookmarked ? 'currentColor' : 'none'} />
                     </button>
-                    <button type="button" onClick={() => onDeleteNote(n.id)} aria-label="Delete note" className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 cursor-pointer">
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    {confirmDeleteId === n.id ? (
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeleteNote(n.id);
+                            setConfirmDeleteId(null);
+                          }}
+                          className="px-2 py-1 text-[11px] font-semibold rounded-md bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2 py-1 text-[11px] font-medium rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(n.id)}
+                        aria-label="Delete note"
+                        className="p-1.5 min-w-[34px] min-h-[34px] inline-flex items-center justify-center rounded-md text-slate-400 hover:text-rose-600 cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
-                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line leading-relaxed">{n.content}</p>
+                <p dir="auto" className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line leading-relaxed break-words">
+                  {n.content}
+                </p>
               </div>
             ))
           )}
@@ -1873,50 +1996,62 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ mastery, studyData, 
 
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-3">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Weekly Study Minutes (7-Day Log)</h2>
-        <div className="h-64 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={studyData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
-              <XAxis dataKey="day" tick={{ fontSize: 12 }} />
-              <YAxis tick={{ fontSize: 12 }} />
-              <Tooltip />
-              <Bar dataKey="math" stackId="a" fill="#635BFF" name="Math" radius={[0, 0, 0, 0]} />
-              <Bar dataKey="science" stackId="a" fill="#06B6D4" name="Science" />
-              <Bar dataKey="languages" stackId="a" fill="#10B981" name="Languages" />
-              <Bar dataKey="social" stackId="a" fill="#F59E0B" name="Social" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+        {studyData.length === 0 ? (
+          <div className="h-40 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-xs text-slate-500 dark:text-slate-400 text-center px-4">
+            No study minutes recorded yet. Complete a lesson or quiz to start tracking your week.
+          </div>
+        ) : (
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={studyData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
+                <XAxis dataKey="day" tick={{ fontSize: 12 }} />
+                <YAxis tick={{ fontSize: 12 }} />
+                <Tooltip />
+                <Bar dataKey="math" stackId="a" fill="#635BFF" name="Math" radius={[0, 0, 0, 0]} />
+                <Bar dataKey="science" stackId="a" fill="#06B6D4" name="Science" />
+                <Bar dataKey="languages" stackId="a" fill="#10B981" name="Languages" />
+                <Bar dataKey="social" stackId="a" fill="#F59E0B" name="Social" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </div>
 
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] overflow-x-auto">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-slate-600 dark:text-slate-400">
-            <tr>
-              <th className="px-4 py-3 font-medium">Concept</th>
-              <th className="px-4 py-3 font-medium">Subject</th>
-              <th className="px-4 py-3 font-medium text-right">Attempts</th>
-              <th className="px-4 py-3 font-medium text-right">Accuracy</th>
-              <th className="px-4 py-3 font-medium">Mastery Stage</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-            {mastery.map((m) => (
-              <tr key={m.conceptTag}>
-                <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{m.label}</td>
-                <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{m.subject}</td>
-                <td className="px-4 py-3 text-right font-mono-num">{m.attempts}</td>
-                <td className="px-4 py-3 text-right font-mono-num font-semibold">{m.scorePercent}%</td>
-                <td className={`px-4 py-3 font-medium ${m.level === 'Mastered' || m.level === 'Proficient' ? 'text-emerald-700 dark:text-emerald-400' : m.level === 'Revision recommended' ? 'text-amber-700 dark:text-amber-400' : 'text-indigo-700 dark:text-indigo-400'}`}>
-                  {m.level}
-                </td>
+        {mastery.length === 0 ? (
+          <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+            No concept mastery records yet. Take a chapter assessment to see your strengths and revision suggestions.
+          </div>
+        ) : (
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-slate-600 dark:text-slate-400">
+              <tr>
+                <th className="px-4 py-3 font-medium">Concept</th>
+                <th className="px-4 py-3 font-medium">Subject</th>
+                <th className="px-4 py-3 font-medium text-right">Attempts</th>
+                <th className="px-4 py-3 font-medium text-right">Accuracy</th>
+                <th className="px-4 py-3 font-medium">Mastery Stage</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {mastery.map((m) => (
+                <tr key={m.conceptTag}>
+                  <td dir="auto" className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{m.label}</td>
+                  <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{m.subject}</td>
+                  <td className="px-4 py-3 text-right font-mono-num tabular-nums">{m.attempts}</td>
+                  <td className="px-4 py-3 text-right font-mono-num tabular-nums font-semibold">{m.scorePercent}%</td>
+                  <td className={`px-4 py-3 font-medium ${m.level === 'Mastered' || m.level === 'Proficient' ? 'text-emerald-700 dark:text-emerald-400' : m.level === 'Revision recommended' ? 'text-amber-700 dark:text-amber-400' : 'text-indigo-700 dark:text-indigo-400'}`}>
+                    {m.level}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
 
-      <div className="text-xs text-slate-500">Total recorded assessment attempts: {attempts.length}</div>
+      <div className="text-xs text-slate-500 tabular-nums">Total recorded assessment attempts: {attempts.length}</div>
     </div>
   );
 };
@@ -1944,6 +2079,8 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
   masteredCount,
   points,
 }) => {
+  const [statusFilter, setStatusFilter] = useState<'all' | 'unlocked' | 'locked'>('all');
+
   const badges = INITIAL_BADGES.map((b) => {
     let earned = b.earned;
     if (b.id === 'b-frac') earned = earned || completedLessons.includes('lesson-math-fractions-001');
@@ -1963,36 +2100,100 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
     return { ...b, earned, earnedAt: earned ? b.earnedAt || 'Earned' : undefined };
   });
   const earnedCount = badges.filter((b) => b.earned).length;
+  const pct = badges.length > 0 ? Math.round((earnedCount / badges.length) * 100) : 0;
+  const filteredBadges = badges.filter((b) => {
+    if (statusFilter === 'unlocked') return b.earned;
+    if (statusFilter === 'locked') return !b.earned;
+    return true;
+  });
+
   return (
     <div className="space-y-5 animate-fade-up">
-      <div className="flex flex-wrap items-end justify-between gap-2">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Achievements & Milestones</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Positive rewards celebrating curiosity, understanding, and steady effort — never rankings or penalties.</p>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Achievements &amp; Milestones</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            Positive rewards celebrating curiosity, understanding, and steady effort — never rankings or penalties.
+          </p>
         </div>
-        <div className="text-sm font-semibold font-mono-num text-indigo-600 dark:text-indigo-400">
-          {earnedCount} / {badges.length} unlocked
+        <div className="text-sm font-semibold font-mono-num tabular-nums text-indigo-600 dark:text-indigo-400">
+          {earnedCount} / {badges.length} unlocked ({pct}%)
         </div>
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {badges.map((b) => (
-          <div key={b.id} className={`rounded-xl border p-5 space-y-2 ${b.earned ? 'border-indigo-200 dark:border-indigo-900 bg-white dark:bg-[#151C30]' : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 opacity-75'}`}>
-            <div className="flex items-center justify-between">
-              <Award className={`h-5 w-5 ${b.earned ? 'text-amber-500' : 'text-slate-400'}`} />
-              <span className="text-[11px] text-slate-500">{b.earned ? `Earned · ${b.earnedAt}` : 'Locked'}</span>
-            </div>
-            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">{b.title}</div>
-            <p className="text-xs text-slate-600 dark:text-slate-400">{b.description}</p>
-            <div className="text-[11px] text-indigo-600 dark:text-indigo-400 pt-1">{b.requirement}</div>
-          </div>
+
+      <div
+        role="progressbar"
+        aria-label="Achievements unlocked progress"
+        aria-valuenow={earnedCount}
+        aria-valuemin={0}
+        aria-valuemax={badges.length}
+        className="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
+      >
+        <div
+          className="h-full rounded-full bg-indigo-600 dark:bg-indigo-500 transition-all duration-300"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="Filter badges">
+        {(['all', 'unlocked', 'locked'] as const).map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            aria-pressed={statusFilter === mode}
+            onClick={() => setStatusFilter(mode)}
+            className={`px-3 py-1.5 rounded-lg border font-medium capitalize cursor-pointer transition-colors ${
+              statusFilter === mode
+                ? 'bg-indigo-600 border-indigo-600 text-white'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-600 dark:text-slate-300 hover:border-indigo-400'
+            }`}
+          >
+            {mode === 'all'
+              ? `All (${badges.length})`
+              : mode === 'unlocked'
+                ? `Unlocked (${earnedCount})`
+                : `Locked (${badges.length - earnedCount})`}
+          </button>
         ))}
       </div>
+
+      {filteredBadges.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center space-y-2">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {statusFilter === 'unlocked'
+              ? 'No badges unlocked yet. Complete your first lesson or quiz to earn one!'
+              : 'Every badge is unlocked — incredible effort!'}
+          </p>
+          <button
+            type="button"
+            onClick={() => setStatusFilter('all')}
+            className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+          >
+            Show all badges
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredBadges.map((b) => (
+            <div key={b.id} className={`rounded-xl border p-5 space-y-2 ${b.earned ? 'border-indigo-200 dark:border-indigo-900 bg-white dark:bg-[#151C30]' : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 opacity-75'}`}>
+              <div className="flex items-center justify-between">
+                <Award className={`h-5 w-5 ${b.earned ? 'text-amber-500' : 'text-slate-400'}`} />
+                <span className="text-[11px] text-slate-500 tabular-nums">{b.earned ? `Earned · ${b.earnedAt}` : 'Locked'}</span>
+              </div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">{b.title}</div>
+              <p className="text-xs text-slate-600 dark:text-slate-400">{b.description}</p>
+              <div className="text-[11px] text-indigo-600 dark:text-indigo-400 pt-1">{b.requirement}</div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };
 
 interface SettingsViewProps {
   settings: PersistedEduNovaState['settings'];
+  canResetWorkspace?: boolean;
   onUpdateSettings: (patch: Partial<PersistedEduNovaState['settings']>) => void;
   onResetWorkspace: () => void;
 }
@@ -2006,77 +2207,137 @@ const THEMES: { id: ThemePreset; label: string; color: string }[] = [
   { id: 'minimal', label: 'Minimal Slate', color: '#1E293B' },
 ];
 
-export const SettingsView: React.FC<SettingsViewProps> = ({ settings, onUpdateSettings, onResetWorkspace }) => (
-  <div className="space-y-5 max-w-3xl animate-fade-up">
-    <div>
-      <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Learning Preferences & Accessibility</h1>
-      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Customize appearance, reading comfort, narration pace, and motion.</p>
+export const SettingsView: React.FC<SettingsViewProps> = ({
+  settings,
+  canResetWorkspace = false,
+  onUpdateSettings,
+  onResetWorkspace,
+}) => {
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [voiceGuideOpen, setVoiceGuideOpen] = useState(false);
+
+  return (
+    <div className="space-y-5 max-w-3xl animate-fade-up">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Learning Preferences &amp; Accessibility</h1>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Customize appearance, reading comfort, narration pace, and motion.</p>
+      </div>
+
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-6 space-y-5">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Appearance Mode</div>
+            <div className="text-xs text-slate-500">Switch between crisp Light Canvas and Dark Scholar mode.</div>
+          </div>
+          <button
+            type="button"
+            aria-pressed={settings.darkMode}
+            onClick={() => onUpdateSettings({ darkMode: !settings.darkMode })}
+            className="btn-tactile inline-flex items-center gap-2 px-4 py-2 min-h-[38px] text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer shrink-0"
+          >
+            {settings.darkMode ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-indigo-600" />}
+            {settings.darkMode ? 'Light Mode' : 'Dark Mode'}
+          </button>
+        </div>
+
+        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Color Theme</div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {THEMES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={settings.theme === t.id}
+                onClick={() => onUpdateSettings({ theme: t.id })}
+                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
+                  settings.theme === t.id
+                    ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/40'
+                    : 'border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+                }`}
+              >
+                <span className="w-3.5 h-3.5 rounded-full shrink-0" style={{ backgroundColor: t.color }} />
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Teacher & Story Voice</div>
+            <div className="text-xs text-slate-500">Pick a free installed Indian English voice or view setup steps for your device.</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setVoiceGuideOpen(true)}
+            className="btn-tactile inline-flex items-center gap-2 px-4 py-2 min-h-[38px] text-xs font-semibold rounded-lg border border-sky-300 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 cursor-pointer shrink-0"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Voice Picker &amp; Guide
+          </button>
+        </div>
+
+        <VoicePickerGuide
+          open={voiceGuideOpen}
+          initialLang={settings.preferredLanguage === 'ml-IN' ? 'ml-IN' : settings.preferredLanguage === 'hi-IN' ? 'hi-IN' : 'en-IN'}
+          onClose={() => setVoiceGuideOpen(false)}
+        />
+
+        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4">
+          <div>
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Reduced Motion</div>
+            <div className="text-xs text-slate-500">Disable breathing and transition animations for distraction-free focus.</div>
+          </div>
+          <button
+            type="button"
+            aria-pressed={settings.reducedMotion}
+            onClick={() => onUpdateSettings({ reducedMotion: !settings.reducedMotion })}
+            className={`btn-tactile px-4 py-2 min-h-[38px] text-xs font-semibold rounded-lg cursor-pointer shrink-0 ${
+              settings.reducedMotion ? 'bg-indigo-600 text-white' : 'border border-slate-200 dark:border-slate-700'
+            }`}
+          >
+            {settings.reducedMotion ? 'On' : 'Off'}
+          </button>
+        </div>
+
+        {canResetWorkspace && (
+          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Reset Local Workspace Data</div>
+              <div className="text-xs text-slate-500">Restore initial curriculum workspace state, sample progress, and notes.</div>
+            </div>
+            {confirmReset ? (
+              <div className="inline-flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmReset(false);
+                    onResetWorkspace();
+                  }}
+                  className="btn-tactile px-4 py-2 min-h-[38px] text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                >
+                  Confirm Reset
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  className="px-3.5 py-2 min-h-[38px] text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmReset(true)}
+                className="btn-tactile px-4 py-2 min-h-[38px] text-xs font-medium rounded-lg border border-rose-200 text-rose-700 dark:border-rose-900 dark:text-rose-300 cursor-pointer hover:bg-rose-50 dark:hover:bg-rose-950/40"
+              >
+                Reset Workspace
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
-
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-6 space-y-5">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Appearance Mode</div>
-          <div className="text-xs text-slate-500">Switch between crisp Light Canvas and Dark Scholar mode.</div>
-        </div>
-        <button
-          type="button"
-          onClick={() => onUpdateSettings({ darkMode: !settings.darkMode })}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer"
-        >
-          {settings.darkMode ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-indigo-600" />}
-          {settings.darkMode ? 'Light Mode' : 'Dark Mode'}
-        </button>
-      </div>
-
-      <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
-        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Color Theme</div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-          {THEMES.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => onUpdateSettings({ theme: t.id })}
-              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg border text-xs font-medium cursor-pointer ${
-                settings.theme === t.id
-                  ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/40'
-                  : 'border-slate-200 dark:border-slate-700'
-              }`}
-            >
-              <span className="w-3.5 h-3.5 rounded-full shrink-0" style={{ backgroundColor: t.color }} />
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4">
-        <div>
-          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Reduced Motion</div>
-          <div className="text-xs text-slate-500">Disable breathing and transition animations for distraction-free focus.</div>
-        </div>
-        <button
-          type="button"
-          onClick={() => onUpdateSettings({ reducedMotion: !settings.reducedMotion })}
-          className={`px-4 py-2 text-xs font-semibold rounded-lg cursor-pointer ${settings.reducedMotion ? 'bg-indigo-600 text-white' : 'border border-slate-200 dark:border-slate-700'}`}
-        >
-          {settings.reducedMotion ? 'On' : 'Off'}
-        </button>
-      </div>
-
-      <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4">
-        <div>
-          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Reset Local Workspace Data</div>
-          <div className="text-xs text-slate-500">Restore initial curriculum workspace state, sample progress, and notes.</div>
-        </div>
-        <button
-          type="button"
-          onClick={onResetWorkspace}
-          className="px-4 py-2 text-xs font-medium rounded-lg border border-rose-200 text-rose-700 dark:border-rose-900 dark:text-rose-300 cursor-pointer hover:bg-rose-50 dark:hover:bg-rose-950/40"
-        >
-          Reset Workspace
-        </button>
-      </div>
-    </div>
-  </div>
-);
+  );
+};

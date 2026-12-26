@@ -53,12 +53,21 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   const [supPassMsg, setSupPassMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [supPassBusy, setSupPassBusy] = useState(false);
   const [newBoard, setNewBoard] = useState('Kerala State SCERT');
+  const [impGrade, setImpGrade] = useState<number>(1);
+  const [impSubjectId, setImpSubjectId] = useState<string>('math');
   const [newUrl, setNewUrl] = useState('https://scert.kerala.gov.in/');
+  const [genChapterId, setGenChapterId] = useState<string>('c1-math-numbers');
+  const [genDifficulty, setGenDifficulty] = useState<'easy' | 'medium' | 'hard'>('easy');
   const [genTopic, setGenTopic] = useState('Making 10 (Class 1)');
   const [genBusy, setGenBusy] = useState(false);
   const [genMsg, setGenMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [qGradeFilter, setQGradeFilter] = useState<'all' | 1 | 2 | 3 | 6>('all');
   const [qSubFilter, setQSubFilter] = useState('all');
+  const [qStatusFilter, setQStatusFilter] = useState<'all' | 'verified' | 'reviewed' | 'draft_ai_generated'>('all');
+  const [qSearch, setQSearch] = useState('');
+  const [impStatusFilter, setImpStatusFilter] = useState<'all' | ImportJobRecord['status']>('all');
+  const [impMsg, setImpMsg] = useState<string | null>(null);
+  const [auditQuery, setAuditQuery] = useState('');
   const [mChapterId, setMChapterId] = useState('c1-math-numbers');
   const [mText, setMText] = useState('');
   const [mAnswer, setMAnswer] = useState('');
@@ -72,29 +81,46 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   const [catalogGrade, setCatalogGrade] = useState<1 | 2 | 3 | 6>(1);
   const [catalogItems, setCatalogItems] = useState<ChapterCatalogEntry[]>([]);
   const [catalogTotalKb, setCatalogTotalKb] = useState(0);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogRetryTick, setCatalogRetryTick] = useState(0);
   const [selectedPack, setSelectedPack] = useState<ChapterPackPreview | null>(null);
   const [packLoading, setPackLoading] = useState(false);
 
   useEffect(() => {
     if (tab !== 'runtime') return;
     let active = true;
-    fetchChapterCatalog(catalogGrade).then((res) => {
-      if (!active || !res.ok) return;
-      setCatalogItems(res.chapters);
-      setCatalogTotalKb(res.totalKb);
-      if (res.chapters.length > 0 && (!selectedPack || selectedPack.chapter.grade !== catalogGrade)) {
-        setPackLoading(true);
-        fetchChapterPack(res.chapters[0].id).then((pack) => {
-          if (!active) return;
-          setSelectedPack(pack);
-          setPackLoading(false);
-        });
-      }
-    });
+    setCatalogLoading(true);
+    setCatalogError(null);
+    fetchChapterCatalog(catalogGrade)
+      .then((res) => {
+        if (!active) return;
+        setCatalogLoading(false);
+        if (!res.ok) {
+          setCatalogError('Unable to load chapter catalog from server.');
+          setCatalogItems([]);
+          return;
+        }
+        setCatalogItems(res.chapters);
+        setCatalogTotalKb(res.totalKb);
+        if (res.chapters.length > 0 && (!selectedPack || selectedPack.chapter.grade !== catalogGrade)) {
+          setPackLoading(true);
+          fetchChapterPack(res.chapters[0].id).then((pack) => {
+            if (!active) return;
+            setSelectedPack(pack);
+            setPackLoading(false);
+          });
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setCatalogLoading(false);
+        setCatalogError('Network error while loading chapter catalog.');
+      });
     return () => {
       active = false;
     };
-  }, [tab, catalogGrade]);
+  }, [tab, catalogGrade, catalogRetryTick]);
 
   const handleInspectChapter = async (chapterId: string) => {
     setPackLoading(true);
@@ -129,13 +155,17 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   const handleRegister = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newFilename.trim()) return;
+    const impSubject = SUBJECTS.find((s) => s.id === impSubjectId)?.name || 'Mathematics';
+    const defaultSourceUrl = newBoard.includes('SCERT')
+      ? 'https://scert.kerala.gov.in/'
+      : 'https://ncert.nic.in/';
     onRegisterImport({
       id: `imp-${Date.now()}`,
       filename: newFilename.trim(),
       board: `${newBoard} (Pending Verification)`,
-      grade: 6,
-      subject: 'Mathematics',
-      sourceUrl: safeHttpUrl(newUrl) || 'https://ncert.nic.in/',
+      grade: impGrade,
+      subject: impSubject,
+      sourceUrl: safeHttpUrl(newUrl) || defaultSourceUrl,
       licenseNote: 'Registered in workspace content queue — verify redistribution terms prior to publishing.',
       status: 'Awaiting Review',
       confidence: 0.91,
@@ -145,18 +175,22 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
       checksum: `sha256:reg-${Math.floor(Math.random() * 99999)}`,
       updatedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
     });
+    setImpMsg(`Queued "${newFilename.trim()}" for Class ${impGrade} · ${impSubject}.`);
     setNewFilename('');
   };
 
   const handleGenerateQuestions = async () => {
+    const ch = CHAPTERS.find((c) => c.id === genChapterId) || CHAPTERS[0];
+    const subjName = SUBJECTS.find((s) => s.id === ch.subjectId)?.name || 'General';
+    const topicLabel = genTopic.trim() || ch.topics[0]?.title || ch.title;
     setGenBusy(true);
     setGenMsg(null);
     const res = await generateAiPracticeQuestions({
-      subject: 'Mathematics',
-      chapter: 'Understanding Fractions',
-      topic: genTopic,
-      grade: 6,
-      difficulty: 'easy',
+      subject: subjName,
+      chapter: ch.title,
+      topic: topicLabel,
+      grade: ch.grade,
+      difficulty: genDifficulty,
       count: 2,
     });
     setGenBusy(false);
@@ -168,14 +202,14 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
       id: `q-ai-${Date.now()}-${idx}`,
       sourceType: 'original_generated',
       verificationStatus: 'draft_ai_generated',
-      grade: 6,
-      subjectId: 'math',
-      subject: 'Mathematics',
-      chapterId: 'math-fractions',
-      chapter: 'Understanding Fractions',
-      topic: genTopic,
+      grade: ch.grade,
+      subjectId: ch.subjectId,
+      subject: subjName,
+      chapterId: ch.id,
+      chapter: ch.title,
+      topic: topicLabel,
       questionType: 'single_choice',
-      difficulty: 'easy',
+      difficulty: genDifficulty,
       cognitiveLevel: 'understand',
       marks: 1,
       question: q.question,
@@ -184,10 +218,13 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
       explanation: q.explanation,
       hint: q.hint,
       commonMistake: 'Reviewing generated items before publishing is recommended.',
-      conceptTag: 'equivalence',
+      conceptTag: ch.id,
     }));
     onAddCustomQuestions(created);
-    setGenMsg({ ok: true, text: `Generated ${created.length} draft original questions and added them to the bank.` });
+    setGenMsg({
+      ok: true,
+      text: `Generated ${created.length} draft original questions for Class ${ch.grade} · ${ch.title} and added them to the bank.`,
+    });
   };
 
   const handleManualAdd = (e: React.FormEvent) => {
@@ -225,12 +262,35 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   };
 
   const allBank = [...customQuestions, ...ALL_QUESTIONS];
+  const normalizedQSearch = qSearch.trim().toLowerCase();
   const filteredBank = allBank.filter((q) => {
     const matchG = qGradeFilter === 'all' || q.grade === qGradeFilter;
     const matchS = qSubFilter === 'all' || q.subjectId === qSubFilter;
-    return matchG && matchS;
+    const matchStatus =
+      qStatusFilter === 'all' ||
+      (qStatusFilter === 'draft_ai_generated'
+        ? q.verificationStatus !== 'verified' && q.verificationStatus !== 'reviewed'
+        : q.verificationStatus === qStatusFilter);
+    const matchText =
+      !normalizedQSearch ||
+      q.question.toLowerCase().includes(normalizedQSearch) ||
+      q.chapter.toLowerCase().includes(normalizedQSearch) ||
+      q.topic.toLowerCase().includes(normalizedQSearch);
+    return matchG && matchS && matchStatus && matchText;
   });
   const totalQuestions = allBank.length;
+  const filteredImports = impStatusFilter === 'all'
+    ? importJobs
+    : importJobs.filter((j) => j.status === impStatusFilter);
+  const normalizedAuditQuery = auditQuery.trim().toLowerCase();
+  const filteredAuditLog = normalizedAuditQuery
+    ? auditLog.filter(
+        (entry) =>
+          entry.actor.toLowerCase().includes(normalizedAuditQuery) ||
+          entry.action.toLowerCase().includes(normalizedAuditQuery) ||
+          entry.target.toLowerCase().includes(normalizedAuditQuery),
+      )
+    : auditLog;
 
   return (
     <div className="space-y-6 animate-fade-up">
@@ -238,12 +298,12 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
         <div>
           <div className="text-xs text-slate-500 dark:text-slate-400">Super Admin Portal</div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-0.5">
-            Platform & EduCore Administration
+            Platform &amp; EduCore Administration
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{CURRICULUM_EDITION_NOTICE}</p>
         </div>
 
-        <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900">
+        <div className="flex flex-nowrap overflow-x-auto max-w-full gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900">
           {[
             { id: 'class1', label: 'Class 1 Governance' },
             { id: 'overview', label: 'Overview' },
@@ -255,11 +315,12 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             <button
               key={t.id}
               type="button"
+              aria-current={tab === t.id ? 'true' : undefined}
               onClick={() => setTab(t.id as typeof tab)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg cursor-pointer ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 tab === t.id
                   ? 'bg-white dark:bg-[#151C30] text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {t.label}
@@ -323,75 +384,131 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
               <FileUp className="h-4 w-4 text-indigo-600" />
               EduCore Source Registration (Authorized Materials Only)
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+            <div className="grid grid-cols-1 md:grid-cols-6 gap-2">
               <input
                 type="text"
+                aria-label="Document filename"
                 value={newFilename}
                 onChange={(e) => setNewFilename(e.target.value)}
-                placeholder="Document name (e.g. class6_math_ch1.pdf)"
+                placeholder="Document name (e.g. class1_math_ch1.pdf)"
                 className="md:col-span-2 px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
               />
-              <select value={newBoard} onChange={(e) => setNewBoard(e.target.value)} className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
+              <select aria-label="Education board" value={newBoard} onChange={(e) => setNewBoard(e.target.value)} className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
                 <option value="Kerala State SCERT">Kerala State SCERT</option>
                 <option value="NCERT / CBSE">NCERT / CBSE</option>
               </select>
-              <button type="submit" className="px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white cursor-pointer">
+              <select aria-label="Class grade" value={impGrade} onChange={(e) => setImpGrade(Number(e.target.value))} className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
+                <option value={1}>Class 1</option>
+                <option value={2}>Class 2</option>
+                <option value={3}>Class 3</option>
+                <option value={6}>Class 6</option>
+              </select>
+              <select aria-label="Subject" value={impSubjectId} onChange={(e) => setImpSubjectId(e.target.value)} className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
+                {SUBJECTS.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                disabled={!newFilename.trim()}
+                className="btn-tactile px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white cursor-pointer"
+              >
                 Register Source
               </button>
             </div>
             <input
               type="url"
+              aria-label="Official reference portal URL"
               value={newUrl}
               onChange={(e) => setNewUrl(e.target.value)}
               placeholder="Official reference portal URL"
               className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
             />
+            {impMsg && (
+              <div role="status" aria-live="polite" className="flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 rounded-lg px-3 py-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                {impMsg}
+              </div>
+            )}
           </form>
 
+          <div className="flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="Filter import jobs by status">
+            {(['all', 'Awaiting Review', 'Approved', 'Published'] as const).map((st) => (
+              <button
+                key={st}
+                type="button"
+                aria-pressed={impStatusFilter === st}
+                onClick={() => setImpStatusFilter(st)}
+                className={`px-3 py-1.5 rounded-lg border font-medium cursor-pointer tabular-nums ${
+                  impStatusFilter === st
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {st === 'all' ? `All (${importJobs.length})` : st}
+              </button>
+            ))}
+          </div>
+
           <div className="space-y-3">
-            {importJobs.map((job) => (
-              <div key={job.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">{job.filename}</div>
-                    <div className="text-xs text-slate-500 mt-0.5">
-                      {job.board} · Class {job.grade} · {job.subject} · Confidence {(job.confidence * 100).toFixed(0)}% · {job.checksum}
+            {filteredImports.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center space-y-2 text-xs text-slate-500">
+                <p>No import jobs match "{impStatusFilter}".</p>
+                {impStatusFilter !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => setImpStatusFilter('all')}
+                    className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                  >
+                    Show all imports
+                  </button>
+                )}
+              </div>
+            ) : (
+              filteredImports.map((job) => (
+                <div key={job.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 break-words">{job.filename}</div>
+                      <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                        {job.board} · Class {job.grade} · {job.subject} · Confidence {(job.confidence * 100).toFixed(0)}% · {job.checksum}
+                      </div>
+                    </div>
+                    <span className={`text-xs font-semibold shrink-0 ${job.status === 'Published' ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                      {job.status}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <strong>Extracted Content:</strong> {job.extractedSample}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                    <span>{job.licenseNote}</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {safeHttpUrl(job.sourceUrl) && (
+                        <a
+                          href={safeHttpUrl(job.sourceUrl)!}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+                        >
+                          Open Source
+                        </a>
+                      )}
+                      {job.status !== 'Approved' && job.status !== 'Published' && (
+                        <button type="button" onClick={() => onApproveImport(job.id, 'Approved')} className="btn-tactile px-3 py-1.5 rounded-lg border border-indigo-300 text-indigo-700 dark:text-indigo-300 font-medium cursor-pointer">
+                          Approve Extraction
+                        </button>
+                      )}
+                      {job.status !== 'Published' && (
+                        <button type="button" onClick={() => onApproveImport(job.id, 'Published')} className="btn-tactile inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Publish
+                        </button>
+                      )}
                     </div>
                   </div>
-                  <span className={`text-xs font-semibold ${job.status === 'Published' ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
-                    {job.status}
-                  </span>
                 </div>
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  <strong>Extracted Content:</strong> {job.extractedSample}
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                  <span>{job.licenseNote}</span>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {safeHttpUrl(job.sourceUrl) && (
-                      <a
-                        href={safeHttpUrl(job.sourceUrl)!}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
-                      >
-                        Open Source
-                      </a>
-                    )}
-                    {job.status !== 'Approved' && job.status !== 'Published' && (
-                      <button type="button" onClick={() => onApproveImport(job.id, 'Approved')} className="px-3 py-1.5 rounded-lg border border-indigo-300 text-indigo-700 dark:text-indigo-300 font-medium cursor-pointer">
-                        Approve Extraction
-                      </button>
-                    )}
-                    {job.status !== 'Published' && (
-                      <button type="button" onClick={() => onApproveImport(job.id, 'Published')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold cursor-pointer">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Publish
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       )}
@@ -399,14 +516,46 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
       {tab === 'questions' && (
         <div className="space-y-4">
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="text-sm font-semibold">Generate Draft Original Questions (Gemini API)</h2>
-                <p className="text-xs text-slate-500">Calls server-side `/api/v1/ai/generate-questions` and saves drafts for review.</p>
+                <p className="text-xs text-slate-500">Calls server-side `/api/v1/ai/generate-questions` and saves drafts tagged to the selected class and chapter.</p>
               </div>
-              <div className="flex items-center gap-2">
-                <input type="text" value={genTopic} onChange={(e) => setGenTopic(e.target.value)} className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
-                <button type="button" disabled={genBusy} onClick={handleGenerateQuestions} className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white disabled:opacity-50 cursor-pointer">
+              <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                <select
+                  aria-label="Target chapter for generated questions"
+                  value={genChapterId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setGenChapterId(nextId);
+                    const nextCh = CHAPTERS.find((c) => c.id === nextId);
+                    if (nextCh) setGenTopic(nextCh.topics[0]?.title || nextCh.title);
+                  }}
+                  className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 max-w-[240px]"
+                >
+                  {CHAPTERS.map((c) => (
+                    <option key={c.id} value={c.id}>Class {c.grade} · {c.title}</option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Question difficulty"
+                  value={genDifficulty}
+                  onChange={(e) => setGenDifficulty(e.target.value as 'easy' | 'medium' | 'hard')}
+                  className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
+                >
+                  <option value="easy">Easy</option>
+                  <option value="medium">Medium</option>
+                  <option value="hard">Hard</option>
+                </select>
+                <input
+                  type="text"
+                  aria-label="Question topic"
+                  value={genTopic}
+                  onChange={(e) => setGenTopic(e.target.value)}
+                  placeholder="Topic focus..."
+                  className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
+                />
+                <button type="button" disabled={genBusy} onClick={handleGenerateQuestions} className="btn-tactile inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white disabled:opacity-50 cursor-pointer">
                   <Sparkles className="h-3.5 w-3.5" /> {genBusy ? 'Generating...' : 'Generate 2 Questions'}
                 </button>
               </div>
@@ -423,38 +572,66 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           <form onSubmit={handleManualAdd} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 space-y-3">
             <h2 className="text-sm font-semibold">Add Original Question Manually</h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-              <select value={mChapterId} onChange={(e) => setMChapterId(e.target.value)} className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
+              <select aria-label="Chapter for manual question" value={mChapterId} onChange={(e) => setMChapterId(e.target.value)} className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
                 {CHAPTERS.map((c) => (
                   <option key={c.id} value={c.id}>Class {c.grade} · {c.title}</option>
                 ))}
               </select>
-              <input type="text" value={mAnswer} onChange={(e) => setMAnswer(e.target.value)} placeholder="Expected answer / keywords..." className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
-              <button type="submit" className="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-indigo-600 text-white cursor-pointer">
+              <input type="text" aria-label="Expected answer" dir="auto" value={mAnswer} onChange={(e) => setMAnswer(e.target.value)} placeholder="Expected answer / keywords..." className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
+              <button
+                type="submit"
+                disabled={!mText.trim() || !mAnswer.trim()}
+                className="btn-tactile px-4 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-indigo-600 disabled:opacity-40 text-white cursor-pointer"
+              >
                 Add Question
               </button>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-              <input type="text" value={mText} onChange={(e) => setMText(e.target.value)} placeholder="Question prompt..." className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
-              <input type="text" value={mExplain} onChange={(e) => setMExplain(e.target.value)} placeholder="Short explanation (optional)..." className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
+              <input type="text" aria-label="Question prompt" dir="auto" value={mText} onChange={(e) => setMText(e.target.value)} placeholder="Question prompt..." className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
+              <input type="text" aria-label="Short explanation" dir="auto" value={mExplain} onChange={(e) => setMExplain(e.target.value)} placeholder="Short explanation (optional)..." className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
             </div>
           </form>
 
           {/* Filter Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex flex-wrap gap-1.5">
-              {(['all', 1, 2, 3, 6] as const).map((g) => (
-                <button key={String(g)} type="button" onClick={() => setQGradeFilter(g)} className={`px-3 py-1.5 rounded-lg border font-medium cursor-pointer ${qGradeFilter === g ? 'bg-indigo-600 text-white border-indigo-600' : 'border-slate-200 dark:border-slate-700'}`}>
-                  {g === 'all' ? 'All Classes' : `Class ${g}`}
-                </button>
-              ))}
+          <div className="space-y-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {(['all', 1, 2, 3, 6] as const).map((g) => (
+                  <button key={String(g)} type="button" aria-pressed={qGradeFilter === g} onClick={() => setQGradeFilter(g)} className={`px-3 py-1.5 rounded-lg border font-medium cursor-pointer ${qGradeFilter === g ? 'bg-indigo-600 text-white border-indigo-600' : 'border-slate-200 dark:border-slate-700'}`}>
+                    {g === 'all' ? 'All Classes' : `Class ${g}`}
+                  </button>
+                ))}
+              </div>
+              <span className="text-[11px] text-slate-500 tabular-nums">
+                Showing {filteredBank.length} of {totalQuestions} questions
+              </span>
             </div>
-            <select value={qSubFilter} onChange={(e) => setQSubFilter(e.target.value)} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30]">
-              <option value="all">All Subjects ({filteredBank.length})</option>
-              {SUBJECTS.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-auto sm:flex-1 min-w-0 sm:min-w-[180px]">
+                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  aria-label="Search question bank"
+                  value={qSearch}
+                  onChange={(e) => setQSearch(e.target.value)}
+                  placeholder="Search question prompt, chapter, or topic..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30]"
+                />
+              </div>
+              <select aria-label="Filter by subject" value={qSubFilter} onChange={(e) => setQSubFilter(e.target.value)} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30]">
+                <option value="all">All Subjects</option>
+                {SUBJECTS.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+              <select aria-label="Filter by verification status" value={qStatusFilter} onChange={(e) => setQStatusFilter(e.target.value as typeof qStatusFilter)} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30]">
+                <option value="all">All Statuses</option>
+                <option value="verified">Verified</option>
+                <option value="reviewed">Reviewed</option>
+                <option value="draft_ai_generated">Draft AI</option>
+              </select>
+            </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] overflow-x-auto max-h-[520px]">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] overflow-x-auto max-h-[420px] sm:max-h-[520px]">
             <table className="w-full text-left text-xs">
               <thead className="sticky top-0 bg-slate-50 dark:bg-slate-900 text-slate-500 border-b border-slate-200 dark:border-slate-800">
                 <tr>
@@ -466,21 +643,43 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredBank.map((q) => (
-                  <tr key={q.id}>
-                    <td className="px-4 py-3 font-mono-num font-semibold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">Cl {q.grade}</td>
-                    <td className="px-4 py-3 text-slate-900 dark:text-slate-100 max-w-md">{q.question}</td>
-                    <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{q.chapter}</td>
-                    <td className="px-4 py-3 font-mono-num">{q.questionType}</td>
-                    <td className="px-4 py-3">
-                      {q.verificationStatus === 'verified'
-                        ? 'Verified'
-                        : q.verificationStatus === 'reviewed'
-                          ? 'Reviewed'
-                          : 'Draft AI'}
+                {filteredBank.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
+                      <div className="space-y-2">
+                        <p>No questions match your current filters.</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQGradeFilter('all');
+                            setQSubFilter('all');
+                            setQStatusFilter('all');
+                            setQSearch('');
+                          }}
+                          className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                        >
+                          Clear filters
+                        </button>
+                      </div>
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  filteredBank.map((q) => (
+                    <tr key={q.id}>
+                      <td className="px-4 py-3 font-mono-num tabular-nums font-semibold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">Cl {q.grade}</td>
+                      <td dir="auto" className="px-4 py-3 text-slate-900 dark:text-slate-100 max-w-md break-words">{q.question}</td>
+                      <td dir="auto" className="px-4 py-3 text-slate-600 dark:text-slate-400">{q.chapter}</td>
+                      <td className="px-4 py-3 font-mono-num whitespace-nowrap">{q.questionType}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {q.verificationStatus === 'verified'
+                          ? 'Verified'
+                          : q.verificationStatus === 'reviewed'
+                            ? 'Reviewed'
+                            : 'Draft AI'}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -497,7 +696,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
               <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
                 Original fictional adult Indian female educator portrait fallback. Ready to replace with a licensed rigged GLB/GLTF avatar containing facial morph targets and viseme blend shapes.
               </p>
-              <div className="text-slate-500 pt-1">Voice provider: Browser Web Speech API (en-IN fallback) / Google Cloud TTS ready in Rust backend.</div>
+              <div className="text-slate-500 pt-1">Voice provider: Unified Audio Guide Service (EN / ML / HI / AR with visual-timer fallback) / Cloud TTS ready in backend.</div>
             </div>
           </div>
 
@@ -557,7 +756,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                 type="button"
                 disabled={syncBusy}
                 onClick={handleSyncAppwrite}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white disabled:opacity-50 cursor-pointer"
+                className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50 cursor-pointer"
               >
                 <Database className="h-3.5 w-3.5" />
                 {syncBusy ? 'Seeding Chapters...' : 'Seed Chapter Packs to Appwrite'}
@@ -565,7 +764,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             </div>
 
             {health?.curriculum_stats && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
                 <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-3">
                   <div className="text-slate-500">Chapters</div>
                   <div className="text-lg font-bold font-mono-num">{health.curriculum_stats.chapters_count}</div>
@@ -626,23 +825,41 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
 
               <div className="grid grid-cols-1 lg:grid-cols-5 gap-3">
                 <div className="lg:col-span-2 space-y-1.5 max-h-64 overflow-y-auto pr-1">
-                  {catalogItems.map((ch) => (
-                    <button
-                      key={ch.id}
-                      type="button"
-                      onClick={() => handleInspectChapter(ch.id)}
-                      className={`w-full text-left rounded-lg border px-3 py-2 text-xs cursor-pointer transition ${
-                        selectedPack?.chapter.id === ch.id
-                          ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
-                          : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/50'
-                      }`}
-                    >
-                      <div className="font-medium text-slate-900 dark:text-slate-100 truncate">{ch.title}</div>
-                      <div className="text-[11px] text-slate-500 font-mono-num mt-0.5">
-                        {ch.subject} · {ch.topicsCount} topics · {ch.questionsCount} Q · {ch.estimatedPackKb} KB
-                      </div>
-                    </button>
-                  ))}
+                  {catalogLoading ? (
+                    <div className="p-4 text-xs text-slate-500">Loading chapter catalog...</div>
+                  ) : catalogError ? (
+                    <div className="rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-900 dark:text-amber-200 space-y-2">
+                      <p>{catalogError}</p>
+                      <button
+                        type="button"
+                        onClick={() => setCatalogRetryTick((n) => n + 1)}
+                        className="px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  ) : catalogItems.length === 0 ? (
+                    <div className="p-4 text-xs text-slate-500">No chapters found for Class {catalogGrade}.</div>
+                  ) : (
+                    catalogItems.map((ch) => (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        aria-current={selectedPack?.chapter.id === ch.id ? 'true' : undefined}
+                        onClick={() => handleInspectChapter(ch.id)}
+                        className={`w-full text-left rounded-lg border px-3 py-2 text-xs cursor-pointer transition ${
+                          selectedPack?.chapter.id === ch.id
+                            ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
+                            : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/50'
+                        }`}
+                      >
+                        <div dir="auto" className="font-medium text-slate-900 dark:text-slate-100 truncate">{ch.title}</div>
+                        <div className="text-[11px] text-slate-500 font-mono-num tabular-nums mt-0.5">
+                          {ch.subject} · {ch.topicsCount} topics · {ch.questionsCount} Q · {ch.estimatedPackKb} KB
+                        </div>
+                      </button>
+                    ))
+                  )}
                 </div>
 
                 <div className="lg:col-span-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 p-3.5 text-xs space-y-2.5 max-h-64 overflow-y-auto">
@@ -706,7 +923,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             )}
 
             <form onSubmit={handleSearchKb} className="flex flex-wrap gap-2 pt-1">
-              <div className="relative flex-1 min-w-[200px]">
+              <div className="relative w-full sm:w-auto sm:flex-1 min-w-0 sm:min-w-[180px]">
                 <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -775,50 +992,85 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             >
               <input
                 type="password"
+                aria-label="New Supervisor password"
                 minLength={8}
                 required
                 value={newSupPass}
                 onChange={(e) => setNewSupPass(e.target.value)}
                 placeholder="New Supervisor password (min 8 chars)"
-                className="flex-1 min-w-[220px] px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
+                className="w-full sm:w-auto sm:flex-1 min-w-0 sm:min-w-[200px] px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
               />
               <button
                 type="submit"
                 disabled={supPassBusy}
-                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                className="btn-tactile px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
                 {supPassBusy ? 'Updating...' : 'Save Passcode'}
               </button>
             </form>
             {supPassMsg && (
-              <div className={`text-xs font-medium ${supPassMsg.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>
+              <div role={supPassMsg.ok ? 'status' : 'alert'} className={`text-xs font-medium ${supPassMsg.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>
                 {supPassMsg.text}
               </div>
             )}
           </div>
 
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] overflow-x-auto">
-            <div className="px-5 py-3 border-b border-slate-100 dark:border-slate-800 text-sm font-semibold">Audit Log</div>
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-900/60 text-slate-500">
-                <tr>
-                  <th className="px-4 py-2.5">Timestamp</th>
-                  <th className="px-4 py-2.5">Actor</th>
-                  <th className="px-4 py-2.5">Action</th>
-                  <th className="px-4 py-2.5">Target</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {auditLog.map((entry) => (
-                  <tr key={entry.id}>
-                    <td className="px-4 py-2.5 font-mono-num">{entry.timestamp}</td>
-                    <td className="px-4 py-2.5 font-medium">{entry.actor}</td>
-                    <td className="px-4 py-2.5 text-slate-600 dark:text-slate-300">{entry.action}</td>
-                    <td className="px-4 py-2.5">{entry.target}</td>
+            <div className="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-semibold">Audit Log</div>
+              {auditLog.length > 0 && (
+                <div className="relative w-full sm:w-64">
+                  <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="search"
+                    aria-label="Filter platform audit log"
+                    value={auditQuery}
+                    onChange={(e) => setAuditQuery(e.target.value)}
+                    placeholder="Filter actor, action, or target..."
+                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
+                  />
+                </div>
+              )}
+            </div>
+            {filteredAuditLog.length === 0 ? (
+              <div className="px-5 py-8 text-center text-xs text-slate-500 space-y-2">
+                <p>
+                  {auditLog.length === 0
+                    ? 'No administrative audit events recorded yet.'
+                    : `No audit entries match "${auditQuery}".`}
+                </p>
+                {auditQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setAuditQuery('')}
+                    className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                  >
+                    Clear filter
+                  </button>
+                )}
+              </div>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 dark:bg-slate-900/60 text-slate-500">
+                  <tr>
+                    <th className="px-4 py-2.5">Timestamp</th>
+                    <th className="px-4 py-2.5">Actor</th>
+                    <th className="px-4 py-2.5">Action</th>
+                    <th className="px-4 py-2.5">Target</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {filteredAuditLog.map((entry) => (
+                    <tr key={entry.id}>
+                      <td className="px-4 py-2.5 font-mono-num tabular-nums whitespace-nowrap">{entry.timestamp}</td>
+                      <td className="px-4 py-2.5 font-medium whitespace-nowrap">{entry.actor}</td>
+                      <td dir="auto" className="px-4 py-2.5 text-slate-600 dark:text-slate-300 break-words">{entry.action}</td>
+                      <td className="px-4 py-2.5 whitespace-nowrap">{entry.target}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       )}

@@ -32,9 +32,12 @@ const ALL_23_GAMES: ActivityGameId[] = [
   'syllable_rhyme',
   'ml_word_builder',
   'ar_word_joiner',
+  'memory_pairs',
+  'skip_count_hop',
+  'listen_tap',
 ];
 
-const ALL_16_TEMPLATES: ColoringTemplateId[] = [
+const ALL_22_TEMPLATES: ColoringTemplateId[] = [
   'house',
   'butterfly',
   'fish',
@@ -51,6 +54,12 @@ const ALL_16_TEMPLATES: ColoringTemplateId[] = [
   'umbrella',
   'cupcake',
   'star_moon',
+  'elephant',
+  'coconut_tree',
+  'peacock',
+  'train',
+  'lantern',
+  'clock',
 ];
 
 const REQUIRED_SCENES = [
@@ -72,13 +81,13 @@ const assert = (cond: boolean, msg: string) => {
   if (!cond) failures.push(msg);
 };
 
-// 1. Verify 20 unique stickers across all 5 categories
-assert(CLASS1_STICKERS.length === 20, `Expected 20 stickers, found ${CLASS1_STICKERS.length}`);
+// 1. Verify 28 unique stickers across all 5 categories
+assert(CLASS1_STICKERS.length === 28, `Expected 28 stickers, found ${CLASS1_STICKERS.length}`);
 const stickerIds = new Set(CLASS1_STICKERS.map((s) => s.id));
-assert(stickerIds.size === 20, `Expected 20 unique sticker IDs, found ${stickerIds.size}`);
+assert(stickerIds.size === 28, `Expected 28 unique sticker IDs, found ${stickerIds.size}`);
 for (const cat of ['math', 'language', 'kerala', 'arabic', 'creator'] as const) {
   const count = CLASS1_STICKERS.filter((s) => s.category === cat).length;
-  assert(count === 4, `Expected 4 stickers in category "${cat}", found ${count}`);
+  assert(count >= 4, `Expected >= 4 stickers in category "${cat}", found ${count}`);
 }
 
 // 2. Verify all 101 chapters have >= 4 tailored games, valid coloring template, and safe language pairing
@@ -91,7 +100,7 @@ const usedGames = new Set<string>();
 for (const ch of CLASS1_CHAPTERS) {
   const bp = getChapterVisualBlueprint(ch);
   if (bp.recommendedMiniGames.length < 4) chaptersUnder4++;
-  if (!ALL_16_TEMPLATES.includes(bp.coloringTemplate)) invalidTemplates++;
+  if (!ALL_22_TEMPLATES.includes(bp.coloringTemplate)) invalidTemplates++;
   usedTemplates.add(bp.coloringTemplate);
   bp.recommendedMiniGames.forEach((g) => usedGames.add(g));
   if ((ch.languageCode === 'ml-IN' || ch.languageCode === 'ar-SA') && bp.recommendedMiniGames.includes('phonics_en')) {
@@ -111,9 +120,9 @@ for (const g of ALL_23_GAMES) {
 }
 assert(deckSrc.includes('Games Arcade'), 'Class1ActivityDeck.tsx missing All Games Arcade toggle');
 
-// 4. Verify GuidedDrawingCanvas handles all 16 templates + Undo/Redo + Magic brush + 4 paper styles + Save to Gallery
+// 4. Verify GuidedDrawingCanvas handles all 22 templates + Undo/Redo + Magic brush + 4 paper styles + Save to Gallery
 const canvasSrc = fs.readFileSync(path.resolve('src/components/class1/GuidedDrawingCanvas.tsx'), 'utf8');
-for (const tpl of ALL_16_TEMPLATES) {
+for (const tpl of ALL_22_TEMPLATES) {
   assert(canvasSrc.includes(`'${tpl}'`), `GuidedDrawingCanvas.tsx missing template "${tpl}"`);
 }
 for (const paper of ['blank', 'ruled', 'fourline', 'grid']) {
@@ -139,15 +148,20 @@ assert(playerSrc.includes('saveArtworkToGallery'), 'Class1ChapterPlayer.tsx miss
 assert(playerSrc.includes('recordGamePlayed'), 'Class1ChapterPlayer.tsx missing recordGamePlayed');
 assert(playerSrc.includes('onOpenStickerBook'), 'Class1ChapterPlayer.tsx missing onOpenStickerBook');
 assert(playerSrc.includes('One at a Time'), 'Class1ChapterPlayer.tsx missing Quiz Focus Mode toggle');
+assert(playerSrc.includes('recordQuizPerfected'), 'Class1ChapterPlayer.tsx missing recordQuizPerfected');
 assert(playerSrc.includes('Mastery Trophy'), 'Class1ChapterPlayer.tsx missing upgraded Mastery Trophy card');
 
-// 7. Verify Class1JourneyView wires Sticker Drawer, search/filter, SVG rings, and Continue spotlight
+// 7. Verify Class1JourneyView wires Sticker Drawer, next-sticker hint, search/filter, SVG rings, and Continue spotlight
 const journeySrc = fs.readFileSync(path.resolve('src/components/class1/Class1JourneyView.tsx'), 'utf8');
 assert(journeySrc.includes('Class1StickerAndAwardsDrawer'), 'Class1JourneyView.tsx missing Class1StickerAndAwardsDrawer');
+assert(journeySrc.includes('getNextStickerHint'), 'Class1JourneyView.tsx missing getNextStickerHint');
 assert(journeySrc.includes('SubjectProgressRing'), 'Class1JourneyView.tsx missing SubjectProgressRing');
 assert(journeySrc.includes('Continue Where You Left Off'), 'Class1JourneyView.tsx missing Continue Learning spotlight');
 assert(journeySrc.includes('searchQuery'), 'Class1JourneyView.tsx missing chapter search bar');
 assert(journeySrc.includes('statusFilter'), 'Class1JourneyView.tsx missing status filter pills');
+
+const drawerSrc = fs.readFileSync(path.resolve('src/components/class1/Class1StickerAndAwardsDrawer.tsx'), 'utf8');
+assert(drawerSrc.includes('Certificate'), 'Class1StickerAndAwardsDrawer.tsx missing Certificate tab');
 
 // 8. Verify single-engine speech synthesis compliance (zero ad-hoc calls outside audioGuideService.ts)
 const class1Dir = path.resolve('src/components/class1');
@@ -172,7 +186,7 @@ console.log(
       stickers: CLASS1_STICKERS.length,
       gamesWiredInDeck: ALL_23_GAMES.length,
       uniqueGamesUsedInBlueprints: usedGames.size,
-      coloringTemplates: ALL_16_TEMPLATES.length,
+      coloringTemplates: ALL_22_TEMPLATES.length,
       uniqueTemplatesUsedInBlueprints: usedTemplates.size,
       dedicatedNewScenesChecked: REQUIRED_SCENES.length,
     },

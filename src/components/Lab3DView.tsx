@@ -1086,11 +1086,12 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
       </div>
 
       {/* Scene selector tabs */}
-      <div className="flex flex-wrap gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900/80 w-fit">
+      <div className="flex flex-nowrap overflow-x-auto max-w-full gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900/80">
         {visibleScenes.map((s) => (
           <button
             key={s.id}
             type="button"
+            aria-current={sceneId === s.id ? 'true' : undefined}
             onClick={() => setSceneId(s.id)}
             className={`px-3.5 py-2 text-xs font-medium rounded-lg cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
               sceneId === s.id
@@ -1118,28 +1119,28 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
             <p className="text-xs text-slate-500">{activeMeta.note}</p>
           </div>
         ) : (
-          <div ref={mountRef} className="w-full h-[460px] sm:h-[520px]" />
+          <div ref={mountRef} className="w-full h-[300px] sm:h-[460px] lg:h-[520px]" />
         )}
 
         {/* Solid Bottom Control Dock (no backdrop-blur over WebGL) */}
         {!show2D && !webglError && (
-          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-[780px] flex flex-col items-center">
+          <div className="absolute bottom-2 sm:bottom-3 left-1/2 -translate-x-1/2 w-[calc(100%-16px)] sm:w-[calc(100%-24px)] max-w-[780px] flex flex-col items-center">
             <button
               type="button"
               onClick={() => setDockOpen((o) => !o)}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-t-lg text-[11px] font-medium bg-slate-900/95 text-slate-200 border border-b-0 border-slate-700 cursor-pointer"
+              className="inline-flex items-center gap-1 px-3 py-1.5 sm:py-1 min-h-[34px] sm:min-h-0 rounded-t-lg text-[11px] font-medium bg-slate-900/95 text-slate-200 border border-b-0 border-slate-700 cursor-pointer"
             >
               {dockOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
               {dockOpen ? 'Hide Controls' : 'Show Controls'}
             </button>
 
             {dockOpen && (
-              <div className="w-full rounded-xl bg-slate-900/95 text-white border border-slate-700 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
+              <div className="w-full rounded-xl bg-slate-900/95 text-white border border-slate-700 px-3 py-2.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+                <div className="flex items-center gap-1.5 sm:gap-2">
                   <button
                     type="button"
                     onClick={() => setPlaying((p) => !p)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-semibold cursor-pointer"
+                    className="btn-tactile inline-flex items-center gap-1 px-3 py-1.5 min-h-[38px] sm:min-h-[36px] rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-semibold cursor-pointer"
                   >
                     {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                     {playing ? 'Pause' : 'Play'}
@@ -1147,10 +1148,11 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
                   <button
                     type="button"
                     onClick={() => resetCamRef.current()}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs cursor-pointer"
+                    className="btn-tactile inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[38px] sm:min-h-[36px] rounded-lg bg-slate-800 hover:bg-slate-700 text-xs cursor-pointer"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
-                    Reset View
+                    <span className="hidden xs:inline sm:inline">Reset View</span>
+                    <span className="sm:hidden sr-only">Reset View</span>
                   </button>
                 </div>
 
@@ -1158,37 +1160,39 @@ export const Lab3DView: React.FC<Lab3DViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setCircuitClosed((c) => !c)}
-                    className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                    className={`btn-tactile inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 min-h-[38px] sm:min-h-[36px] rounded-lg text-xs font-semibold cursor-pointer ${
                       circuitClosed ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-amber-600 hover:bg-amber-700'
                     }`}
                   >
                     <Power className="h-3.5 w-3.5" />
-                    Switch: {circuitClosed ? 'CLOSED (Bulb ON)' : 'OPEN (Bulb OFF)'}
+                    <span className="hidden sm:inline">Switch: </span>
+                    {circuitClosed ? 'CLOSED (Bulb ON)' : 'OPEN (Bulb OFF)'}
                   </button>
                 ) : (
                   <label className="flex items-center gap-2 text-xs text-slate-300">
                     <span>Speed</span>
                     <input
                       type="range"
+                      aria-label="Animation speed"
                       min={0.2}
                       max={2.5}
                       step={0.1}
                       value={speed}
                       onChange={(e) => setSpeed(Number(e.target.value))}
-                      className="w-24 accent-cyan-400 cursor-pointer"
+                      className="w-20 sm:w-24 accent-cyan-400 cursor-pointer"
                     />
-                    <span className="font-mono-num w-8">{speed.toFixed(1)}x</span>
+                    <span className="font-mono-num tabular-nums w-8">{speed.toFixed(1)}x</span>
                   </label>
                 )}
 
                 {sceneId === 'geometry' && (
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
                     {(['cube', 'cuboid', 'cylinder', 'cone', 'sphere'] as SolidType[]).map((st) => (
                       <button
                         key={st}
                         type="button"
                         onClick={() => setSolidType(st)}
-                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium capitalize cursor-pointer ${
+                        className={`px-2.5 py-1.5 sm:py-1 min-h-[34px] sm:min-h-0 rounded-md text-[11px] font-medium capitalize cursor-pointer ${
                           solidType === st ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                         }`}
                       >

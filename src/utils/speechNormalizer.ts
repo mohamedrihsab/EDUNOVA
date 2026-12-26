@@ -54,28 +54,101 @@ export function normalizeForSpeech(text: string): string {
     .trim();
 }
 
+const INDIAN_ENGLISH_NAME_HINTS = [
+  'neerja',
+  'heera',
+  'veena',
+  'priya',
+  'aditi',
+  'kavya',
+  'lekha',
+  'sangeeta',
+  'kalpana',
+  'kajal',
+  'isha',
+  'ananya',
+  'swara',
+  'shruti',
+  'ravi',
+  'prabhat',
+  'rishi',
+  'india',
+  'indian',
+];
+
+const FEMALE_VOICE_HINTS = [
+  'neerja',
+  'heera',
+  'veena',
+  'priya',
+  'aditi',
+  'kavya',
+  'lekha',
+  'sangeeta',
+  'kalpana',
+  'kajal',
+  'isha',
+  'ananya',
+  'swara',
+  'shruti',
+  'female',
+  'woman',
+];
+
+function normLang(lang: string): string {
+  return lang.toLowerCase().replace(/_/g, '-').trim();
+}
+
+export function isIndianEnglishVoice(voice: Pick<SpeechSynthesisVoice, 'lang' | 'name'> | null | undefined): boolean {
+  if (!voice) return false;
+  const lang = normLang(voice.lang || '');
+  const name = (voice.name || '').toLowerCase();
+  if (lang === 'en-in' || lang.startsWith('en-in-')) return true;
+  if (lang.startsWith('en') && INDIAN_ENGLISH_NAME_HINTS.some((h) => name.includes(h))) return true;
+  return false;
+}
+
 export function selectPreferredIndianFemaleVoice(
   voices: SpeechSynthesisVoice[],
   preferredLang = 'en-IN',
 ): SpeechSynthesisVoice | null {
   if (!voices.length) return null;
   const lower = (s: string) => s.toLowerCase();
+  const target = normLang(preferredLang);
 
-  // Priority 1: Exact locale female voice hints (Neerja, Veena, Heera, Priya, Aditi, Kavya, Lekha)
-  const femaleHints = ['neerja', 'heera', 'veena', 'priya', 'aditi', 'kavya', 'lekha', 'female', 'woman', 'sangeeta', 'kalpana'];
+  // For English, strictly enforce Indian English (en-IN) — never silently lock to US/UK voices.
+  if (target.startsWith('en')) {
+    const exactEnIn = voices.filter((v) => {
+      const vl = normLang(v.lang || '');
+      return vl === 'en-in' || vl.startsWith('en-in-');
+    });
+    const exactFemale = exactEnIn.find((v) => FEMALE_VOICE_HINTS.some((h) => lower(v.name).includes(h)));
+    if (exactFemale) return exactFemale;
+    if (exactEnIn.length > 0) return exactEnIn[0];
 
-  const byLang = voices.filter((v) => lower(v.lang).startsWith(lower(preferredLang).slice(0, 2)));
-  const exactLocale = voices.filter((v) => lower(v.lang) === lower(preferredLang) || lower(v.lang).replace('_', '-') === lower(preferredLang));
+    const namedIndianEn = voices.filter((v) => isIndianEnglishVoice(v));
+    const namedFemale = namedIndianEn.find((v) => FEMALE_VOICE_HINTS.some((h) => lower(v.name).includes(h)));
+    if (namedFemale) return namedFemale;
+    if (namedIndianEn.length > 0) return namedIndianEn[0];
 
-  const exactFemale = exactLocale.find((v) => femaleHints.some((h) => lower(v.name).includes(h)));
+    return null;
+  }
+
+  // Priority 1: Exact locale female voice hints
+  const targetPrefix = target.slice(0, 2);
+  const exactLocale = voices.filter((v) => {
+    const vl = normLang(v.lang || '');
+    return vl === target || vl.startsWith(`${target}-`);
+  });
+
+  const exactFemale = exactLocale.find((v) => FEMALE_VOICE_HINTS.some((h) => lower(v.name).includes(h)));
   if (exactFemale) return exactFemale;
   if (exactLocale.length > 0) return exactLocale[0];
 
-  const langFemale = byLang.find((v) => femaleHints.some((h) => lower(v.name).includes(h)));
+  const byLang = voices.filter((v) => normLang(v.lang || '').startsWith(targetPrefix));
+  const langFemale = byLang.find((v) => FEMALE_VOICE_HINTS.some((h) => lower(v.name).includes(h)));
   if (langFemale) return langFemale;
+  if (byLang.length > 0) return byLang[0];
 
-  const enIndian = voices.find((v) => lower(v.lang).includes('in') && lower(v.lang).includes('en'));
-  if (enIndian) return enIndian;
-
-  return voices.find((v) => lower(v.name).includes('female')) || voices[0];
+  return null;
 }

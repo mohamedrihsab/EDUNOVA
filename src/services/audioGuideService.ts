@@ -1,5 +1,9 @@
 import type { AudioLangCode } from '../data/class1Canonical';
-import { normalizeForSpeech, selectPreferredIndianFemaleVoice } from '../utils/speechNormalizer';
+import {
+  isIndianEnglishVoice,
+  normalizeForSpeech,
+  selectPreferredIndianFemaleVoice,
+} from '../utils/speechNormalizer';
 
 export interface AudioLanguageMeta {
   code: AudioLangCode;
@@ -27,6 +31,17 @@ export interface VoiceSupportInfo {
   hasNativeVoice: boolean;
   voiceName: string | null;
   availableCount: number;
+  selectedByUser: boolean;
+  isManualFallback: boolean;
+}
+
+export interface InstalledVoiceInfo {
+  name: string;
+  lang: string;
+  isIndianEnglish: boolean;
+  isLangMatch: boolean;
+  localService: boolean;
+  default: boolean;
 }
 
 export type AudioFallbackMode = 'native' | 'fallback_voice' | 'visual_timer';
@@ -48,6 +63,9 @@ export interface AudioGuideState {
   voiceName: string | null;
   fallbackMode: AudioFallbackMode;
   availableVoiceCount: number;
+  speechStarted: boolean;
+  audioError: string | null;
+  preferredVoicesByLang: Partial<Record<AudioLangCode, string>>;
 }
 
 export interface SpeakOptions {
@@ -56,6 +74,7 @@ export interface SpeakOptions {
   rate?: number;
   autoTriggered?: boolean;
   startSentenceIndex?: number;
+  unmute?: boolean;
 }
 
 type Listener = (state: AudioGuideState) => void;
@@ -66,10 +85,26 @@ interface StoredAudioPrefs {
   rate?: number;
   muted?: boolean;
   autoRead?: boolean;
+  preferredVoicesByLang?: Partial<Record<AudioLangCode, string>>;
 }
 
 export function inferDirForLang(lang: AudioLangCode): 'ltr' | 'rtl' {
   return lang.toLowerCase().startsWith('ar') ? 'rtl' : 'ltr';
+}
+
+/**
+ * If a non-English chapter/hotspot passes a purely Latin-script English sentence,
+ * speak it with Indian English (`en-IN`) so English words are never read by an
+ * Arabic, Malayalam, or Hindi voice.
+ */
+export function inferSpeechLang(text: string, requestedLang: AudioLangCode): AudioLangCode {
+  if (requestedLang === 'en-IN') return 'en-IN';
+  const hasLatin = /[A-Za-z]/.test(text);
+  if (!hasLatin) return requestedLang;
+  if (requestedLang === 'ml-IN' && !/[\u0D00-\u0D7F]/.test(text)) return 'en-IN';
+  if (requestedLang === 'hi-IN' && !/[\u0900-\u097F]/.test(text)) return 'en-IN';
+  if (requestedLang === 'ar-SA' && !/[\u0600-\u06FF]/.test(text)) return 'en-IN';
+  return requestedLang;
 }
 
 export function sanitizeForAudio(text: string): string {
@@ -117,16 +152,29 @@ export function splitIntoSentences(text: string, _lang: AudioLangCode = 'en-IN')
 }
 
 function loadPrefs(): Required<StoredAudioPrefs> {
-  const defaults = { rate: 0.95, muted: false, autoRead: false };
+  const defaults: Required<StoredAudioPrefs> = {
+    rate: 0.95,
+    muted: false,
+    autoRead: false,
+    preferredVoicesByLang: {},
+  };
   if (typeof window === 'undefined' || !window.localStorage) return defaults;
   try {
     const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as StoredAudioPrefs;
+    const map: Partial<Record<AudioLangCode, string>> = {};
+    if (parsed.preferredVoicesByLang && typeof parsed.preferredVoicesByLang === 'object') {
+      (['en-IN', 'ml-IN', 'hi-IN', 'ar-SA'] as AudioLangCode[]).forEach((code) => {
+        const val = parsed.preferredVoicesByLang?.[code];
+        if (typeof val === 'string' && val.trim()) map[code] = val.trim();
+      });
+    }
     return {
       rate: typeof parsed.rate === 'number' ? Math.max(0.7, Math.min(1.25, parsed.rate)) : defaults.rate,
       muted: Boolean(parsed.muted),
       autoRead: Boolean(parsed.autoRead),
+      preferredVoicesByLang: map,
     };
   } catch {
     return defaults;
@@ -142,18 +190,44 @@ function savePrefs(prefs: Required<StoredAudioPrefs>) {
   }
 }
 
+function formatSpeechError(code?: string): string {
+  switch ((code || '').toLowerCase()) {
+    case 'not-allowed':
+      return 'Browser blocked automatic audio. Tap Read Aloud to start the teacher voice.';
+    case 'audio-busy':
+      return 'Audio output is busy right now. Tap Read Aloud again in a moment.';
+    case 'audio-hardware':
+      return 'No working speaker or audio device was detected on this device.';
+    case 'network':
+      return 'Network voice failed to load. Check your connection or switch to an installed device voice.';
+    case 'synthesis-unavailable':
+    case 'language-unavailable':
+    case 'voice-unavailable':
+      return 'This browser does not have a matching speech voice ready yet. Showing guided visual captions instead.';
+    case 'synthesis-failed':
+      return 'Browser speech synthesis could not play this line. Tap Read Aloud to retry.';
+    default:
+      return 'Spoken audio could not start on this device. Tap Read Aloud to retry.';
+  }
+}
+
 class AudioGuideEngine {
   private listeners = new Set<Listener>();
   private runToken = 0;
   private timerId: ReturnType<typeof setTimeout> | null = null;
+  private startWatchdogId: ReturnType<typeof setTimeout> | null = null;
   private lastSourceText = '';
   private lastLang: AudioLangCode = 'en-IN';
   private lastOptions: SpeakOptions = {};
   private voicesBound = false;
   private state: AudioGuideState;
 
+  private preferredVoicesByLang: Partial<Record<AudioLangCode, string>> = {};
+
   constructor() {
     const prefs = loadPrefs();
+    this.preferredVoicesByLang = prefs.preferredVoicesByLang || {};
+    const initialSupport = this.computeVoiceSupport('en-IN');
     this.state = {
       speaking: false,
       paused: false,
@@ -167,29 +241,80 @@ class AudioGuideEngine {
       lang: 'en-IN',
       dir: 'ltr',
       rate: prefs.rate,
-      hasNativeVoice: true,
-      voiceName: null,
-      fallbackMode: 'native',
-      availableVoiceCount: 0,
+      hasNativeVoice: initialSupport.hasNativeVoice,
+      voiceName: initialSupport.voiceName,
+      fallbackMode: initialSupport.hasNativeVoice
+        ? 'native'
+        : initialSupport.availableCount > 0
+          ? 'fallback_voice'
+          : 'visual_timer',
+      availableVoiceCount: initialSupport.availableCount,
+      speechStarted: false,
+      audioError: null,
+      preferredVoicesByLang: { ...this.preferredVoicesByLang },
     };
     this.bindVoicesListener();
+  }
+
+  private resolveVoiceForLang(
+    voices: SpeechSynthesisVoice[],
+    lang: AudioLangCode,
+  ): { voice: SpeechSynthesisVoice | null; selectedByUser: boolean; isManualFallback: boolean } {
+    const savedName = this.preferredVoicesByLang[lang];
+    if (savedName) {
+      const match = voices.find((v) => v.name === savedName);
+      if (match) {
+        const prefix = lang.split('-')[0].toLowerCase();
+        const isNativeMatch =
+          lang === 'en-IN'
+            ? isIndianEnglishVoice(match)
+            : match.lang.toLowerCase().replace('_', '-').startsWith(prefix);
+        return { voice: match, selectedByUser: true, isManualFallback: !isNativeMatch };
+      }
+    }
+    const autoPicked = selectPreferredIndianFemaleVoice(voices, lang);
+    return { voice: autoPicked, selectedByUser: false, isManualFallback: false };
+  }
+
+  private computeVoiceSupport(lang: AudioLangCode): VoiceSupportInfo {
+    const api = this.getSpeechApi();
+    if (!api) {
+      return {
+        lang,
+        hasNativeVoice: false,
+        voiceName: null,
+        availableCount: 0,
+        selectedByUser: false,
+        isManualFallback: false,
+      };
+    }
+    let voices: SpeechSynthesisVoice[] = [];
+    try {
+      voices = api.getVoices() || [];
+    } catch {
+      voices = [];
+    }
+    const prefix = lang.split('-')[0].toLowerCase();
+    const hasNative =
+      lang === 'en-IN'
+        ? voices.some((v) => isIndianEnglishVoice(v))
+        : voices.some((v) => v.lang.toLowerCase().replace('_', '-').startsWith(prefix));
+    const resolved = this.resolveVoiceForLang(voices, lang);
+    return {
+      lang,
+      hasNativeVoice: hasNative,
+      voiceName: resolved.voice ? resolved.voice.name : null,
+      availableCount: voices.length,
+      selectedByUser: resolved.selectedByUser,
+      isManualFallback: resolved.isManualFallback,
+    };
   }
 
   private bindVoicesListener() {
     if (this.voicesBound || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     this.voicesBound = true;
     const refresh = () => {
-      const support = this.getVoiceSupport(this.state.lang);
-      this.emit({
-        hasNativeVoice: support.hasNativeVoice,
-        voiceName: support.voiceName,
-        availableVoiceCount: support.availableCount,
-        fallbackMode: support.hasNativeVoice
-          ? 'native'
-          : support.availableCount > 0
-            ? 'fallback_voice'
-            : 'visual_timer',
-      });
+      this.refreshVoiceSupport(this.state.lang);
     };
     try {
       refresh();
@@ -204,6 +329,18 @@ class AudioGuideEngine {
       clearTimeout(this.timerId);
       this.timerId = null;
     }
+  }
+
+  private clearStartWatchdog() {
+    if (this.startWatchdogId !== null) {
+      clearTimeout(this.startWatchdogId);
+      this.startWatchdogId = null;
+    }
+  }
+
+  private clearAllTimers() {
+    this.clearTimer();
+    this.clearStartWatchdog();
   }
 
   private getSpeechApi(): SpeechSynthesis | null {
@@ -231,7 +368,116 @@ class AudioGuideEngine {
       rate: this.state.rate,
       muted: this.state.muted,
       autoRead: this.state.autoRead,
+      preferredVoicesByLang: this.preferredVoicesByLang,
     });
+  }
+
+  listInstalledVoices(lang: AudioLangCode = 'en-IN'): InstalledVoiceInfo[] {
+    const api = this.getSpeechApi();
+    if (!api) return [];
+    let voices: SpeechSynthesisVoice[] = [];
+    try {
+      voices = api.getVoices() || [];
+    } catch {
+      voices = [];
+    }
+    const prefix = lang.split('-')[0].toLowerCase();
+    return voices
+      .map((v) => {
+        const vl = (v.lang || '').toLowerCase().replace('_', '-');
+        const isIN = isIndianEnglishVoice(v);
+        const isMatch = lang === 'en-IN' ? isIN : vl.startsWith(prefix);
+        return {
+          name: v.name,
+          lang: v.lang || '',
+          isIndianEnglish: isIN,
+          isLangMatch: isMatch,
+          localService: Boolean(v.localService),
+          default: Boolean(v.default),
+        };
+      })
+      .sort((a, b) => {
+        if (a.isLangMatch !== b.isLangMatch) return a.isLangMatch ? -1 : 1;
+        if (a.isIndianEnglish !== b.isIndianEnglish) return a.isIndianEnglish ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+  }
+
+  getPreferredVoiceName(lang: AudioLangCode): string | null {
+    return this.preferredVoicesByLang[lang] || null;
+  }
+
+  setPreferredVoice(lang: AudioLangCode, voiceName: string | null) {
+    const trimmed = voiceName?.trim() || '';
+    if (trimmed) {
+      this.preferredVoicesByLang = { ...this.preferredVoicesByLang, [lang]: trimmed };
+    } else {
+      const next = { ...this.preferredVoicesByLang };
+      delete next[lang];
+      this.preferredVoicesByLang = next;
+    }
+    this.emit({
+      preferredVoicesByLang: { ...this.preferredVoicesByLang },
+      audioError: null,
+    });
+    this.persistPrefs();
+    this.refreshVoiceSupport(this.state.lang);
+  }
+
+  testVoice(lang: AudioLangCode, sampleText?: string) {
+    const defaultSample =
+      lang === 'ml-IN'
+        ? 'നമസ്കാരം! ഇത് മലയാളം ശബ്ദ പരിശോധനയാണ്.'
+        : lang === 'hi-IN'
+          ? 'नमस्ते! यह हिन्दी आवाज़ परीक्षण है।'
+          : lang === 'ar-SA'
+            ? 'مرحباً! هذا اختبار للصوت العربي.'
+            : 'Namaste! Welcome to EduNova AI. This is your Indian English voice preview.';
+    this.unlock();
+    this.speak(sampleText || defaultSample, lang, {
+      id: `voice-preview-${lang}`,
+      dir: inferDirForLang(lang),
+      unmute: true,
+    });
+  }
+
+  refreshVoiceSupport(lang?: AudioLangCode) {
+    const target = lang ?? this.state.lang;
+    const support = this.computeVoiceSupport(target);
+    this.emit({
+      hasNativeVoice: support.hasNativeVoice,
+      voiceName: support.voiceName,
+      availableVoiceCount: support.availableCount,
+      fallbackMode: support.hasNativeVoice
+        ? 'native'
+        : support.availableCount > 0
+          ? 'fallback_voice'
+          : 'visual_timer',
+    });
+  }
+
+  /**
+   * Call synchronously inside a user click/tap handler to nudge suspended
+   * Chromium/Safari speech queues awake before speaking.
+   */
+  unlock() {
+    const api = this.getSpeechApi();
+    if (!api) return;
+    try {
+      if (api.paused) {
+        api.resume();
+      }
+      // Touch getVoices() synchronously so browsers begin loading OS voice packs
+      api.getVoices();
+    } catch {
+      // ignore unlock errors
+    }
+  }
+
+  clearError() {
+    if (this.state.audioError) {
+      this.emit({ audioError: null });
+    }
   }
 
   getState(): AudioGuideState {
@@ -246,20 +492,7 @@ class AudioGuideEngine {
   }
 
   getVoiceSupport(lang: AudioLangCode): VoiceSupportInfo {
-    const api = this.getSpeechApi();
-    if (!api) {
-      return { lang, hasNativeVoice: false, voiceName: null, availableCount: 0 };
-    }
-    const voices = api.getVoices() || [];
-    const prefix = lang.split('-')[0].toLowerCase();
-    const hasNative = voices.some((v) => v.lang.toLowerCase().replace('_', '-').startsWith(prefix));
-    const picked = selectPreferredIndianFemaleVoice(voices, lang);
-    return {
-      lang,
-      hasNativeVoice: hasNative,
-      voiceName: picked ? picked.name : null,
-      availableCount: voices.length,
-    };
+    return this.computeVoiceSupport(lang);
   }
 
   listLanguageSupport(): (AudioLanguageMeta & VoiceSupportInfo)[] {
@@ -291,16 +524,17 @@ class AudioGuideEngine {
 
   setMuted(muted: boolean) {
     if (muted) {
-      this.clearTimer();
+      this.clearAllTimers();
       this.cancelHardwareSpeech();
       this.runToken += 1;
       this.emit({
         muted: true,
         speaking: false,
         paused: false,
+        speechStarted: false,
       });
     } else {
-      this.emit({ muted: false });
+      this.emit({ muted: false, audioError: null });
     }
     this.persistPrefs();
   }
@@ -327,22 +561,24 @@ class AudioGuideEngine {
       return;
     }
     this.runToken += 1;
-    this.clearTimer();
+    this.clearAllTimers();
     this.cancelHardwareSpeech();
     this.emit({
       speaking: false,
       paused: false,
+      speechStarted: false,
       activeSentenceIndex: -1,
       charIndex: 0,
       activeText: '',
       activeId: null,
       sentences: [],
+      audioError: null,
     });
   }
 
   pause() {
     if (!this.state.speaking || this.state.paused) return;
-    this.clearTimer();
+    this.clearAllTimers();
     const api = this.getSpeechApi();
     if (api) {
       try {
@@ -358,16 +594,18 @@ class AudioGuideEngine {
   resume() {
     if (!this.state.speaking || !this.state.paused) return;
     const api = this.getSpeechApi();
-    if (this.state.fallbackMode !== 'visual_timer' && api && api.paused) {
+    if (this.state.fallbackMode !== 'visual_timer' && api) {
       try {
         api.resume();
-        this.emit({ paused: false });
-        return;
+        if (api.speaking || api.paused) {
+          this.emit({ paused: false, audioError: null });
+          return;
+        }
       } catch {
         // Fall through to re-speaking current sentence
       }
     }
-    this.emit({ paused: false });
+    this.emit({ paused: false, audioError: null });
     const token = ++this.runToken;
     this.playSentenceAt(Math.max(0, this.state.activeSentenceIndex), token);
   }
@@ -392,6 +630,7 @@ class AudioGuideEngine {
       ...this.lastOptions,
       startSentenceIndex: 0,
       autoTriggered: false,
+      unmute: true,
     });
   }
 
@@ -403,13 +642,15 @@ class AudioGuideEngine {
       return;
     }
     const token = ++this.runToken;
-    this.clearTimer();
+    this.clearAllTimers();
     this.cancelHardwareSpeech();
     this.emit({
       speaking: true,
       paused: false,
+      speechStarted: false,
       activeSentenceIndex: clamped,
       charIndex: 0,
+      audioError: null,
     });
     this.playSentenceAt(clamped, token);
   }
@@ -421,6 +662,10 @@ class AudioGuideEngine {
   ) {
     const opts: SpeakOptions =
       typeof rateOrOptions === 'number' ? { rate: rateOrOptions } : rateOrOptions || {};
+
+    if (opts.unmute && this.state.muted) {
+      this.setMuted(false);
+    }
 
     if (opts.autoTriggered && (!this.state.autoRead || this.state.muted)) {
       return;
@@ -442,6 +687,7 @@ class AudioGuideEngine {
       this.emit({
         speaking: false,
         paused: false,
+        speechStarted: false,
         activeText: cleanRaw,
         activeId: opts.id ?? null,
         sentences,
@@ -456,10 +702,11 @@ class AudioGuideEngine {
 
     this.runToken += 1;
     const token = this.runToken;
-    this.clearTimer();
+    this.clearAllTimers();
     this.cancelHardwareSpeech();
+    this.unlock();
 
-    const support = this.getVoiceSupport(lang);
+    const support = this.computeVoiceSupport(lang);
     const startIdx = Math.max(
       0,
       Math.min(sentences.length - 1, opts.startSentenceIndex ?? 0),
@@ -473,6 +720,8 @@ class AudioGuideEngine {
     this.emit({
       speaking: true,
       paused: false,
+      speechStarted: false,
+      audioError: null,
       activeText: cleanRaw,
       activeId: opts.id ?? null,
       sentences,
@@ -504,6 +753,7 @@ class AudioGuideEngine {
 
   private advanceAfterSentence(index: number, token: number) {
     if (token !== this.runToken) return;
+    this.clearStartWatchdog();
     const nextIdx = index + 1;
     if (nextIdx < this.state.sentences.length) {
       this.playSentenceAt(nextIdx, token);
@@ -511,6 +761,7 @@ class AudioGuideEngine {
       this.emit({
         speaking: false,
         paused: false,
+        speechStarted: false,
         activeSentenceIndex: -1,
         charIndex: 0,
       });
@@ -521,14 +772,31 @@ class AudioGuideEngine {
     if (token !== this.runToken) return;
     const sentence = this.state.sentences[index];
     if (!sentence) {
-      this.emit({ speaking: false, paused: false, activeSentenceIndex: -1, charIndex: 0 });
+      this.emit({
+        speaking: false,
+        paused: false,
+        speechStarted: false,
+        activeSentenceIndex: -1,
+        charIndex: 0,
+      });
       return;
     }
 
-    this.emit({ activeSentenceIndex: index, charIndex: 0, speaking: true, paused: false });
+    this.clearAllTimers();
+    this.emit({
+      activeSentenceIndex: index,
+      charIndex: 0,
+      speaking: true,
+      paused: false,
+      speechStarted: false,
+    });
 
     const api = this.getSpeechApi();
     if (!api || typeof SpeechSynthesisUtterance === 'undefined') {
+      this.emit({
+        fallbackMode: 'visual_timer',
+        audioError: 'This browser does not support spoken audio. Reading along visually instead.',
+      });
       this.scheduleVisualFallback(sentence, index, token);
       return;
     }
@@ -541,33 +809,101 @@ class AudioGuideEngine {
 
     try {
       const voices = api.getVoices() || [];
-      const picked = selectPreferredIndianFemaleVoice(voices, this.state.lang);
+      const effectiveLang = inferSpeechLang(spokenSentence, this.state.lang);
+      const resolved = this.resolveVoiceForLang(voices, effectiveLang);
+      const picked = resolved.voice;
       const utt = new SpeechSynthesisUtterance(spokenSentence);
-      utt.lang = picked ? picked.lang : this.state.lang;
-      if (picked) utt.voice = picked;
+      if (effectiveLang === 'en-IN') {
+        if (picked && (isIndianEnglishVoice(picked) || resolved.selectedByUser)) {
+          utt.voice = picked;
+          utt.lang = isIndianEnglishVoice(picked) ? picked.lang || 'en-IN' : picked.lang || 'en-IN';
+        } else {
+          // Strict auto mode: request Indian English (`en-IN`) without locking US/UK voice.
+          utt.lang = 'en-IN';
+        }
+      } else {
+        utt.lang = picked ? picked.lang : effectiveLang;
+        if (picked) utt.voice = picked;
+      }
       utt.rate = this.state.rate;
+      utt.volume = 1;
+      utt.pitch = 1;
 
       let settled = false;
+      let started = false;
+      let resumedOnce = false;
+
       const done = () => {
         if (settled || token !== this.runToken) return;
         settled = true;
-        this.clearTimer();
+        this.clearAllTimers();
         this.advanceAfterSentence(index, token);
+      };
+
+      utt.onstart = () => {
+        if (token !== this.runToken) return;
+        started = true;
+        this.clearStartWatchdog();
+        this.emit({ speechStarted: true, audioError: null });
       };
 
       utt.onboundary = (event) => {
         if (token !== this.runToken || typeof event.charIndex !== 'number') return;
+        if (!started) {
+          started = true;
+          this.clearStartWatchdog();
+          this.emit({ speechStarted: true, audioError: null, charIndex: event.charIndex });
+          return;
+        }
         this.emit({ charIndex: event.charIndex });
       };
 
       utt.onend = done;
-      utt.onerror = () => {
+      utt.onerror = (event) => {
         if (settled || token !== this.runToken) return;
+        const errCode = (event as SpeechSynthesisErrorEvent | undefined)?.error || '';
+        // Ignore expected cancellations triggered when switching slides or clicking Stop
+        if (errCode === 'canceled' || errCode === 'interrupted') {
+          return;
+        }
         settled = true;
-        // Gracefully degrade to visual timer highlight if hardware speech errors
-        this.emit({ fallbackMode: 'visual_timer' });
+        this.clearAllTimers();
+        this.emit({
+          fallbackMode: 'visual_timer',
+          speechStarted: false,
+          audioError: formatSpeechError(errCode),
+        });
         this.scheduleVisualFallback(sentence, index, token);
       };
+
+      // Safety watchdog in case Chromium stays stuck silently without firing onstart
+      const checkStart = () => {
+        if (settled || started || token !== this.runToken || this.state.paused) return;
+        try {
+          if (api.speaking) {
+            started = true;
+            this.emit({ speechStarted: true, audioError: null });
+            return;
+          }
+          if (!resumedOnce) {
+            resumedOnce = true;
+            api.resume?.();
+            this.startWatchdogId = setTimeout(checkStart, 950);
+            return;
+          }
+        } catch {
+          // Fall through to honest error fallback
+        }
+        this.emit({
+          fallbackMode: 'visual_timer',
+          speechStarted: false,
+          audioError:
+            voices.length === 0
+              ? 'No speech voices are installed in this browser yet. Showing guided visual captions instead.'
+              : 'Audio could not start automatically. Tap Read Aloud to enable the teacher voice.',
+        });
+      };
+      this.startWatchdogId = setTimeout(checkStart, 1100);
 
       // Safety watchdog in case a browser swallows `onend`
       const maxWaitMs = Math.max(
@@ -576,9 +912,28 @@ class AudioGuideEngine {
       );
       this.timerId = setTimeout(done, maxWaitMs);
 
+      if (api.paused) {
+        try {
+          api.resume();
+        } catch {
+          // continue to speak
+        }
+      }
       api.speak(utt);
+      if (api.paused) {
+        try {
+          api.resume();
+        } catch {
+          // ignore
+        }
+      }
     } catch {
-      this.emit({ fallbackMode: 'visual_timer' });
+      this.clearAllTimers();
+      this.emit({
+        fallbackMode: 'visual_timer',
+        speechStarted: false,
+        audioError: 'Spoken audio could not start on this device. Tap Read Aloud to retry.',
+      });
       this.scheduleVisualFallback(sentence, index, token);
     }
   }

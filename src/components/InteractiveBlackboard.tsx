@@ -9,6 +9,7 @@ interface InteractiveBlackboardProps {
   boardStyle: BoardStyle;
   onChangeBoardStyle: (style: BoardStyle) => void;
   extraNote?: string;
+  dir?: 'ltr' | 'rtl';
 }
 
 const BOARD_STYLES: { id: BoardStyle; label: string; className: string; isLight: boolean }[] = [
@@ -24,7 +25,9 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
   boardStyle,
   onChangeBoardStyle,
   extraNote,
+  dir = 'ltr',
 }) => {
+  const hasArabicText = (txt?: string) => Boolean(txt && /[\u0600-\u06FF]/.test(txt));
   const styleMeta = BOARD_STYLES.find((s) => s.id === boardStyle) || BOARD_STYLES[0];
   const isLight = styleMeta.isLight;
 
@@ -186,7 +189,7 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
       </div>
 
       {/* Main Normalized Coordinate Stage */}
-      <div className={`relative w-full aspect-[16/9.4] min-h-[340px] select-none overflow-hidden transition-colors duration-200 ${styleMeta.className}`}>
+      <div className={`relative w-full aspect-[16/9.4] min-h-[240px] sm:min-h-[340px] select-none overflow-hidden transition-colors duration-200 ${styleMeta.className}`}>
         {/* Subtle wooden chalk rail feel for chalkboard */}
         {boardStyle === 'chalk' && (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2 bg-gradient-to-b from-amber-900/50 to-amber-950/80" />
@@ -209,16 +212,19 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
             if (cmd.action === 'write_text') {
               const full = cmd.text || '';
               const visibleLen = Math.max(1, Math.round(full.length * Math.min(1, progress * 1.15)));
+              const lineIsRtl = dir === 'rtl' || hasArabicText(full);
               return (
                 <div
                   key={cmd.id}
+                  dir={lineIsRtl ? 'rtl' : 'ltr'}
                   style={{
                     ...style,
+                    ...(lineIsRtl ? { left: 'auto', right: `${cmd.x * 100}%`, textAlign: 'right' } : {}),
                     color: colorForTheme(cmd.color),
                     fontSize: `clamp(13px, ${(cmd.fontSize || 22) / 10}vw, ${cmd.fontSize || 22}px)`,
                     fontWeight: (cmd.fontSize || 22) >= 26 ? 700 : 500,
                     maxWidth: '84%',
-                    lineHeight: 1.3,
+                    lineHeight: 1.35,
                   }}
                 >
                   {full.slice(0, visibleLen)}
@@ -242,9 +248,11 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
             }
 
             if (cmd.action === 'show_hint') {
+              const hintIsRtl = hasArabicText(cmd.text);
               return (
                 <div
                   key={cmd.id}
+                  dir={hintIsRtl ? 'rtl' : 'ltr'}
                   style={{
                     ...style,
                     maxWidth: '84%',
@@ -332,7 +340,7 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
               const cy = 50;
               return (
                 <div key={cmd.id} style={{ ...style, transform: 'translate(-50%, -50%)' }} className="flex flex-col items-center gap-1.5">
-                  <svg width="112" height="112" viewBox="0 0 100 100" className="drop-shadow-sm">
+                  <svg width="112" height="112" viewBox="0 0 100 100" className="drop-shadow-sm" role="img" aria-label={`Fraction circle showing ${hi} of ${parts}`}>
                     {Array.from({ length: parts }).map((_, i) => {
                       const startAngle = (i / parts) * Math.PI * 2 - Math.PI / 2;
                       const endAngle = ((i + 1) / parts) * Math.PI * 2 - Math.PI / 2;
@@ -367,7 +375,7 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
               const strokeInk = isLight ? '#1E293B' : '#E2E8F0';
               return (
                 <div key={cmd.id} style={{ ...style, width: `${(cmd.width || 0.84) * 100}%`, height: `${(cmd.height || 0.58) * 100}%` }}>
-                  <svg viewBox="0 0 600 260" className="w-full h-full">
+                  <svg viewBox="0 0 600 260" className="w-full h-full" role="img" aria-label="Blackboard water cycle diagram">
                     {/* Sun */}
                     <circle cx="80" cy="52" r="28" fill="#F59E0B" opacity={progress} />
                     {/* Ocean */}
@@ -416,7 +424,7 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
               const shaded = cmd.highlighted || 0;
               return (
                 <div key={cmd.id} style={{ ...style, width: `${(cmd.width || 0.36) * 100}%`, height: `${(cmd.height || 0.56) * 100}%` }} className="flex flex-col items-center gap-1.5">
-                  <div className="grid grid-cols-10 gap-[2px] w-full flex-1 p-1 rounded-md border border-white/40 bg-black/15">
+                  <div className="grid grid-cols-10 gap-px sm:gap-[2px] w-full flex-1 p-0.5 sm:p-1 rounded-md border border-white/40 bg-black/15">
                     {Array.from({ length: 100 }).map((_, idx) => {
                       const active = idx < shaded && progress >= idx / 100;
                       return (
@@ -476,7 +484,7 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
               const ink = isLight ? '#1E293B' : '#F8FAFC';
               return (
                 <div key={cmd.id} style={{ ...style, width: `${(cmd.width || 0.68) * 100}%`, height: `${(cmd.height || 0.64) * 100}%` }}>
-                  <svg viewBox="0 0 260 220" className="w-full h-full">
+                  <svg viewBox="0 0 260 220" className="w-full h-full" role="img" aria-label="Blackboard compass rose diagram">
                     <circle cx="130" cy="110" r="78" fill="none" stroke={ink} strokeWidth="2" opacity={0.45 * progress} />
                     <line x1="130" y1="24" x2="130" y2="196" stroke="#38BDF8" strokeWidth="2.5" opacity={progress} />
                     <line x1="44" y1="110" x2="216" y2="110" stroke="#F59E0B" strokeWidth="2.5" opacity={progress} />
@@ -498,7 +506,7 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
               const ink = isLight ? '#1E293B' : '#F8FAFC';
               return (
                 <div key={cmd.id} style={{ ...style, width: `${(cmd.width || 0.84) * 100}%`, height: `${(cmd.height || 0.66) * 100}%` }}>
-                  <svg viewBox="0 0 560 260" className="w-full h-full">
+                  <svg viewBox="0 0 560 260" className="w-full h-full" role="img" aria-label="Blackboard plant anatomy diagram">
                     <rect x="20" y="188" width="520" height="58" rx="6" fill="#78350F" opacity={0.65} />
                     <line x1="250" y1="190" x2="250" y2="62" stroke="#10B981" strokeWidth="10" strokeLinecap="round" opacity={progress} />
                     <path d="M250 192 Q218 214 195 232 M250 192 Q284 218 310 232 M250 192 L248 238" stroke="#D97706" strokeWidth="4" fill="none" opacity={progress} />
@@ -519,7 +527,7 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
               const ink = isLight ? '#1E293B' : '#F8FAFC';
               return (
                 <div key={cmd.id} style={{ ...style, width: `${(cmd.width || 0.84) * 100}%`, height: `${(cmd.height || 0.64) * 100}%` }}>
-                  <svg viewBox="0 0 560 240" className="w-full h-full">
+                  <svg viewBox="0 0 560 240" className="w-full h-full" role="img" aria-label="Blackboard electric circuit diagram">
                     <rect x="80" y="50" width="400" height="145" rx="18" fill="none" stroke="#06B6D4" strokeWidth="6" opacity={progress} />
                     <rect x="64" y="96" width="32" height="52" rx="6" fill="#0F766E" stroke={ink} strokeWidth="2" />
                     <text x="115" y="126" fill={ink} fontSize="14" fontWeight="600">Battery (+ / −)</text>
@@ -547,7 +555,7 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
               ];
               return (
                 <div key={cmd.id} style={{ ...style, width: `${(cmd.width || 0.84) * 100}%`, height: `${(cmd.height || 0.62) * 100}%` }}>
-                  <svg viewBox="0 0 560 220" className="w-full h-full">
+                  <svg viewBox="0 0 560 220" className="w-full h-full" role="img" aria-label="Blackboard solar system diagram">
                     <circle cx="52" cy="110" r="24" fill="#F59E0B" />
                     <text x="52" y="114" textAnchor="middle" fill="#1E293B" fontSize="10" fontWeight="700">Sun</text>
                     {planets.map((p, i) => {
@@ -573,7 +581,8 @@ export const InteractiveBlackboard: React.FC<InteractiveBlackboardProps> = ({
 
           {extraNote && (
             <div
-              className={`absolute bottom-4 right-4 max-w-[60%] px-3.5 py-2 rounded-lg text-xs border shadow-sm ${
+              dir={hasArabicText(extraNote) ? 'rtl' : 'ltr'}
+              className={`absolute bottom-4 right-4 max-w-[65%] px-3.5 py-2 rounded-lg text-xs border shadow-sm ${
                 isLight ? 'bg-indigo-50 border-indigo-200 text-indigo-950' : 'bg-indigo-950/85 border-indigo-400/40 text-indigo-100'
               }`}
             >

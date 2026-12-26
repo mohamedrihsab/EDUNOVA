@@ -62,6 +62,12 @@ const ALL_TEMPLATES: { id: ColoringTemplateId; label: string }[] = [
   { id: 'umbrella', label: 'Umbrella' },
   { id: 'cupcake', label: 'Cupcake' },
   { id: 'star_moon', label: 'Star & Moon' },
+  { id: 'elephant', label: 'Elephant' },
+  { id: 'coconut_tree', label: 'Coconut Tree' },
+  { id: 'peacock', label: 'Peacock' },
+  { id: 'train', label: 'Toy Train' },
+  { id: 'lantern', label: 'Lantern' },
+  { id: 'clock', label: 'Clock' },
 ];
 
 function drawColoringOutline(
@@ -82,16 +88,16 @@ function drawColoringOutline(
 
   switch (template) {
     case 'house':
-      ctx.strokeRect(cx - 95, cy - 10, 190, 115);
+      ctx.strokeRect(cx - 60, cy - 15, 120, 120);
       ctx.beginPath();
-      ctx.moveTo(cx - 115, cy - 10);
-      ctx.lineTo(cx, cy - 105);
-      ctx.lineTo(cx + 115, cy - 10);
+      ctx.moveTo(cx - 78, cy - 15);
+      ctx.lineTo(cx, cy - 95);
+      ctx.lineTo(cx + 78, cy - 15);
       ctx.closePath();
       ctx.stroke();
-      ctx.strokeRect(cx - 24, cy + 40, 48, 65);
-      ctx.strokeRect(cx - 72, cy + 16, 36, 36);
-      ctx.strokeRect(cx + 36, cy + 16, 36, 36);
+      ctx.strokeRect(cx - 16, cy + 49, 32, 56);
+      ctx.strokeRect(cx - 46, cy + 8, 26, 26);
+      ctx.strokeRect(cx + 20, cy + 8, 26, 26);
       break;
     case 'butterfly':
       ctx.beginPath();
@@ -290,6 +296,140 @@ function drawColoringOutline(
       ctx.closePath();
       ctx.stroke();
       break;
+    case 'elephant':
+      ctx.beginPath();
+      ctx.ellipse(cx - 12, cy + 12, 76, 54, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx + 68, cy - 18, 42, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(cx + 46, cy - 22, 24, 34, -0.35, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx + 104, cy - 4);
+      ctx.quadraticCurveTo(cx + 132, cy + 28, cx + 108, cy + 58);
+      ctx.quadraticCurveTo(cx + 96, cy + 68, cx + 90, cy + 54);
+      ctx.stroke();
+      ctx.strokeRect(cx - 58, cy + 56, 26, 48);
+      ctx.strokeRect(cx + 6, cy + 56, 26, 48);
+      ctx.beginPath();
+      ctx.arc(cx + 76, cy - 28, 5, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case 'coconut_tree':
+      ctx.beginPath();
+      ctx.moveTo(cx - 24, cy + 120);
+      ctx.quadraticCurveTo(cx - 4, cy + 30, cx + 10, cy - 44);
+      ctx.moveTo(cx + 12, cy + 120);
+      ctx.quadraticCurveTo(cx + 22, cy + 34, cx + 26, cy - 44);
+      ctx.stroke();
+      for (const a of [-2.6, -2.0, -1.2, -0.5, 0.25, -3.1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + 18, cy - 46);
+        ctx.quadraticCurveTo(
+          cx + 18 + Math.cos(a) * 62,
+          cy - 54 + Math.sin(a) * 58,
+          cx + 18 + Math.cos(a) * 106,
+          cy - 32 + Math.sin(a) * 74,
+        );
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(cx + 4, cy - 32, 12, 0, Math.PI * 2);
+      ctx.arc(cx + 26, cy - 30, 12, 0, Math.PI * 2);
+      ctx.arc(cx + 16, cy - 16, 12, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case 'peacock':
+      for (let i = 0; i < 7; i++) {
+        const a = Math.PI + (i * Math.PI) / 6;
+        ctx.beginPath();
+        ctx.ellipse(
+          cx + Math.cos(a) * 76,
+          cy + 8 + Math.sin(a) * 68,
+          18,
+          36,
+          a + Math.PI / 2,
+          0,
+          Math.PI * 2,
+        );
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * 90, cy + 8 + Math.sin(a) * 80, 6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 44, 34, 48, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy - 16, 20, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx + 18, cy - 18);
+      ctx.lineTo(cx + 36, cy - 12);
+      ctx.lineTo(cx + 18, cy - 6);
+      ctx.stroke();
+      break;
+    case 'train':
+      ctx.strokeRect(cx - 126, cy - 12, 86, 62);
+      ctx.strokeRect(cx - 110, cy - 58, 54, 46);
+      ctx.strokeRect(cx - 48, cy - 52, 20, 40);
+      ctx.strokeRect(cx - 26, cy + 4, 72, 46);
+      ctx.strokeRect(cx + 58, cy + 4, 72, 46);
+      ctx.beginPath();
+      ctx.moveTo(cx - 40, cy + 28);
+      ctx.lineTo(cx - 26, cy + 28);
+      ctx.moveTo(cx + 46, cy + 28);
+      ctx.lineTo(cx + 58, cy + 28);
+      ctx.stroke();
+      for (const wx of [-104, -64, 0, 32, 82, 114]) {
+        ctx.beginPath();
+        ctx.arc(cx + wx, cy + 64, 15, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      break;
+    case 'lantern':
+      ctx.beginPath();
+      ctx.arc(cx, cy - 92, 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeRect(cx - 32, cy - 76, 64, 16);
+      ctx.beginPath();
+      ctx.moveTo(cx - 46, cy - 60);
+      ctx.lineTo(cx + 46, cy - 60);
+      ctx.lineTo(cx + 62, cy + 12);
+      ctx.lineTo(cx + 36, cy + 72);
+      ctx.lineTo(cx - 36, cy + 72);
+      ctx.lineTo(cx - 62, cy + 12);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 60);
+      ctx.lineTo(cx, cy + 72);
+      ctx.stroke();
+      ctx.strokeRect(cx - 28, cy + 72, 56, 16);
+      break;
+    case 'clock':
+      ctx.beginPath();
+      ctx.arc(cx, cy, 88, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI) / 6;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * 70, cy + Math.sin(a) * 70);
+        ctx.lineTo(cx + Math.cos(a) * 82, cy + Math.sin(a) * 82);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx, cy - 52);
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + 38, cy + 18);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
     default:
       ctx.beginPath();
       ctx.ellipse(cx, cy + 6, 64, 84, -0.25, 0, Math.PI * 2);
@@ -373,6 +513,8 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
   const [selectedStamp, setSelectedStamp] = useState<string | null>(null);
   const [strokeCount, setStrokeCount] = useState(0);
   const [savedToast, setSavedToast] = useState<string | null>(null);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
 
   const historyRef = useRef<string[]>([]);
   const redoRef = useRef<string[]>([]);
@@ -380,11 +522,17 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
   const drawingRef = useRef(false);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
 
+  const syncHistoryFlags = () => {
+    setCanUndo(historyRef.current.length > 1);
+    setCanRedo(redoRef.current.length > 0);
+  };
+
   const snapshot = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     historyRef.current = [...historyRef.current.slice(-14), canvas.toDataURL('image/png')];
     redoRef.current = [];
+    syncHistoryFlags();
   };
 
   const restoreDataUrl = (url: string) => {
@@ -430,6 +578,7 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
 
     historyRef.current = [canvas.toDataURL('image/png')];
     redoRef.current = [];
+    syncHistoryFlags();
     setStrokeCount(0);
   };
 
@@ -551,7 +700,7 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
     if (!canvas) return;
     const url = canvas.toDataURL('image/png');
     onSaveToGallery?.(url);
-    setSavedToast('Saved to your Art Wall! ✓');
+    setSavedToast('Saved to Art Wall! ✓');
     audioGuide.speak('Saved to your personal Art Wall! You earned a shiny sticker!', 'en-IN');
     setTimeout(() => setSavedToast(null), 3000);
   };
@@ -605,6 +754,7 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-semibold text-slate-600 dark:text-slate-400">Page:</span>
             <select
+              aria-label="Choose coloring page"
               value={activeTemplate}
               onChange={(e) => setActiveTemplate(e.target.value as ColoringTemplateId)}
               className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#151C30] text-xs font-semibold cursor-pointer"
@@ -631,7 +781,7 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
                 key={id}
                 type="button"
                 onClick={() => setPaper(id)}
-                className={`px-2.5 py-1 rounded-lg border font-semibold cursor-pointer ${
+                className={`min-h-[40px] sm:min-h-[34px] px-2.5 py-1 rounded-lg border font-semibold cursor-pointer ${
                   paper === id
                     ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
                     : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-600 dark:text-slate-300'
@@ -646,17 +796,25 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={handleUndo}
+            disabled={!canUndo}
+            onClick={() => {
+              handleUndo();
+              syncHistoryFlags();
+            }}
             aria-label="Undo last stroke"
-            className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] font-semibold cursor-pointer"
+            className="inline-flex items-center gap-1 min-h-[40px] sm:min-h-[34px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Undo2 className="h-3.5 w-3.5" /> Undo
           </button>
           <button
             type="button"
-            onClick={handleRedo}
+            disabled={!canRedo}
+            onClick={() => {
+              handleRedo();
+              syncHistoryFlags();
+            }}
             aria-label="Redo stroke"
-            className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] font-semibold cursor-pointer"
+            className="inline-flex items-center gap-1 min-h-[40px] sm:min-h-[34px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Redo2 className="h-3.5 w-3.5" /> Redo
           </button>
@@ -667,6 +825,8 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
       <div className="rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white overflow-hidden shadow-xs">
         <canvas
           ref={canvasRef}
+          width={680}
+          height={300}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
@@ -759,17 +919,17 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
             <button
               type="button"
               onClick={handleSaveGallery}
-              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
+              className="btn-tactile inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
             >
-              <Save className="h-3.5 w-3.5" /> Save to Gallery
+              <Save className="h-3.5 w-3.5" /> Save to Art Wall
             </button>
           )}
           <button
             type="button"
             onClick={handleDownload}
-            className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+            className="btn-tactile inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
           >
-            <Download className="h-3.5 w-3.5" /> PNG
+            <Download className="h-3.5 w-3.5" /> Download PNG
           </button>
         </div>
       </div>
@@ -780,10 +940,11 @@ export const GuidedDrawingCanvas: React.FC<GuidedDrawingCanvasProps> = ({
           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-400 mr-1">
             <Stamp className="h-3.5 w-3.5" /> Stickers:
           </span>
-          {STAMPS.map((st) => (
+          {STAMPS.map((st, idx) => (
             <button
               key={st}
               type="button"
+              aria-label={`Use stamp ${idx + 1} (${st})`}
               onClick={() => {
                 setSelectedStamp((cur) => (cur === st ? null : st));
                 setEraser(false);

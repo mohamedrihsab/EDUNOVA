@@ -420,6 +420,8 @@ export async function fetchHealthReady(): Promise<HealthReadyStatus> {
 
 export async function askAiTutor(payload: {
   question: string;
+  chapterId?: string;
+  forceLive?: boolean;
   context: {
     board: string;
     grade: number;

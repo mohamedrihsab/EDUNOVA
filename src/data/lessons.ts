@@ -1,6 +1,7 @@
 import type { StructuredLesson } from '../types/edunova.ts';
 import { PRIMARY_LESSONS } from './primaryLessons.ts';
 import { CLASS1_EXTRA_LESSONS } from './class1Lessons.ts';
+import { CLASS1_CANONICAL_LESSONS } from './class1LessonAdapter.ts';
 import { EXTRA_LESSONS } from './extraLessons.ts';
 
 export const LESSONS: StructuredLesson[] = [
@@ -614,6 +615,7 @@ export const LESSONS: StructuredLesson[] = [
       },
     ],
   },
+  ...CLASS1_CANONICAL_LESSONS,
   ...PRIMARY_LESSONS,
   ...CLASS1_EXTRA_LESSONS,
   ...EXTRA_LESSONS,

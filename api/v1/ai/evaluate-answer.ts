@@ -1,5 +1,10 @@
-import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
+import {
+  classifyGeminiError,
+  extractJsonFromText,
+  getGeminiClient,
+  runGeminiInteraction,
+} from '../../_lib/geminiClient.ts';
 import { type ApiRequestLike, type ApiResponseLike, requireAuth } from '../../_lib/auth.ts';
 
 const EvaluateAnswerSchema = z.object({
@@ -18,13 +23,8 @@ export default async function handler(req: ApiRequestLike, res: ApiResponseLike)
   const session = requireAuth(req, res);
   if (!session) return;
 
-  const apiKey = (
-    process.env.GEMINI_API_KEY ||
-    process.env.GOOGLE_API_KEY ||
-    process.env.API_KEY ||
-    ''
-  ).trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+  const ai = getGeminiClient();
+  if (!ai) {
     res.status(503).json({
       error: 'GEMINI_API_KEY is not configured in Settings > Secrets or Environment Variables.',
       code: 'AI_UNCONFIGURED',
@@ -39,16 +39,9 @@ export default async function handler(req: ApiRequestLike, res: ApiResponseLike)
   }
 
   const { question, studentAnswer, referenceAnswer, grade, maxMarks } = parsed.data;
-  const model = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
-
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
 
   try {
-    const interaction = await ai.interactions.create({
-      model,
+    const { interaction } = await runGeminiInteraction(ai, {
       system_instruction: `You are a fair, encouraging Class ${grade} teacher evaluating a student's own-words answer. Award partial credit generously when understanding is clear.`,
       input: `Question: ${question}\nReference Answer: ${referenceAnswer}\nMax Marks: ${maxMarks}\nStudent Answer: ${studentAnswer}`,
       store: false,
@@ -70,10 +63,10 @@ export default async function handler(req: ApiRequestLike, res: ApiResponseLike)
       },
     });
 
-    const data = JSON.parse(interaction.output_text || '{}');
+    const data = extractJsonFromText<Record<string, unknown>>(interaction.output_text || '{}');
     res.status(200).json(data);
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Evaluation error';
-    res.status(502).json({ error: `AI evaluation failed: ${message}` });
+    const info = classifyGeminiError(err);
+    res.status(info.status).json({ error: info.message, code: info.code });
   }
 }

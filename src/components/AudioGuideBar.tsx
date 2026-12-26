@@ -9,6 +9,7 @@ import {
   Gauge,
   BookOpenCheck,
   AlertTriangle,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
   AUDIO_RATE_PRESETS,
@@ -17,6 +18,7 @@ import {
   type AudioGuideState,
 } from '../services/audioGuideService';
 import type { AudioLangCode } from '../data/class1Canonical';
+import { VoicePickerGuide } from './VoicePickerGuide';
 
 export interface AudioLangOption {
   code: AudioLangCode;
@@ -58,6 +60,7 @@ export const AudioGuideBar: React.FC<AudioGuideBarProps> = ({
   onLangChange,
 }) => {
   const [state, setState] = useState<AudioGuideState>(() => audioGuide.getState());
+  const [voiceGuideOpen, setVoiceGuideOpen] = useState(false);
 
   useEffect(() => audioGuide.subscribe(setState), []);
 
@@ -95,8 +98,8 @@ export const AudioGuideBar: React.FC<AudioGuideBarProps> = ({
           if (isThisPlaying) {
             audioGuide.stop(id);
           } else {
-            if (state.muted) audioGuide.setMuted(false);
-            audioGuide.speak(text, lang, { id, dir: effectiveDir });
+            audioGuide.unlock();
+            audioGuide.speak(text, lang, { id, dir: effectiveDir, unmute: true });
           }
         }}
         aria-label={isThisPlaying ? 'Stop reading' : 'Listen aloud'}
@@ -124,8 +127,8 @@ export const AudioGuideBar: React.FC<AudioGuideBarProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (state.muted) audioGuide.setMuted(false);
-                audioGuide.speak(text, lang, { id, dir: effectiveDir });
+                audioGuide.unlock();
+                audioGuide.speak(text, lang, { id, dir: effectiveDir, unmute: true });
               }}
               className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
             >
@@ -136,7 +139,10 @@ export const AudioGuideBar: React.FC<AudioGuideBarProps> = ({
             <>
               <button
                 type="button"
-                onClick={() => audioGuide.togglePause()}
+                onClick={() => {
+                  audioGuide.unlock();
+                  audioGuide.togglePause();
+                }}
                 className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
               >
                 {isThisPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
@@ -157,8 +163,13 @@ export const AudioGuideBar: React.FC<AudioGuideBarProps> = ({
           <button
             type="button"
             onClick={() => {
-              if (state.muted) audioGuide.setMuted(false);
-              audioGuide.speak(text, lang, { id, dir: effectiveDir, startSentenceIndex: 0 });
+              audioGuide.unlock();
+              audioGuide.speak(text, lang, {
+                id,
+                dir: effectiveDir,
+                startSentenceIndex: 0,
+                unmute: true,
+              });
             }}
             aria-label="Replay audio from start"
             title="Replay from start"
@@ -181,7 +192,9 @@ export const AudioGuideBar: React.FC<AudioGuideBarProps> = ({
                 {isThisPlaying
                   ? state.fallbackMode === 'visual_timer'
                     ? 'Reading along visually...'
-                    : 'Speaking aloud...'
+                    : state.speechStarted
+                      ? 'Speaking aloud...'
+                      : 'Starting voice...'
                   : isThisPaused
                     ? 'Paused — tap Resume to continue'
                     : state.muted
@@ -194,6 +207,11 @@ export const AudioGuideBar: React.FC<AudioGuideBarProps> = ({
                 </span>
               )}
             </div>
+            {state.audioError && isOwner && (
+              <div className="text-[11px] text-amber-800 dark:text-amber-200 mt-0.5">
+                {state.audioError}
+              </div>
+            )}
           </div>
         </div>
 
@@ -218,7 +236,7 @@ export const AudioGuideBar: React.FC<AudioGuideBarProps> = ({
                       });
                     }
                   }}
-                  className={`min-h-[34px] px-2.5 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                  className={`min-h-[40px] sm:min-h-[34px] px-2.5 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                     opt.code === lang
                       ? 'bg-sky-600 text-white'
                       : 'text-slate-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-sky-950/40'
@@ -273,6 +291,16 @@ export const AudioGuideBar: React.FC<AudioGuideBarProps> = ({
               {state.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => setVoiceGuideOpen(true)}
+            title="Choose voice or see Indian English setup guide"
+            className="inline-flex items-center gap-1.5 min-h-[38px] px-2.5 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800 bg-white dark:bg-[#151C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-sky-950/50 cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+            Voice
+          </button>
         </div>
       </div>
 
@@ -286,15 +314,44 @@ export const AudioGuideBar: React.FC<AudioGuideBarProps> = ({
         </div>
       )}
 
-      {/* Honest voice-pack fallback hint for non-English scripts */}
-      {!voiceSupport.hasNativeVoice && lang !== 'en-IN' && (
-        <div className="flex items-start gap-2 rounded-lg border border-amber-200 dark:border-amber-900/70 bg-amber-50/80 dark:bg-amber-950/30 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200">
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600" />
-          <span>
-            This device does not have a native <strong>{lang}</strong> voice installed. We highlight each sentence visually as you follow along, or switch to <strong>EN</strong> for spoken narration.
-          </span>
+      {/* Honest voice-pack diagnostic notice for ALL languages including en-IN */}
+      {!voiceSupport.hasNativeVoice && (
+        <div
+          dir="ltr"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 dark:border-amber-900/70 bg-amber-50/80 dark:bg-amber-950/30 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200"
+        >
+          <div className="flex items-start gap-2 min-w-0 flex-1">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600" />
+            <span>
+              {lang === 'en-IN' ? (
+                <>
+                  No Indian English (<strong>en-IN</strong>) voice is installed on this device yet, so your browser may sound US or UK.
+                  {voiceSupport.selectedByUser && voiceSupport.voiceName && (
+                    <> Using your selected voice: <strong>{voiceSupport.voiceName}</strong>.</>
+                  )}
+                </>
+              ) : (
+                <>
+                  This device does not have a native <strong>{lang}</strong> voice installed. We highlight each sentence visually as you follow along, or switch to <strong>EN</strong> for spoken narration.
+                </>
+              )}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setVoiceGuideOpen(true)}
+            className="px-2.5 py-1 min-h-[30px] rounded-md bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
+          >
+            Voice Guide
+          </button>
         </div>
       )}
+
+      <VoicePickerGuide
+        open={voiceGuideOpen}
+        initialLang={lang}
+        onClose={() => setVoiceGuideOpen(false)}
+      />
     </div>
   );
 };

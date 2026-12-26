@@ -54,7 +54,7 @@ export const ClockTimeStudio: React.FC<StudioSolveProps> = ({ onSolve }) => {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       <div className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-5 flex flex-col items-center space-y-4">
-        <svg viewBox="0 0 240 240" className="w-60 h-60">
+        <svg viewBox="0 0 240 240" className="w-60 h-60" role="img" aria-label={`Interactive analog clock showing ${hour}:${String(minute).padStart(2, "0")} ${period}`}>
           <circle cx="120" cy="120" r="108" fill="#0F172A" />
           <circle cx="120" cy="120" r="98" fill="#F8FAFC" stroke="#F59E0B" strokeWidth="4" />
           {Array.from({ length: 60 }).map((_, i) => {
@@ -504,7 +504,7 @@ export const PatternsSymmetryStudio: React.FC<StudioSolveProps> = ({ onSolve }) 
           ))}
         </div>
 
-        <div className="relative max-w-[270px] mx-auto grid grid-cols-6 gap-1 p-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+        <div className="relative w-full max-w-[300px] mx-auto grid grid-cols-6 gap-1 p-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           <div className="pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-0.5 bg-rose-500 z-10" />
           {grid.map((row, r) =>
             row.map((filled, c) => (
@@ -566,7 +566,7 @@ export const AnglesProtractorStudio: React.FC<StudioSolveProps> = ({ onSolve }) 
           </p>
         </div>
 
-        <svg viewBox="0 0 280 200" className="w-full max-w-[400px] mx-auto bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800">
+        <svg viewBox="0 0 280 200" className="w-full max-w-[400px] mx-auto bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800" role="img" aria-label="Interactive angle protractor diagram">
           {/* Protractor arc */}
           <path
             d={`M ${cx - radius} ${cy} A ${radius} ${radius} 0 0 1 ${cx + radius} ${cy}`}
@@ -976,7 +976,7 @@ export const IctDigitalLabStudio: React.FC<StudioSolveProps> = ({ onSolve }) => 
             Eraser
           </button>
         </div>
-        <div className="max-w-[300px] mx-auto grid grid-cols-8 gap-1 p-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+        <div className="w-full max-w-[320px] mx-auto grid grid-cols-8 gap-1 p-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           {canvas.map((col, idx) => (
             <button
               key={idx}
@@ -1162,7 +1162,7 @@ export const MapExplorerStudio: React.FC<StudioSolveProps> = ({ onSolve }) => {
         <div className="text-xs text-slate-500">
           Stylized learning map — tap any region marker to explore geography &amp; directions.
         </div>
-        <svg viewBox="0 0 300 310" className="w-full max-w-[360px] mx-auto rounded-xl bg-sky-100 dark:bg-slate-900 border border-sky-200 dark:border-slate-800">
+        <svg viewBox="0 0 300 310" className="w-full max-w-[360px] mx-auto rounded-xl bg-sky-100 dark:bg-slate-900 border border-sky-200 dark:border-slate-800" role="img" aria-label="Interactive stylized geography map">
           {/* Stylized Indian Peninsula */}
           <path
             d="M 120 35 L 185 38 L 210 75 L 235 90 L 205 125 L 195 168 L 165 235 L 145 262 L 122 242 L 105 190 L 95 140 L 82 110 L 108 72 Z"

@@ -67,6 +67,29 @@ export const RevisionFlashcardsView: React.FC<RevisionFlashcardsViewProps> = ({
   const todayStr = new Date().toISOString().slice(0, 10);
   const dueToday = filtered.filter((c) => c.nextReviewDate <= todayStr).length;
 
+  useEffect(() => {
+    if (filtered.length === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setFlipped(false);
+        setIndex((i) => (i + 1) % filtered.length);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setFlipped(false);
+        setIndex((i) => (i - 1 + filtered.length) % filtered.length);
+      } else if (e.key === ' ' && tag !== 'button') {
+        e.preventDefault();
+        setFlipped((f) => !f);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [filtered.length]);
+
   const handleRate = (days: number) => {
     if (!card) return;
     onRateCard(card.id, days);
@@ -239,20 +262,20 @@ export const RevisionFlashcardsView: React.FC<RevisionFlashcardsViewProps> = ({
                 onClick={() => setFlipped((f) => !f)}
                 className="w-full min-h-[260px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-8 flex flex-col items-center justify-center text-center space-y-4 hover:border-indigo-400 transition-colors cursor-pointer"
               >
-                <div className="text-xs text-slate-500 dark:text-slate-400">
+                <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                   {card.subject} · Card {safeIdx + 1} of {filtered.length} · Interval {card.intervalDays}d
                 </div>
-                <div className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-slate-100 leading-relaxed max-w-lg">
+                <div dir="auto" className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-slate-100 leading-relaxed max-w-lg">
                   {flipped ? card.back : card.front}
                 </div>
                 {flipped && card.malayalam && (
-                  <div className="text-sm text-cyan-700 dark:text-cyan-400">
+                  <div dir="auto" className="text-sm text-cyan-700 dark:text-cyan-400">
                     {card.malayalam}
                   </div>
                 )}
                 <div className="inline-flex items-center gap-1.5 text-xs text-indigo-600 dark:text-indigo-400 font-medium pt-2">
                   <RotateCw className="h-3.5 w-3.5" />
-                  {flipped ? 'Click to see question' : 'Click to reveal answer'}
+                  {flipped ? 'Click or press Space to see question' : 'Click or press Space to reveal answer'}
                 </div>
               </button>
 
@@ -285,7 +308,7 @@ export const RevisionFlashcardsView: React.FC<RevisionFlashcardsViewProps> = ({
                       key={btn.days}
                       type="button"
                       onClick={() => handleRate(btn.days)}
-                      className={`py-2.5 px-2 text-xs font-medium rounded-lg border bg-white dark:bg-[#151C30] cursor-pointer ${btn.cls}`}
+                      className={`btn-tactile min-h-[44px] py-2.5 px-2 text-xs font-medium rounded-lg border bg-white dark:bg-[#151C30] cursor-pointer ${btn.cls}`}
                     >
                       {btn.label}
                     </button>
@@ -294,8 +317,20 @@ export const RevisionFlashcardsView: React.FC<RevisionFlashcardsViewProps> = ({
               )}
             </>
           ) : (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-10 text-center text-xs text-slate-500">
-              No flashcards matched your search.
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-10 text-center space-y-2.5">
+              <p className="text-xs text-slate-500">No flashcards matched your search.</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setSubjectFilter('all');
+                  setIndex(0);
+                  setFlipped(false);
+                }}
+                className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+              >
+                Clear filters
+              </button>
             </div>
           )}
         </div>

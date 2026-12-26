@@ -239,6 +239,13 @@ export interface StructuredLesson {
   estimatedDurationMinutes: number;
   learningObjectives: string[];
   blocks: LessonBlock[];
+  dir?: 'ltr' | 'rtl';
+  languageCode?: 'en-IN' | 'ml-IN' | 'ar-SA' | 'hi-IN';
+  unitTitle?: string;
+  pageRange?: string;
+  recommendedScene3dId?: LabSceneType;
+  recommendedScene3dLabel?: string;
+  canonicalChapterId?: string;
 }
 
 export type QuestionType =
@@ -416,6 +423,11 @@ export interface TutorApiResponse {
   grounding_status: string;
   source_references: string[];
   model?: string;
+  source_mode?: 'gemini_live' | 'textbook_offline';
+  model_label?: string;
+  fallback_reason?: string;
+  live_available?: boolean;
+  matched_chapter_id?: string;
 }
 
 export interface CurriculumStats {

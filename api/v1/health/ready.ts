@@ -1,4 +1,5 @@
 import { getCurriculumStats } from '../../_lib/knowledgeBase.ts';
+import { getActiveGeminiModel, resolveGeminiApiKey } from '../../_lib/geminiClient.ts';
 import { type ApiHeaders, extractBearerToken, verifyBearerToken } from '../../_lib/auth.ts';
 
 type ApiReq = { method?: string; headers?: ApiHeaders };
@@ -9,13 +10,7 @@ type ApiRes = {
 };
 
 export default function handler(req: ApiReq, res: ApiRes) {
-  const rawKey = (
-    process.env.GEMINI_API_KEY ||
-    process.env.GOOGLE_API_KEY ||
-    process.env.API_KEY ||
-    ''
-  ).trim();
-  const aiConfigured = Boolean(rawKey && rawKey !== 'MY_GEMINI_API_KEY');
+  const aiConfigured = Boolean(resolveGeminiApiKey());
   const appwriteConfigured = Boolean(process.env.APPWRITE_API_KEY);
   const session = verifyBearerToken(extractBearerToken(req.headers));
 
@@ -27,7 +22,7 @@ export default function handler(req: ApiReq, res: ApiRes) {
     rust_source_included: true,
     database_mode: appwriteConfigured ? 'appwrite_auto_cloud' : 'appwrite_sdk_local_sync',
     ai_provider: aiConfigured ? 'gemini_live' : 'unconfigured',
-    gemini_model: process.env.GEMINI_MODEL || 'gemini-4-hydrogen',
+    gemini_model: getActiveGeminiModel(),
     tts_mode: 'browser_speech_synthesis_fallback',
     ...(session ? { curriculum_stats: getCurriculumStats() } : {}),
   });

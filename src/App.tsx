@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { ASSETS, CHAPTERS } from './data/curriculum';
 import { LESSONS } from './data/lessons';
+import { getClass1LessonIdForChapter } from './data/class1LessonAdapter';
 import {
   createInitialState,
   fetchHealthReady,
@@ -55,6 +56,7 @@ import {
 import { SupervisorDashboard } from './components/SupervisorDashboard';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import { Class1JourneyView } from './components/class1/Class1JourneyView';
+import { Class1StickerAndAwardsDrawer } from './components/class1/Class1StickerAndAwardsDrawer';
 import type {
   AssessmentAttempt,
   AuthSessionUser,
@@ -115,7 +117,19 @@ export default function App() {
     () => CHAPTERS.find((c) => c.grade === initialStu.grade)?.id,
   );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileNavOpen]);
   const [signInOpen, setSignInOpen] = useState(false);
+  const [class1DrawerOpen, setClass1DrawerOpen] = useState(false);
+  const [class1Summary, setClass1Summary] = useState({ totalStars: 0, masteredCount: 0 });
+  const [class1RewardsTick, setClass1RewardsTick] = useState(0);
   const [authChecked, setAuthChecked] = useState(false);
   const [health, setHealth] = useState<HealthReadyStatus | null>(null);
   const [appwriteReady, setAppwriteReady] = useState(false);
@@ -238,6 +252,7 @@ export default function App() {
     if (role === 'student') setActiveView('home');
     else if (role === 'supervisor') setActiveView('supervisor_overview');
     else setActiveView('admin_overview');
+    setClass1DrawerOpen(false);
     setMobileNavOpen(false);
   };
 
@@ -246,6 +261,7 @@ export default function App() {
     if (!canSwitchGrade) return;
     const target = state.students.find((s) => s.id === studentId);
     setState((prev) => ({ ...prev, activeStudentId: studentId }));
+    setClass1DrawerOpen(false);
     if (target) syncDefaultsForStudent(target);
   };
 
@@ -310,6 +326,7 @@ export default function App() {
     const prevActor = state.authUser?.name || activeStudent.name;
     void signOut(state.authUser?.provider);
     setAppwriteReady(false);
+    setClass1DrawerOpen(false);
     setActiveView('home');
     setState((prev) => ({
       ...prev,
@@ -332,6 +349,11 @@ export default function App() {
     view: RouteView,
     payload?: { chapterId?: string; lessonId?: string; sceneId?: LabSceneType; toolId?: StudioToolType },
   ) => {
+    if (view === 'achievements' && activeStudent.grade === 1 && state.activeRole === 'student') {
+      setClass1DrawerOpen(true);
+      setMobileNavOpen(false);
+      return;
+    }
     if (payload?.lessonId) setActiveLessonId(payload.lessonId);
     if (payload?.chapterId) {
       setActiveAssessmentChapterId(payload.chapterId);
@@ -459,6 +481,28 @@ export default function App() {
         ...prev.auditLog.slice(0, 20),
       ],
     }));
+  };
+
+  const handleDeleteTask = (taskId: string) => {
+    setState((prev) => {
+      const removed = prev.planTasks.find((t) => t.id === taskId);
+      return {
+        ...prev,
+        planTasks: prev.planTasks.filter((t) => t.id !== taskId),
+        auditLog: removed
+          ? [
+              {
+                id: `log-${Date.now()}`,
+                actor: 'Supervisor',
+                action: `Removed task: ${removed.title}`,
+                target: removed.studentId,
+                timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+              },
+              ...prev.auditLog.slice(0, 20),
+            ]
+          : prev.auditLog,
+      };
+    });
   };
 
   const handleUpdateStudentSafety = (studentId: string, patch: Partial<StudentProfile>) => {
@@ -590,28 +634,53 @@ export default function App() {
   };
 
   const isClass1Student = activeStudent.grade === 1;
-  const studentNav: { id: RouteView; label: string; icon: typeof Home }[] = isClass1Student
+  const studentNavGroups: { label: string; items: { id: RouteView; label: string; icon: typeof Home }[] }[] = isClass1Student
     ? [
-        { id: 'home', label: 'My Journey', icon: BookOpen },
-        { id: 'lab3d', label: '3D Lab', icon: Box },
-        { id: 'playground', label: 'Play Studio', icon: Calculator },
-        { id: 'classroom', label: 'AI Classroom', icon: GraduationCap },
-        { id: 'notes', label: 'My Notes', icon: FileText },
-        { id: 'achievements', label: 'Stars & Badges', icon: Award },
-        { id: 'settings', label: 'Settings', icon: Settings },
+        {
+          label: 'Learn',
+          items: [
+            { id: 'home', label: 'My Journey', icon: BookOpen },
+            { id: 'classroom', label: 'AI Classroom', icon: GraduationCap },
+            { id: 'playground', label: 'Play Studio', icon: Calculator },
+            { id: 'lab3d', label: '3D Lab', icon: Box },
+          ],
+        },
+        {
+          label: 'My Space',
+          items: [
+            { id: 'notes', label: 'My Notes', icon: FileText },
+            { id: 'achievements', label: 'Stickers & Awards', icon: Award },
+            { id: 'settings', label: 'Settings', icon: Settings },
+          ],
+        },
       ]
     : [
-        { id: 'home', label: 'Home', icon: Home },
-        { id: 'subjects', label: 'Subjects', icon: BookOpen },
-        { id: 'classroom', label: 'AI Classroom', icon: GraduationCap },
-        { id: 'playground', label: 'Interactive Studio', icon: Calculator },
-        { id: 'lab3d', label: '3D Lab', icon: Box },
-        { id: 'assessments', label: 'Assessments', icon: ClipboardCheck },
-        { id: 'revision', label: 'Revision', icon: RefreshCw },
-        { id: 'notes', label: 'My Notes', icon: FileText },
-        { id: 'progress', label: 'Progress', icon: BarChart3 },
-        { id: 'achievements', label: 'Achievements', icon: Award },
-        { id: 'settings', label: 'Settings', icon: Settings },
+        {
+          label: 'Learn',
+          items: [
+            { id: 'home', label: 'Home', icon: Home },
+            { id: 'subjects', label: 'Subjects', icon: BookOpen },
+            { id: 'classroom', label: 'AI Classroom', icon: GraduationCap },
+            { id: 'playground', label: 'Interactive Studio', icon: Calculator },
+            { id: 'lab3d', label: '3D Lab', icon: Box },
+          ],
+        },
+        {
+          label: 'Practice',
+          items: [
+            { id: 'assessments', label: 'Assessments', icon: ClipboardCheck },
+            { id: 'revision', label: 'Revision', icon: RefreshCw },
+            { id: 'progress', label: 'Progress', icon: BarChart3 },
+          ],
+        },
+        {
+          label: 'Library',
+          items: [
+            { id: 'notes', label: 'My Notes', icon: FileText },
+            { id: 'achievements', label: 'Achievements', icon: Award },
+            { id: 'settings', label: 'Settings', icon: Settings },
+          ],
+        },
       ];
 
   const hasHighScore = state.attempts.some(
@@ -620,7 +689,7 @@ export default function App() {
 
   if (!authChecked) {
     return (
-      <div className="min-h-screen bg-[#F7F9FC] dark:bg-[#0B1020] flex items-center justify-center p-4">
+      <div className="min-h-dvh bg-[#F7F9FC] dark:bg-[#0B1020] flex items-center justify-center p-4">
         <div className="text-sm font-semibold text-slate-600 dark:text-slate-300">
           Checking session access...
         </div>
@@ -632,7 +701,7 @@ export default function App() {
   if (!state.authUser) {
     return (
       <div
-        className={`min-h-screen bg-[#F7F9FC] dark:bg-[#0B1020] text-[#172033] dark:text-[#F8FAFC] ${
+        className={`min-h-dvh bg-[#F7F9FC] dark:bg-[#0B1020] text-[#172033] dark:text-[#F8FAFC] ${
           THEME_CLASS[state.settings.theme] || ''
         }`}
       >
@@ -651,44 +720,45 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-screen bg-[#F7F9FC] dark:bg-[#0B1020] text-[#172033] dark:text-[#F8FAFC] ${
+      className={`min-h-dvh bg-[#F7F9FC] dark:bg-[#0B1020] text-[#172033] dark:text-[#F8FAFC] ${
         THEME_CLASS[state.settings.theme] || ''
       } ${state.settings.fontSize === 'large' ? 'text-[17px]' : ''}`}
     >
       {/* Top Bar — Clean 3-zone contract */}
-      <header className="no-print sticky top-0 z-30 h-15 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0B1020]/95 px-4 sm:px-6 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 shrink-0">
+      <header className="no-print sticky top-0 z-30 h-15 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0B1020]/95 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
           <button
             type="button"
             onClick={() => setMobileNavOpen((o) => !o)}
             aria-label="Toggle navigation menu"
-            className="lg:hidden p-2 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            aria-expanded={mobileNavOpen}
+            className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
           >
             {mobileNavOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
           <button
             type="button"
             onClick={() => handleRoleSwitch('student')}
-            className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
+            className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
             EduNova AI
           </button>
         </div>
 
-        {/* Clean single-line role links — strictly filtered by verified role */}
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium" aria-label="Portal switcher">
-          <button
-            type="button"
-            onClick={() => handleRoleSwitch('student')}
-            className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-              state.activeRole === 'student'
-                ? 'text-indigo-600 dark:text-indigo-400 underline underline-offset-8 decoration-2'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            {canSwitchGrade ? 'Student Preview' : 'My Learning'}
-          </button>
-          {canAccessSupervisor && (
+        {/* Clean single-line role links — shown only when user can switch between portals */}
+        {canAccessSupervisor && (
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium" aria-label="Portal switcher">
+            <button
+              type="button"
+              onClick={() => handleRoleSwitch('student')}
+              className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                state.activeRole === 'student'
+                  ? 'text-indigo-600 dark:text-indigo-400 underline underline-offset-8 decoration-2'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              {canSwitchGrade ? 'Student Preview' : 'My Learning'}
+            </button>
             <button
               type="button"
               onClick={() => handleRoleSwitch('supervisor')}
@@ -700,21 +770,21 @@ export default function App() {
             >
               Supervisor
             </button>
-          )}
-          {canAccessAdmin && (
-            <button
-              type="button"
-              onClick={() => handleRoleSwitch('super_admin')}
-              className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                state.activeRole === 'super_admin'
-                  ? 'text-indigo-600 dark:text-indigo-400 underline underline-offset-8 decoration-2'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Super Admin
-            </button>
-          )}
-        </nav>
+            {canAccessAdmin && (
+              <button
+                type="button"
+                onClick={() => handleRoleSwitch('super_admin')}
+                className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  state.activeRole === 'super_admin'
+                    ? 'text-indigo-600 dark:text-indigo-400 underline underline-offset-8 decoration-2'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Super Admin
+              </button>
+            )}
+          </nav>
+        )}
 
         <div className="flex items-center gap-2 shrink-0">
           {state.authUser ? (
@@ -729,17 +799,18 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 dark:hover:border-rose-900 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                aria-label="Sign out"
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 dark:hover:border-rose-900 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
               >
                 <LogOut className="h-3.5 w-3.5" />
-                <span>Sign Out</span>
+                <span className="hidden sm:inline">Sign Out</span>
               </button>
             </>
           ) : (
             <button
               type="button"
               onClick={() => setSignInOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <LogIn className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
               <span>Sign In</span>
@@ -754,7 +825,7 @@ export default function App() {
               }))
             }
             aria-label="Toggle dark mode"
-            className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
           >
             {state.settings.darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
@@ -762,11 +833,18 @@ export default function App() {
       </header>
 
       <div className="flex max-w-[1440px] mx-auto">
+        {mobileNavOpen && (
+          <div
+            aria-hidden="true"
+            onClick={() => setMobileNavOpen(false)}
+            className="no-print fixed inset-0 top-15 z-30 bg-slate-950/40 backdrop-blur-[1px] lg:hidden"
+          />
+        )}
         {/* Desktop & Mobile Sidebar */}
         <aside
           className={`no-print ${
-            mobileNavOpen ? 'fixed inset-y-15 left-0 z-40 block shadow-xl' : 'hidden'
-          } lg:block lg:sticky lg:top-15 lg:h-[calc(100vh-3.75rem)] w-60 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1020] overflow-y-auto p-4 space-y-6`}
+            mobileNavOpen ? 'fixed top-15 bottom-0 left-0 z-40 block shadow-xl' : 'hidden'
+          } lg:block lg:sticky lg:top-15 lg:h-[calc(100dvh-3.75rem)] w-60 max-w-[82vw] shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1020] overflow-y-auto p-4 pb-8 space-y-6`}
         >
           {/* Active profile summary */}
           <div className="flex items-center gap-3 px-2">
@@ -844,27 +922,37 @@ export default function App() {
           )}
 
           {/* Navigation Links */}
-          <nav className="space-y-1">
+          <nav className="space-y-4">
             {state.activeRole === 'student' &&
-              studentNav.map((item) => {
-                const Icon = item.icon;
-                const active = activeView === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleNavigate(item.id)}
-                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                );
-              })}
+              studentNavGroups.map((group) => (
+                <div key={group.label} className="space-y-1">
+                  <div className="px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    {group.label}
+                  </div>
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const active =
+                      item.id === 'achievements' && isClass1Student
+                        ? class1DrawerOpen
+                        : activeView === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleNavigate(item.id)}
+                        className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
 
             {state.activeRole === 'supervisor' && (
               <>
@@ -911,13 +999,26 @@ export default function App() {
 
           {/* Curriculum Summary */}
           <div className="pt-4 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 space-y-1 px-2">
-            <div className="font-medium text-slate-700 dark:text-slate-300">SCERT Kerala · Class 1</div>
-            <p className="leading-snug">8 Books · 43 Units · 101 Chapters</p>
+            {isClass1Student ? (
+              <>
+                <div className="font-medium text-slate-700 dark:text-slate-300">SCERT Kerala · Class 1</div>
+                <p className="leading-snug tabular-nums">8 Books · 43 Units · 101 Chapters</p>
+              </>
+            ) : (
+              <>
+                <div className="font-medium text-slate-700 dark:text-slate-300">
+                  {activeStudent.board} · Class {activeStudent.grade}
+                </div>
+                <p className="leading-snug tabular-nums">
+                  {CHAPTERS.filter((c) => c.grade === activeStudent.grade).length} Study Chapters
+                </p>
+              </>
+            )}
           </div>
         </aside>
 
         {/* Main Viewport */}
-        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 min-w-0 p-4 pb-36 sm:p-6 md:pb-24 lg:p-8">
           {state.activeRole === 'supervisor' && canAccessSupervisor ? (
             <SupervisorDashboard
               students={state.students}
@@ -928,6 +1029,8 @@ export default function App() {
               planTasks={state.planTasks}
               studyData={studentStudyData}
               onAddTask={handleAddTask}
+              onToggleTask={handleToggleTask}
+              onDeleteTask={handleDeleteTask}
               onUpdateStudentSafety={handleUpdateStudentSafety}
               onAddStudent={handleAddStudent}
             />
@@ -956,7 +1059,15 @@ export default function App() {
               }
               studentName={activeStudent.preferredName || activeStudent.name}
               isStaff={canSwitchGrade}
+              externalRewardsTick={class1RewardsTick}
+              onSummaryChange={setClass1Summary}
               onOpen3DScene={(sceneId) => handleNavigate('lab3d', { sceneId })}
+              onOpenInClassroom={(chapterId) =>
+                handleNavigate('classroom', {
+                  lessonId: getClass1LessonIdForChapter(chapterId),
+                  chapterId,
+                })
+              }
             />
           ) : activeView === 'home' ? (
             <StudentHomeView
@@ -1091,6 +1202,7 @@ export default function App() {
           ) : (
             <SettingsView
               settings={state.settings}
+              canResetWorkspace={canSwitchGrade}
               onUpdateSettings={(patch) =>
                 setState((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }))
               }
@@ -1107,7 +1219,71 @@ export default function App() {
         </main>
       </div>
 
-      <GlobalAudioDock />
+      {isClass1Student && state.activeRole === 'student' && (
+        <Class1StickerAndAwardsDrawer
+          open={class1DrawerOpen}
+          onClose={() => {
+            setClass1DrawerOpen(false);
+            setClass1RewardsTick((t) => t + 1);
+          }}
+          studentId={
+            state.authUser?.role === 'student'
+              ? state.authUser.studentId || state.authUser.userId
+              : activeStudent.id
+          }
+          studentName={activeStudent.preferredName || activeStudent.name}
+          totalStars={class1Summary.totalStars}
+          masteredCount={class1Summary.masteredCount}
+        />
+      )}
+
+      {state.activeRole === 'student' && (
+        <nav
+          aria-label="Mobile quick navigation"
+          className={`no-print md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0B1020]/95 backdrop-blur-xs grid ${
+            isClass1Student ? 'grid-cols-5' : 'grid-cols-4'
+          } px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))]`}
+        >
+          {(isClass1Student
+            ? [
+                { id: 'home' as RouteView, label: 'Journey', icon: BookOpen },
+                { id: 'classroom' as RouteView, label: 'Teacher', icon: GraduationCap },
+                { id: 'playground' as RouteView, label: 'Play', icon: Calculator },
+                { id: 'lab3d' as RouteView, label: '3D Lab', icon: Box },
+                { id: 'achievements' as RouteView, label: 'Awards', icon: Award },
+              ]
+            : [
+                { id: 'home' as RouteView, label: 'Home', icon: Home },
+                { id: 'subjects' as RouteView, label: 'Subjects', icon: BookOpen },
+                { id: 'assessments' as RouteView, label: 'Quiz', icon: ClipboardCheck },
+                { id: 'revision' as RouteView, label: 'Revise', icon: RefreshCw },
+              ]
+          ).map((item) => {
+            const Icon = item.icon;
+            const active =
+              item.id === 'achievements' && isClass1Student
+                ? class1DrawerOpen
+                : activeView === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleNavigate(item.id)}
+                className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                  active
+                    ? 'text-indigo-600 dark:text-indigo-400'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
+
+      <GlobalAudioDock offsetForMobileNav={state.activeRole === 'student'} />
 
       <SignInModal
         open={signInOpen}

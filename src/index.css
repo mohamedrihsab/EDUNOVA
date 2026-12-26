@@ -12,6 +12,9 @@
     --secondary: #06B6D4;
     --amber: #F59E0B;
     --success: #10B981;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   }
 
   .theme-ocean {
@@ -43,6 +46,8 @@
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
@@ -51,6 +56,21 @@
 
   h1, h2, h3 {
     text-wrap: balance;
+  }
+
+  .katex-display {
+    overflow-x: auto;
+    overflow-y: hidden;
+    max-width: 100%;
+    padding-bottom: 2px;
+  }
+
+  @media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    select,
+    textarea {
+      font-size: 16px;
+    }
   }
 }
 
@@ -61,6 +81,32 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.btn-tactile {
+  transition: transform 150ms var(--ease-out), background-color 150ms ease, border-color 150ms ease;
+}
+
+.btn-tactile:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.hover-lift {
+  transition: transform 180ms var(--ease-out), box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.hover-zoom {
+  transition: transform 280ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hover-lift:hover {
+    transform: translateY(-2px);
+  }
+  .group:hover .hover-zoom,
+  .hover-zoom:hover {
+    transform: scale(1.04);
+  }
 }
 
 @keyframes subtle-breathe {
@@ -111,6 +157,23 @@
   }
 }
 
+@keyframes modal-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes svg-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
 .animate-breathe {
   animation: subtle-breathe 4.2s ease-in-out infinite;
 }
@@ -120,7 +183,17 @@
 }
 
 .animate-fade-up {
-  animation: fade-up 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fade-up 0.24s var(--ease-out) forwards;
+}
+
+.animate-modal-pop {
+  animation: modal-pop 0.22s var(--ease-out) forwards;
+}
+
+.svg-draw-on {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: svg-draw 0.9s var(--ease-out) forwards;
 }
 
 .chalk-board {
@@ -154,9 +227,24 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
   .animate-breathe,
   .animate-speak-wave,
-  .animate-fade-up {
+  .animate-fade-up,
+  .animate-modal-pop {
+    animation: none !important;
+  }
+  .svg-draw-on {
+    stroke-dashoffset: 0 !important;
     animation: none !important;
   }
 }

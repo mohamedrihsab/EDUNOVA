@@ -263,30 +263,45 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[420px] overflow-y-auto pr-1">
-              {visibleChapters.map((c) => {
-                const count = [...ALL_QUESTIONS, ...customQuestions].filter((q) => q.chapterId === c.id).length;
-                const active = c.id === selectedChapterId;
-                const subjName = SUBJECTS.find((s) => s.id === c.subjectId)?.name || '';
-                return (
+              {visibleChapters.length === 0 ? (
+                <div className="sm:col-span-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center space-y-2">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    No chapters match this subject filter for Class {studentGrade}.
+                  </p>
                   <button
-                    key={c.id}
                     type="button"
-                    onClick={() => setSelectedChapterId(c.id)}
-                    className={`text-left p-4 rounded-xl border transition-colors cursor-pointer ${
-                      active
-                        ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/40 dark:border-indigo-500'
-                        : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                    }`}
+                    onClick={() => setSelectedSubjectId('all')}
+                    className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
                   >
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
-                      Class {c.grade} · {subjName} · Ch {c.number} · {count} Qs
-                    </div>
-                    <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 mt-1">
-                      {c.title}
-                    </div>
+                    Show all subjects
                   </button>
-                );
-              })}
+                </div>
+              ) : (
+                visibleChapters.map((c) => {
+                  const count = [...ALL_QUESTIONS, ...customQuestions].filter((q) => q.chapterId === c.id).length;
+                  const active = c.id === selectedChapterId;
+                  const subjName = SUBJECTS.find((s) => s.id === c.subjectId)?.name || '';
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setSelectedChapterId(c.id)}
+                      className={`text-left p-4 rounded-xl border transition-colors cursor-pointer ${
+                        active
+                          ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/40 dark:border-indigo-500'
+                          : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                      }`}
+                    >
+                      <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                        Class {c.grade} · {subjName} · Ch {c.number} · {count} Qs
+                      </div>
+                      <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 mt-1">
+                        {c.title}
+                      </div>
+                    </button>
+                  );
+                })
+              )}
             </div>
 
             {chapter.workedExamples && chapter.workedExamples.length > 0 && (
@@ -324,7 +339,7 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
               <button
                 type="button"
                 onClick={startQuiz}
-                className="px-5 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                className="btn-tactile px-5 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
               >
                 Start Assessment
               </button>
@@ -363,17 +378,43 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
       {mode === 'active' && activeQ && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span>
-                Question {currentIdx + 1} of {quizQuestions.length} · {activeQ.difficulty} · {activeQ.marks} mark{activeQ.marks > 1 ? 's' : ''} · {activeQ.questionType.replace('_', ' ')}
-              </span>
-              <span className="inline-flex items-center gap-1 font-mono-num">
-                <Clock className="h-3.5 w-3.5" />
-                {practiceInstant ? 'Instant Feedback' : 'Test Mode'}
-              </span>
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <span className="tabular-nums">
+                  Question {currentIdx + 1} of {quizQuestions.length} · {activeQ.difficulty} · {activeQ.marks} mark{activeQ.marks > 1 ? 's' : ''} · {activeQ.questionType.replace('_', ' ')}
+                </span>
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex items-center gap-1 font-mono-num">
+                    <Clock className="h-3.5 w-3.5" />
+                    {practiceInstant ? 'Instant Feedback' : 'Test Mode'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMode('setup')}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer"
+                  >
+                    <RotateCcw className="h-3 w-3" /> Change Chapter
+                  </button>
+                </div>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Assessment progress"
+                aria-valuenow={quizQuestions.filter((q) => Boolean(responses[q.id]?.trim())).length}
+                aria-valuemin={0}
+                aria-valuemax={quizQuestions.length}
+                className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"
+              >
+                <div
+                  className="h-full bg-indigo-600 rounded-full transition-all duration-300"
+                  style={{
+                    width: `${quizQuestions.length ? Math.round((quizQuestions.filter((q) => Boolean(responses[q.id]?.trim())).length / quizQuestions.length) * 100) : 0}%`,
+                  }}
+                />
+              </div>
             </div>
 
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 leading-relaxed">
+            <h2 dir="auto" className="text-lg font-semibold text-slate-900 dark:text-slate-100 leading-relaxed">
               {activeQ.question}
             </h2>
 
@@ -531,7 +572,7 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
                   <button
                     type="button"
                     onClick={() => { setCurrentIdx((i) => i + 1); setShowHint(false); }}
-                    className="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-indigo-600 text-white cursor-pointer"
+                    className="btn-tactile px-4 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-indigo-600 text-white cursor-pointer"
                   >
                     Next Question
                   </button>
@@ -539,7 +580,7 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
                   <button
                     type="button"
                     onClick={handleSubmit}
-                    className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                    className="btn-tactile px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
                   >
                     Submit Assessment
                   </button>
@@ -553,7 +594,7 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Question Navigator
             </h3>
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
               {quizQuestions.map((q, i) => {
                 const answered = Boolean(responses[q.id]?.trim());
                 const isFlag = Boolean(flagged[q.id]);
@@ -562,7 +603,7 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
                     key={q.id}
                     type="button"
                     onClick={() => { setCurrentIdx(i); setShowHint(false); }}
-                    className={`h-10 rounded-lg text-xs font-semibold font-mono-num border cursor-pointer ${
+                    className={`h-11 sm:h-10 rounded-lg text-xs font-semibold font-mono-num border cursor-pointer ${
                       i === currentIdx
                         ? 'border-indigo-600 bg-indigo-600 text-white'
                         : isFlag

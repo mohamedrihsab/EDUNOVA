@@ -58,14 +58,33 @@ export const CLASS1_STICKERS: StickerDef[] = [
   { id: 'stk-tiny-artist', title: 'Little Artist', subtitle: 'First Drawing Saved', category: 'creator', color: '#E11D48', icon: '✎', unlockHint: 'Save a drawing to gallery' },
   { id: 'stk-rainbow-mixer', title: 'Colour Wizard', subtitle: 'Paint Mixer Pro', category: 'creator', color: '#EC4899', icon: '●', unlockHint: 'Try Colour Mixing Lab' },
   { id: 'stk-kalipetti-pro', title: 'Kalipetti Star', subtitle: 'Digital Explorer', category: 'creator', color: '#2563EB', icon: '⌘', unlockHint: 'Play 10 interactive games' },
-  { id: 'stk-streak-hero', title: 'Daily Hero', subtitle: '3+ Today Goal!', category: 'creator', color: '#10B981', icon: '☀', unlockHint: 'Complete 3 activities today' },
+  { id: 'stk-streak-hero', title: 'Daily Hero', subtitle: '3+ Today Goal', category: 'creator', color: '#10B981', icon: '☀', unlockHint: 'Complete 3 activities today' },
+
+  // Expanded Phase F Collection (8 more -> 28 total)
+  { id: 'stk-pattern-pro', title: 'Pattern Builder', subtitle: 'Sequence Sleuth', category: 'math', color: '#7C3AED', icon: '◈', unlockHint: 'Play Pattern Puzzle or Skip-Count Hop' },
+  { id: 'stk-clock-keeper', title: 'Clock Keeper', subtitle: 'Time Explorer', category: 'math', color: '#0F766E', icon: '◷', unlockHint: 'Explore Clock or Daily Routine Lab' },
+  { id: 'stk-coin-shopper', title: 'Market Helper', subtitle: 'Smart Coin Counter', category: 'math', color: '#B45309', icon: '₹', unlockHint: 'Play Coins Market or Story Math' },
+  { id: 'stk-quiz-ace', title: 'Quiz Ace', subtitle: '100% Perfect Score', category: 'language', color: '#059669', icon: '✓', unlockHint: 'Score 100% on any chapter quiz' },
+  { id: 'stk-listen-star', title: 'Golden Ears', subtitle: 'Listen & Tap Pro', category: 'language', color: '#0369A1', icon: '◉', unlockHint: 'Play Listen & Tap or Memory Pairs' },
+  { id: 'stk-coconut-tree', title: 'Coconut Grove', subtitle: 'തെങ്ങിൻ തോപ്പ്', category: 'kerala', color: '#15803D', icon: '⌘', unlockHint: 'Explore 10 chapter scenes' },
+  { id: 'stk-peacock-dance', title: 'Peacock Plume', subtitle: 'മയിൽപീലി', category: 'kerala', color: '#1D4ED8', icon: '✧', unlockHint: 'Save 3 drawings to Art Wall' },
+  { id: 'stk-ar-palm', title: 'Oasis Star', subtitle: 'نَجْمُ الْوَاحَة', category: 'arabic', color: '#047857', icon: '✦', unlockHint: 'Keep a 3-day learning streak' },
 ];
 
 const STORAGE_PREFIX = 'edunova_c1_rewards_v1_';
 
-function todayKey(): string {
+function dateKey(offsetDays = 0): string {
   const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function todayKey(): string {
+  return dateKey(0);
+}
+
+function yesterdayKey(): string {
+  return dateKey(-1);
 }
 
 function emptyRewards(studentId: string): StudentRewardsState {
@@ -93,7 +112,15 @@ export function loadStudentRewards(studentId: string): StudentRewardsState {
     if (!raw) return emptyRewards(studentId);
     const parsed = JSON.parse(raw) as Partial<StudentRewardsState>;
     const t = todayKey();
+    const y = yesterdayKey();
     const isSameDay = parsed.todayDate === t;
+    const lastActive = parsed.lastActiveDate || t;
+    const computedStreak =
+      lastActive === t || lastActive === y
+        ? typeof parsed.streakDays === 'number' && parsed.streakDays > 0
+          ? parsed.streakDays
+          : 1
+        : 1;
     return {
       studentId,
       unlockedStickers: Array.isArray(parsed.unlockedStickers) ? parsed.unlockedStickers : ['stk-story-listener'],
@@ -101,8 +128,8 @@ export function loadStudentRewards(studentId: string): StudentRewardsState {
       gamesPlayedTotal: typeof parsed.gamesPlayedTotal === 'number' ? parsed.gamesPlayedTotal : 0,
       drawingsSavedTotal: typeof parsed.drawingsSavedTotal === 'number' ? parsed.drawingsSavedTotal : 0,
       scenesExploredTotal: typeof parsed.scenesExploredTotal === 'number' ? parsed.scenesExploredTotal : 1,
-      streakDays: typeof parsed.streakDays === 'number' ? parsed.streakDays : 1,
-      lastActiveDate: parsed.lastActiveDate || t,
+      streakDays: computedStreak,
+      lastActiveDate: lastActive,
       todayDate: t,
       todayActivities: isSameDay && typeof parsed.todayActivities === 'number' ? parsed.todayActivities : 0,
     };
@@ -128,9 +155,17 @@ function saveStudentRewards(state: StudentRewardsState): void {
 
 function bumpStreakAndToday(state: StudentRewardsState): StudentRewardsState {
   const t = todayKey();
-  const next = { ...state, todayDate: t, todayActivities: (state.todayDate === t ? state.todayActivities : 0) + 1 };
-  if (state.lastActiveDate !== t) {
-    next.streakDays = state.streakDays + 1;
+  const y = yesterdayKey();
+  const next = {
+    ...state,
+    todayDate: t,
+    todayActivities: (state.todayDate === t ? state.todayActivities : 0) + 1,
+  };
+  if (state.lastActiveDate === y) {
+    next.streakDays = Math.max(1, state.streakDays) + 1;
+    next.lastActiveDate = t;
+  } else if (state.lastActiveDate !== t) {
+    next.streakDays = 1;
     next.lastActiveDate = t;
   }
   return next;
@@ -138,6 +173,11 @@ function bumpStreakAndToday(state: StudentRewardsState): StudentRewardsState {
 
 function unlockSet(existing: string[], additions: string[]): string[] {
   return Array.from(new Set([...existing, ...additions]));
+}
+
+export function getNextStickerHint(state: StudentRewardsState): StickerDef | null {
+  const unlocked = new Set(state.unlockedStickers);
+  return CLASS1_STICKERS.find((s) => !unlocked.has(s.id)) || null;
 }
 
 export function recordGamePlayed(
@@ -151,6 +191,10 @@ export function recordGamePlayed(
   const toUnlock: string[] = [];
   if (gameId.includes('count') || gameId.includes('addition') || gameId.includes('abacus')) toUnlock.push('stk-count-star');
   if (gameId === 'shape_builder') toUnlock.push('stk-shape-builder');
+  if (gameId === 'pattern_seq' || gameId === 'skip_count_hop') toUnlock.push('stk-pattern-pro');
+  if (gameId === 'clock_studio' || gameId === 'daily_routine') toUnlock.push('stk-clock-keeper');
+  if (gameId === 'coins_studio' || gameId === 'addition_story') toUnlock.push('stk-coin-shopper');
+  if (gameId === 'memory_pairs' || gameId === 'listen_tap') toUnlock.push('stk-listen-star');
   if (gameId === 'aksharamala_ml' || gameId === 'ml_word_builder') toUnlock.push('stk-ml-akshara');
   if (gameId === 'arabic_letters' || gameId === 'ar_word_joiner') toUnlock.push('stk-ar-crescent');
   if (gameId === 'colour_mixing') toUnlock.push('stk-rainbow-mixer');
@@ -162,6 +206,7 @@ export function recordGamePlayed(
   if (state.gamesPlayedTotal >= 8) toUnlock.push('stk-rhyme-clapper');
   if (state.gamesPlayedTotal >= 10) toUnlock.push('stk-kalipetti-pro');
   if (state.todayActivities >= 3) toUnlock.push('stk-streak-hero');
+  if (state.streakDays >= 3) toUnlock.push('stk-ar-palm');
   if (masteredChapters >= 1) toUnlock.push('stk-ten-bundler');
   if (masteredChapters >= 5) toUnlock.push('stk-reader-crown');
 
@@ -173,12 +218,33 @@ export function recordGamePlayed(
   return { state, newlyUnlocked };
 }
 
+export function recordQuizPerfected(
+  studentId: string,
+  scorePercent: number,
+  masteredChapters = 0,
+): { state: StudentRewardsState; newlyUnlocked: StickerDef[] } {
+  let state = bumpStreakAndToday(loadStudentRewards(studentId));
+  const toUnlock: string[] = [];
+  if (scorePercent >= 100) toUnlock.push('stk-quiz-ace');
+  if (masteredChapters >= 1) toUnlock.push('stk-ten-bundler');
+  if (masteredChapters >= 5) toUnlock.push('stk-reader-crown');
+  if (state.todayActivities >= 3) toUnlock.push('stk-streak-hero');
+  if (state.streakDays >= 3) toUnlock.push('stk-ar-palm');
+  const before = new Set(state.unlockedStickers);
+  state.unlockedStickers = unlockSet(state.unlockedStickers, toUnlock);
+  const newlyUnlocked = CLASS1_STICKERS.filter((s) => !before.has(s.id) && state.unlockedStickers.includes(s.id));
+  saveStudentRewards(state);
+  return { state, newlyUnlocked };
+}
+
 export function recordSceneExplored(studentId: string): StudentRewardsState {
   let state = bumpStreakAndToday(loadStudentRewards(studentId));
   state.scenesExploredTotal += 1;
   const toUnlock: string[] = ['stk-story-listener'];
   if (state.scenesExploredTotal >= 5) toUnlock.push('stk-butterfly');
+  if (state.scenesExploredTotal >= 10) toUnlock.push('stk-coconut-tree');
   if (state.todayActivities >= 3) toUnlock.push('stk-streak-hero');
+  if (state.streakDays >= 3) toUnlock.push('stk-ar-palm');
   state.unlockedStickers = unlockSet(state.unlockedStickers, toUnlock);
   saveStudentRewards(state);
   return state;
@@ -203,7 +269,9 @@ export function saveArtworkToGallery(
 
   const toUnlock: string[] = ['stk-tiny-artist', 'stk-kerala-kite'];
   if (state.drawingsSavedTotal >= 2) toUnlock.push('stk-ar-bee');
+  if (state.drawingsSavedTotal >= 3) toUnlock.push('stk-peacock-dance');
   if (state.todayActivities >= 3) toUnlock.push('stk-streak-hero');
+  if (state.streakDays >= 3) toUnlock.push('stk-ar-palm');
 
   const before = new Set(state.unlockedStickers);
   state.unlockedStickers = unlockSet(state.unlockedStickers, toUnlock);

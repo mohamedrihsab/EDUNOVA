@@ -396,7 +396,7 @@ const SensesActivity: React.FC<{ onSpeak?: (t: string) => void; onComplete?: () 
         <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">Tap All 5 Sense Superpowers</h4>
         <span className="text-xs font-mono-num text-emerald-700 dark:text-emerald-300 font-semibold">{visited.length}/5 explored</span>
       </div>
-      <div className="grid grid-cols-5 gap-2">
+      <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
         {SENSES.map((s) => (
           <button
             key={s.organ}

@@ -22,17 +22,20 @@ import {
   ArrowRight,
   Layers,
   Lightbulb,
+  RefreshCw,
+  Search,
 } from 'lucide-react';
 import { LESSONS } from '../data/lessons';
 import { CHAPTERS, CURRICULUM_EDITION_NOTICE, SCERT_FLAT_CHAPTERS } from '../data/curriculum';
 import { askAiTutor, fetchChapterPack, type ChapterPackPreview } from '../services/apiClient';
-import { audioGuide } from '../services/audioGuideService';
+import { audioGuide, type AudioGuideState } from '../services/audioGuideService';
 import { getChapterLearningFlow } from '../utils/learningFlow';
 import { ChapterVisualDiagram } from './ChapterVisualDiagram';
 import { InteractiveBlackboard } from './InteractiveBlackboard';
 import { TeacherAvatar } from './TeacherAvatar';
 import { FractionBuilder } from './FractionBuilder';
 import { PlayAndLearnPad } from './PlayAndLearnPad';
+import { VoicePickerGuide } from './VoicePickerGuide';
 import type {
   AssessmentAttempt,
   BoardStyle,
@@ -93,6 +96,8 @@ const SUBJECT_DOT: Record<string, string> = {
   social: 'bg-amber-500',
   malayalam: 'bg-sky-500',
   hindi: 'bg-orange-500',
+  arabic: 'bg-teal-500',
+  ict: 'bg-violet-500',
 };
 
 export const ClassroomView: React.FC<ClassroomViewProps> = ({
@@ -122,6 +127,8 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
   canSwitchGrade = false,
 }) => {
   const [showAllGrades, setShowAllGrades] = useState(false);
+  const [subjectFilter, setSubjectFilter] = useState<string>('all');
+  const [chapterQuery, setChapterQuery] = useState('');
   const allowAllGrades = canSwitchGrade && showAllGrades;
 
   const gradeLessons = useMemo(
@@ -129,15 +136,44 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
     [grade],
   );
 
-  const visibleLessons = useMemo(
+  const baseLessons = useMemo(
     () => (allowAllGrades ? LESSONS : gradeLessons.length > 0 ? gradeLessons : LESSONS),
     [allowAllGrades, gradeLessons],
   );
 
+  const subjectTabs = useMemo(() => {
+    const counts = new Map<string, { id: string; label: string; count: number }>();
+    for (const l of baseLessons) {
+      const existing = counts.get(l.subjectId);
+      if (existing) existing.count += 1;
+      else counts.set(l.subjectId, { id: l.subjectId, label: l.subject, count: 1 });
+    }
+    return Array.from(counts.values());
+  }, [baseLessons]);
+
+  const visibleLessons = useMemo(() => {
+    const q = chapterQuery.trim().toLowerCase();
+    return baseLessons.filter((l) => {
+      if (subjectFilter !== 'all' && l.subjectId !== subjectFilter) return false;
+      if (!q) return true;
+      return (
+        l.chapter.toLowerCase().includes(q) ||
+        l.subject.toLowerCase().includes(q) ||
+        l.topic.toLowerCase().includes(q) ||
+        (l.unitTitle || '').toLowerCase().includes(q)
+      );
+    });
+  }, [baseLessons, subjectFilter, chapterQuery]);
+
   const lesson: StructuredLesson = useMemo(
-    () => LESSONS.find((l) => l.lessonId === activeLessonId) || gradeLessons[0] || LESSONS[0],
-    [activeLessonId, gradeLessons],
+    () => LESSONS.find((l) => l.lessonId === activeLessonId) || visibleLessons[0] || gradeLessons[0] || LESSONS[0],
+    [activeLessonId, visibleLessons, gradeLessons],
   );
+
+  useEffect(() => {
+    setSubjectFilter('all');
+    setChapterQuery('');
+  }, [grade, showAllGrades]);
 
   useEffect(() => {
     if (!showAllGrades && lesson.grade !== grade && gradeLessons.length > 0) {
@@ -148,7 +184,10 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
   const [blockIndex, setBlockIndex] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
-  const [soundOn, setSoundOn] = useState(false); // user opt-in for voice synthesis
+  const [soundOn, setSoundOn] = useState<boolean>(
+    () => voiceEnabled && !audioGuide.getState().muted,
+  );
+  const [audioState, setAudioState] = useState<AudioGuideState>(() => audioGuide.getState());
   const [teacherSide, setTeacherSide] = useState<'right' | 'left'>('right');
   const [fullscreenBoard, setFullscreenBoard] = useState(false);
   const [teacherVoiceName, setTeacherVoiceName] = useState<string | null>(null);
@@ -156,11 +195,14 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
   const [asking, setAsking] = useState(false);
   const [tutorError, setTutorError] = useState<string | null>(null);
   const [tutorHistory, setTutorHistory] = useState<{ role: 'student' | 'teacher'; text: string; data?: TutorApiResponse }[]>([]);
+  const [lastQuestionMeta, setLastQuestionMeta] = useState<{ text: string; mode: string } | null>(null);
   const [boardNote, setBoardNote] = useState<string | undefined>(undefined);
   const [listeningMic, setListeningMic] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [chapterPack, setChapterPack] = useState<ChapterPackPreview | null>(null);
+  const [voiceGuideOpen, setVoiceGuideOpen] = useState(false);
   const lastSpokenBlockRef = useRef<string>('');
+  const classroomAudioId = 'classroom-teacher';
 
   const currentBlock = lesson.blocks[blockIndex] || lesson.blocks[0];
   const isCompleted = completedLessons.includes(lesson.lessonId);
@@ -182,14 +224,15 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
   }, [activeChapterObj, exploredChapters, completedLessons, completedPlayChapters, attempts]);
 
   const shelfCompletedCount = useMemo(
-    () => visibleLessons.filter((l) => completedLessons.includes(l.lessonId)).length,
-    [visibleLessons, completedLessons],
+    () => baseLessons.filter((l) => completedLessons.includes(l.lessonId)).length,
+    [baseLessons, completedLessons],
   );
   const nextShelfLesson = useMemo(() => {
-    const idx = visibleLessons.findIndex((l) => l.lessonId === lesson.lessonId);
-    if (idx === -1) return visibleLessons[0] || null;
-    return visibleLessons[(idx + 1) % visibleLessons.length] || null;
-  }, [visibleLessons, lesson.lessonId]);
+    const pool = visibleLessons.length > 0 ? visibleLessons : baseLessons;
+    const idx = pool.findIndex((l) => l.lessonId === lesson.lessonId);
+    if (idx === -1) return pool[0] || null;
+    return pool[(idx + 1) % pool.length] || null;
+  }, [visibleLessons, baseLessons, lesson.lessonId]);
 
   const activePrompts = lesson.grade <= 2 ? CLASS1_QUICK_PROMPTS : QUICK_PROMPTS;
   const matchedConvertedChapters = useMemo(() => {
@@ -206,6 +249,7 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
     setIsPlaying(true);
     setBoardNote(undefined);
     setTutorHistory([]);
+    setLastQuestionMeta(null);
     setTutorError(null);
     lastSpokenBlockRef.current = '';
     onExploreChapter?.(lesson.chapterId);
@@ -223,53 +267,118 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
     };
   }, [lesson.chapterId]);
 
-  // Subscribe to centralized audioGuide voice detection for the active language
+  // Subscribe to centralized audioGuide state & voice detection for active language
   const speechLang = preferredLanguage === 'ml-IN' ? 'ml-IN' : preferredLanguage === 'hi-IN' ? 'hi-IN' : 'en-IN';
   useEffect(() => {
-    const syncVoice = () => {
+    const sync = (next: AudioGuideState) => {
+      setAudioState(next);
       const info = audioGuide.getVoiceSupport(speechLang);
       setTeacherVoiceName(info.voiceName);
     };
-    syncVoice();
-    return audioGuide.subscribe(() => syncVoice());
+    sync(audioGuide.getState());
+    return audioGuide.subscribe(sync);
   }, [speechLang]);
 
-  const speakText = useCallback(
-    (raw: string) => {
-      if (!soundOn || !voiceEnabled) return;
-      audioGuide.speak(raw, speechLang, {
-        id: `classroom-${lesson.lessonId}-${currentBlock.id}`,
-        rate: speechRate,
-      });
-    },
-    [soundOn, voiceEnabled, speechLang, lesson.lessonId, currentBlock.id, speechRate],
+  const voiceSupport = useMemo(
+    () => audioGuide.getVoiceSupport(speechLang),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [speechLang, audioState.availableVoiceCount],
   );
 
-  // Stop classroom speech on unmount or mute
-  useEffect(() => {
-    const audioId = `classroom-${lesson.lessonId}-${currentBlock.id}`;
-    if (!soundOn) {
-      audioGuide.stop(audioId);
-    }
-    return () => {
-      audioGuide.stop(audioId);
-    };
-  }, [soundOn, lesson.lessonId, currentBlock.id]);
+  const isClassroomOwner = audioState.activeId === classroomAudioId;
+  const isClassroomSpeaking = isClassroomOwner && audioState.speaking && !audioState.paused;
+  const isClassroomPaused = isClassroomOwner && audioState.speaking && audioState.paused;
+  const effectiveSoundOn = soundOn && voiceEnabled && !audioState.muted;
 
-  // Speak when entering a new block if sound enabled
+  const getCaptionForBlock = useCallback(
+    (block: StructuredLesson['blocks'][number], langOverride?: 'en-IN' | 'ml-IN' | 'hi-IN' | 'en-ml') => {
+      const lang = langOverride ?? preferredLanguage;
+      if (lang === 'ml-IN' && block.malayalamText) return block.malayalamText;
+      if (lang === 'hi-IN' && block.hindiText) return block.hindiText;
+      return block.spokenText;
+    },
+    [preferredLanguage],
+  );
+
+  const speakText = useCallback(
+    (raw: string, opts?: { unmute?: boolean; lang?: 'en-IN' | 'ml-IN' | 'hi-IN'; rate?: number }) => {
+      if (!voiceEnabled) return;
+      if (!opts?.unmute && (!soundOn || audioGuide.getState().muted)) return;
+      const targetLang = opts?.lang ?? speechLang;
+      audioGuide.unlock();
+      audioGuide.speak(raw, targetLang, {
+        id: classroomAudioId,
+        rate: opts?.rate ?? speechRate,
+        unmute: opts?.unmute,
+      });
+    },
+    [soundOn, voiceEnabled, speechLang, speechRate],
+  );
+
+  const speakSlideNow = useCallback(
+    (
+      block: StructuredLesson['blocks'][number],
+      opts?: {
+        langOverride?: 'en-IN' | 'ml-IN' | 'hi-IN' | 'en-ml';
+        rateOverride?: number;
+        unmute?: boolean;
+      },
+    ) => {
+      if (!voiceEnabled) return;
+      const lang = opts?.langOverride ?? preferredLanguage;
+      const targetSpeechLang = lang === 'ml-IN' ? 'ml-IN' : lang === 'hi-IN' ? 'hi-IN' : 'en-IN';
+      const text = getCaptionForBlock(block, lang);
+      lastSpokenBlockRef.current = `${lesson.lessonId}:${block.id}:${lang}`;
+      if (opts?.unmute) {
+        audioGuide.setMuted(false);
+        setSoundOn(true);
+      }
+      audioGuide.unlock();
+      audioGuide.speak(text, targetSpeechLang, {
+        id: classroomAudioId,
+        rate: opts?.rateOverride ?? speechRate,
+        unmute: opts?.unmute,
+      });
+    },
+    [voiceEnabled, preferredLanguage, getCaptionForBlock, lesson.lessonId, speechRate],
+  );
+
+  // Stop classroom speech only when leaving Classroom or supervisor disables voice
+  useEffect(() => {
+    if (!voiceEnabled) {
+      audioGuide.stop(classroomAudioId);
+    }
+  }, [voiceEnabled]);
+
+  useEffect(() => {
+    return () => {
+      audioGuide.stop(classroomAudioId);
+    };
+  }, []);
+
+  // Attempt auto-narration on slide entry when unmuted & no prior autoplay block error
   useEffect(() => {
     const key = `${lesson.lessonId}:${currentBlock.id}:${preferredLanguage}`;
-    if (soundOn && isPlaying && lastSpokenBlockRef.current !== key) {
+    if (
+      effectiveSoundOn &&
+      isPlaying &&
+      !audioState.audioError &&
+      lastSpokenBlockRef.current !== key
+    ) {
       lastSpokenBlockRef.current = key;
-      const text =
-        preferredLanguage === 'ml-IN' && currentBlock.malayalamText
-          ? currentBlock.malayalamText
-          : preferredLanguage === 'hi-IN' && currentBlock.hindiText
-            ? currentBlock.hindiText
-            : currentBlock.spokenText;
+      const text = getCaptionForBlock(currentBlock);
       speakText(text);
     }
-  }, [lesson.lessonId, currentBlock, preferredLanguage, soundOn, isPlaying, speakText]);
+  }, [
+    lesson.lessonId,
+    currentBlock,
+    preferredLanguage,
+    effectiveSoundOn,
+    isPlaying,
+    audioState.audioError,
+    getCaptionForBlock,
+    speakText,
+  ]);
 
   // Synchronized Timeline Clock
   useEffect(() => {
@@ -300,18 +409,30 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
   const progressPct = Math.min(100, Math.round((elapsedMs / Math.max(1, currentBlock.durationMs)) * 100));
 
   const goPrev = () => {
-    setBlockIndex((i) => Math.max(0, i - 1));
+    const nextIdx = Math.max(0, blockIndex - 1);
+    const targetBlock = lesson.blocks[nextIdx] || lesson.blocks[0];
+    setBlockIndex(nextIdx);
     setElapsedMs(0);
     setBoardNote(undefined);
-    lastSpokenBlockRef.current = '';
+    if (effectiveSoundOn && targetBlock) {
+      speakSlideNow(targetBlock);
+    } else {
+      lastSpokenBlockRef.current = '';
+    }
   };
 
   const goNext = () => {
     if (blockIndex < lesson.blocks.length - 1) {
-      setBlockIndex((i) => i + 1);
+      const nextIdx = blockIndex + 1;
+      const targetBlock = lesson.blocks[nextIdx] || lesson.blocks[0];
+      setBlockIndex(nextIdx);
       setElapsedMs(0);
       setBoardNote(undefined);
-      lastSpokenBlockRef.current = '';
+      if (effectiveSoundOn && targetBlock) {
+        speakSlideNow(targetBlock);
+      } else {
+        lastSpokenBlockRef.current = '';
+      }
     } else {
       onCompleteLesson(lesson.lessonId);
       setSavedNotice('Lesson marked complete! Ready for the chapter assessment.');
@@ -322,17 +443,70 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
   const handleReplay = () => {
     setElapsedMs(0);
     setIsPlaying(true);
-    lastSpokenBlockRef.current = '';
+    if (voiceEnabled) {
+      speakSlideNow(currentBlock, { unmute: true });
+    }
   };
 
-  const handleAsk = async (questionText: string, mode = 'explain') => {
+  const handleTogglePlay = () => {
+    audioGuide.unlock();
+    if (isPlaying) {
+      setIsPlaying(false);
+      if (isClassroomSpeaking) audioGuide.pause();
+      return;
+    }
+    if (elapsedMs >= currentBlock.durationMs) {
+      setElapsedMs(0);
+    }
+    setIsPlaying(true);
+    if (soundOn && voiceEnabled) {
+      if (isClassroomPaused && audioState.activeText === activeCaption.replace(/\s+/g, ' ').trim()) {
+        audioGuide.resume();
+      } else {
+        speakSlideNow(currentBlock, { unmute: true });
+      }
+    }
+  };
+
+  const handleToggleSound = () => {
+    if (!voiceEnabled) return;
+    if (!effectiveSoundOn || !isClassroomSpeaking) {
+      speakSlideNow(currentBlock, { unmute: true });
+      return;
+    }
+    setSoundOn(false);
+    audioGuide.stop(classroomAudioId);
+  };
+
+  const handleTestVoice = () => {
+    if (!voiceEnabled) return;
+    audioGuide.setMuted(false);
+    setSoundOn(true);
+    audioGuide.unlock();
+    const sample =
+      speechLang === 'ml-IN'
+        ? 'നമസ്കാരം! ഞാൻ അനന്യ ടീച്ചറാണ്. ഇപ്പോൾ ശബ്ദം വ്യക്തമായി കേൾക്കാം.'
+        : speechLang === 'hi-IN'
+          ? 'नमस्ते! मैं अनन्या टीचर हूँ। अब मेरी आवाज़ साफ सुनाई दे रही है।'
+          : 'Hello! I am Ms. Ananya. You can hear my Indian English teacher voice clearly now.';
+    audioGuide.speak(sample, speechLang, {
+      id: classroomAudioId,
+      rate: speechRate,
+      unmute: true,
+    });
+  };
+
+  const handleAsk = async (questionText: string, mode = 'explain', forceLive = false) => {
     const q = questionText.trim();
     if (!q || !aiChatEnabled) return;
     setAsking(true);
     setTutorError(null);
     setIsPlaying(false); // Pause lesson while teacher answers!
-    setTutorHistory((prev) => [...prev, { role: 'student', text: q }]);
-    setQuestionInput('');
+    setLastQuestionMeta({ text: q, mode });
+    if (!forceLive) {
+      setTutorHistory((prev) => [...prev, { role: 'student', text: q }]);
+      setQuestionInput('');
+    }
 
     const res = await askAiTutor({
       question: q,
@@ -344,6 +518,8 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
         topic: lesson.topic,
         currentSlideText: currentBlock.displayText,
       },
+      chapterId: lesson.chapterId,
+      forceLive,
       language: preferredLanguage,
       mode,
       history: tutorHistory.slice(-4).map((m) => ({ role: m.role, text: m.text })),
@@ -357,8 +533,32 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
 
     setTutorHistory((prev) => [...prev, { role: 'teacher', text: res.data.display_text, data: res.data }]);
     if (res.data.board_note) setBoardNote(res.data.board_note);
-    speakText(res.data.spoken_text);
+    const replyLang: 'en-IN' | 'ml-IN' | 'hi-IN' =
+      /[\u0D00-\u0D7F]/.test(res.data.spoken_text)
+        ? 'ml-IN'
+        : /[\u0900-\u097F]/.test(res.data.spoken_text)
+          ? 'hi-IN'
+          : mode === 'malayalam'
+            ? 'ml-IN'
+            : mode === 'hindi'
+              ? 'hi-IN'
+              : speechLang;
+    speakText(res.data.spoken_text, { lang: replyLang });
   };
+
+  const latestTeacherData = useMemo(() => {
+    for (let i = tutorHistory.length - 1; i >= 0; i -= 1) {
+      const entry = tutorHistory[i];
+      if (entry.role === 'teacher' && entry.data) return entry.data;
+    }
+    return undefined;
+  }, [tutorHistory]);
+
+  const activeTeacherModeLabel = latestTeacherData
+    ? latestTeacherData.source_mode === 'textbook_offline'
+      ? 'Textbook Teacher · Free Offline'
+      : 'Gemini Flash · Live'
+    : 'Gemini Flash · Free Textbook';
 
   const toggleMic = () => {
     const SpeechRec = (window as unknown as { SpeechRecognition?: new () => { lang: string; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void; onerror: () => void; start: () => void } }).SpeechRecognition ||
@@ -397,8 +597,8 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
       {/* Top Lesson Header & Selector */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="text-xs text-slate-500 dark:text-slate-400">
-            {lesson.subject} · {lesson.chapter} · Topic: {lesson.topic}
+          <div dir={lesson.dir || 'ltr'} className="text-xs text-slate-500 dark:text-slate-400">
+            {lesson.subject} · {lesson.chapter}{lesson.pageRange ? ` · pp. ${lesson.pageRange}` : ''} · Topic: {lesson.topic}
           </div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
             {currentBlock.title}
@@ -424,9 +624,9 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
             aria-label="Select interactive lesson"
             value={lesson.lessonId}
             onChange={(e) => onSelectLesson(e.target.value)}
-            className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-800 dark:text-slate-200 cursor-pointer"
+            className="max-w-[290px] px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-800 dark:text-slate-200 cursor-pointer"
           >
-            {visibleLessons.map((l) => (
+            {(visibleLessons.some((l) => l.lessonId === lesson.lessonId) ? visibleLessons : [lesson, ...visibleLessons]).map((l) => (
               <option key={l.lessonId} value={l.lessonId}>
                 Class {l.grade} · {l.subject} — {l.chapter}
               </option>
@@ -458,55 +658,114 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
             <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              {showAllGrades ? `All AI Classroom Lessons (${visibleLessons.length})` : `Class ${grade} AI Classroom (${visibleLessons.length} Lessons)`}
+              {showAllGrades
+                ? `All AI Classroom Lessons (${baseLessons.length})`
+                : `Class ${grade} AI Classroom (${baseLessons.length} Lessons)`}
             </span>
           </div>
           <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
             <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
-            {shelfCompletedCount} / {visibleLessons.length} Completed
+            {shelfCompletedCount} / {baseLessons.length} Completed
           </div>
         </div>
 
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {visibleLessons.map((item) => {
-            const active = item.lessonId === lesson.lessonId;
-            const done = completedLessons.includes(item.lessonId);
-            const dot = SUBJECT_DOT[item.subjectId] || 'bg-indigo-500';
-            return (
+        {baseLessons.length > 12 && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
               <button
-                key={item.lessonId}
                 type="button"
-                onClick={() => onSelectLesson(item.lessonId)}
-                className={`shrink-0 text-left px-3 py-2 rounded-xl border transition-all cursor-pointer max-w-[205px] ${
-                  active
-                    ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm'
-                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F172A] text-slate-800 dark:text-slate-200 hover:border-indigo-400'
+                onClick={() => setSubjectFilter('all')}
+                className={`shrink-0 min-h-[32px] px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${
+                  subjectFilter === 'all'
+                    ? 'border-indigo-600 bg-indigo-600 text-white'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F172A] text-slate-600 dark:text-slate-300 hover:border-indigo-400'
                 }`}
               >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide opacity-90">
-                    <span className={`h-2 w-2 rounded-full ${active ? 'bg-amber-300' : dot}`} />
-                    {item.subject}
-                  </span>
-                  {done && (
-                    <CheckCircle2 className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-amber-300' : 'text-emerald-500'}`} />
-                  )}
-                </div>
-                <div className="text-xs font-semibold mt-0.5 truncate">{item.chapter}</div>
-                <div className={`text-[10px] mt-0.5 ${active ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'}`}>
-                  {item.blocks.length} slides · {item.estimatedDurationMinutes}m
-                </div>
+                All ({baseLessons.length})
               </button>
-            );
-          })}
+              {subjectTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setSubjectFilter(tab.id)}
+                  className={`shrink-0 min-h-[32px] px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${
+                    subjectFilter === tab.id
+                      ? 'border-indigo-600 bg-indigo-600 text-white'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F172A] text-slate-600 dark:text-slate-300 hover:border-indigo-400'
+                  }`}
+                >
+                  {tab.label} ({tab.count})
+                </button>
+              ))}
+            </div>
+            <div className="relative w-full sm:w-56 shrink-0">
+              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                aria-label="Search Class 1 chapters in AI Classroom"
+                value={chapterQuery}
+                onChange={(e) => setChapterQuery(e.target.value)}
+                placeholder="Search chapter..."
+                className="w-full min-h-[34px] pl-8 pr-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F172A] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {visibleLessons.length === 0 ? (
+            <div className="text-xs text-slate-500 dark:text-slate-400 py-3">
+              No chapters matched &ldquo;{chapterQuery}&rdquo;. Try clearing your search.
+            </div>
+          ) : (
+            visibleLessons.slice(0, 60).map((item) => {
+              const active = item.lessonId === lesson.lessonId;
+              const done = completedLessons.includes(item.lessonId);
+              const dot = SUBJECT_DOT[item.subjectId] || 'bg-indigo-500';
+              return (
+                <button
+                  key={item.lessonId}
+                  type="button"
+                  aria-current={active ? 'true' : undefined}
+                  onClick={() => onSelectLesson(item.lessonId)}
+                  className={`shrink-0 text-left px-3 py-2 rounded-xl border transition-all cursor-pointer max-w-[205px] ${
+                    active
+                      ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F172A] text-slate-800 dark:text-slate-200 hover:border-indigo-400'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide opacity-90">
+                      <span className={`h-2 w-2 rounded-full ${active ? 'bg-amber-300' : dot}`} />
+                      {item.subject}
+                    </span>
+                    {done && (
+                      <CheckCircle2 className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-amber-300' : 'text-emerald-500'}`} />
+                    )}
+                  </div>
+                  <div dir={item.dir || 'ltr'} className="text-xs font-semibold mt-0.5 truncate">
+                    {item.chapter}
+                  </div>
+                  <div className={`text-[10px] mt-0.5 tabular-nums ${active ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                    {item.blocks.length} slides · {item.estimatedDurationMinutes}m
+                  </div>
+                </button>
+              );
+            })
+          )}
+          {visibleLessons.length > 60 && (
+            <div className="shrink-0 flex items-center px-3 text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              +{visibleLessons.length - 60} more — filter by subject or search
+            </div>
+          )}
         </div>
 
         {chapterFlow && (
-          <div className="grid grid-cols-5 gap-1.5 pt-1">
+          <div className="flex flex-nowrap overflow-x-auto sm:grid sm:grid-cols-5 gap-1.5 pt-1 pb-1 sm:pb-0">
             {chapterFlow.steps.map((st) => (
               <div
                 key={st.id}
-                className={`px-2 py-1 rounded-md border text-[10px] font-medium text-center truncate ${
+                className={`shrink-0 sm:shrink px-2.5 sm:px-2 py-1.5 sm:py-1 rounded-md border text-[11px] sm:text-[10px] font-medium text-center whitespace-nowrap sm:truncate ${
                   st.done
                     ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
                     : st.id === 'lesson'
@@ -531,13 +790,14 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
             boardStyle={boardStyle}
             onChangeBoardStyle={onChangeBoardStyle}
             extraNote={boardNote}
+            dir={lesson.dir}
           />
 
           {/* Synchronized Subtitle Bar */}
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] px-5 py-3.5">
             <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 mb-1.5">
               <span>Synchronized subtitles · {preferredLanguage}</span>
-              <span className="font-mono-num">
+              <span className="font-mono-num tabular-nums">
                 Slide {blockIndex + 1} of {lesson.blocks.length} · {progressPct}%
               </span>
             </div>
@@ -565,7 +825,7 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
                   type="button"
                   onClick={goPrev}
                   disabled={blockIndex === 0}
-                  className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="inline-flex items-center gap-1 px-3 py-2 min-h-[40px] text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
                   Previous
@@ -573,15 +833,15 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
                 <button
                   type="button"
                   onClick={handleReplay}
-                  className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="inline-flex items-center gap-1 px-3 py-2 min-h-[40px] text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Replay
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsPlaying((p) => !p)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                  onClick={handleTogglePlay}
+                  className="btn-tactile inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
                 >
                   {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                   {isPlaying ? 'Pause' : 'Play'}
@@ -589,7 +849,7 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
                 <button
                   type="button"
                   onClick={goNext}
-                  className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="inline-flex items-center gap-1 px-3 py-2 min-h-[40px] text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   {blockIndex === lesson.blocks.length - 1 ? 'Complete Lesson' : 'Next'}
                   <ChevronRight className="h-3.5 w-3.5" />
@@ -599,23 +859,37 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setSoundOn((s) => !s)}
+                  onClick={handleToggleSound}
                   disabled={!voiceEnabled}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border cursor-pointer disabled:opacity-40 ${
-                    soundOn
-                      ? 'border-cyan-500 bg-cyan-50 text-cyan-800 dark:bg-cyan-950/60 dark:text-cyan-200'
-                      : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                  aria-pressed={effectiveSoundOn}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-semibold rounded-lg border cursor-pointer disabled:opacity-40 whitespace-nowrap shrink-0 ${
+                    effectiveSoundOn && isClassroomSpeaking
+                      ? 'border-sky-600 bg-sky-600 text-white'
+                      : effectiveSoundOn
+                        ? 'border-cyan-500 bg-cyan-50 text-cyan-800 dark:bg-cyan-950/60 dark:text-cyan-200'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                   }`}
                 >
-                  {soundOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-                  {soundOn ? 'Narration On' : 'Read Aloud'}
+                  {effectiveSoundOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                  {isClassroomSpeaking
+                    ? 'Stop Voice'
+                    : effectiveSoundOn
+                      ? 'Read Aloud Now'
+                      : 'Unmute & Read'}
                 </button>
 
                 <select
                   aria-label="Narration speed"
                   value={speechRate}
-                  onChange={(e) => onChangeSpeechRate(Number(e.target.value))}
-                  className="px-2 py-2 text-xs font-mono-num rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                  onChange={(e) => {
+                    const nextRate = Number(e.target.value);
+                    onChangeSpeechRate(nextRate);
+                    audioGuide.setRate(nextRate);
+                    if (effectiveSoundOn) {
+                      speakSlideNow(currentBlock, { rateOverride: nextRate });
+                    }
+                  }}
+                  className="px-2 py-2 min-h-[40px] text-xs font-mono-num rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
                 >
                   <option value={0.8}>0.8x</option>
                   <option value={0.92}>0.9x</option>
@@ -626,8 +900,14 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
                 <select
                   aria-label="Subtitle and tutor language"
                   value={preferredLanguage}
-                  onChange={(e) => onChangeLanguage(e.target.value as 'en-IN' | 'ml-IN' | 'hi-IN' | 'en-ml')}
-                  className="px-2.5 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                  onChange={(e) => {
+                    const nextLang = e.target.value as 'en-IN' | 'ml-IN' | 'hi-IN' | 'en-ml';
+                    onChangeLanguage(nextLang);
+                    if (effectiveSoundOn) {
+                      speakSlideNow(currentBlock, { langOverride: nextLang });
+                    }
+                  }}
+                  className="px-2.5 py-2 min-h-[40px] text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
                 >
                   <option value="en-IN">English (IN)</option>
                   <option value="en-ml">English + മലയാളം</option>
@@ -636,6 +916,70 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
                 </select>
               </div>
             </div>
+
+            {/* Honest Teacher Voice Status Strip */}
+            <div
+              className={`rounded-lg border px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs ${
+                !voiceEnabled
+                  ? 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-slate-600 dark:text-slate-300'
+                  : audioState.muted
+                    ? 'border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200'
+                    : audioState.audioError || audioState.fallbackMode === 'visual_timer'
+                      ? 'border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200'
+                      : !voiceSupport.hasNativeVoice
+                        ? 'border-sky-200 dark:border-sky-900 bg-sky-50/70 dark:bg-sky-950/30 text-sky-900 dark:text-sky-200'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <div className="flex items-start gap-2 min-w-0 flex-1">
+                {!voiceEnabled || audioState.muted ? (
+                  <VolumeX className="h-4 w-4 shrink-0 mt-0.5" />
+                ) : audioState.audioError || audioState.fallbackMode === 'visual_timer' ? (
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                ) : (
+                  <Volume2 className="h-4 w-4 shrink-0 mt-0.5 text-sky-600 dark:text-sky-400" />
+                )}
+                <span className="leading-snug">
+                  {!voiceEnabled
+                    ? 'Teacher voice is turned off in Settings by your supervisor.'
+                    : audioState.muted
+                      ? 'Global audio is muted. Tap Unmute & Read to hear Ms. Ananya.'
+                      : audioState.audioError
+                        ? audioState.audioError
+                        : audioState.fallbackMode === 'visual_timer' && audioState.availableVoiceCount === 0
+                          ? 'No speech voices are detected on this device yet. Showing visual subtitles.'
+                          : isClassroomSpeaking && audioState.speechStarted
+                            ? `Speaking aloud · ${audioState.voiceName || `System ${speechLang} voice`}`
+                            : !voiceSupport.hasNativeVoice
+                              ? `No native ${speechLang} voice installed on this device — browser may use a default voice.`
+                              : `Voice ready · ${voiceSupport.voiceName || speechLang}`}
+                </span>
+              </div>
+              {voiceEnabled && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setVoiceGuideOpen(true)}
+                    className="px-2.5 py-1 min-h-[32px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#151C30] text-[11px] font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Voice Guide
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleTestVoice}
+                    className="px-2.5 py-1 min-h-[32px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#151C30] text-[11px] font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Test Voice
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <VoicePickerGuide
+              open={voiceGuideOpen}
+              initialLang={speechLang}
+              onClose={() => setVoiceGuideOpen(false)}
+            />
 
             {savedNotice && (
               <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300 pt-1">
@@ -713,6 +1057,16 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
               >
                 <Box className="h-3.5 w-3.5" />
                 Open 3D Fraction Blocks
+              </button>
+            )}
+            {lesson.recommendedScene3dId && (
+              <button
+                type="button"
+                onClick={() => onOpenLab(lesson.recommendedScene3dId!)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151C30] text-slate-800 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <Box className="h-3.5 w-3.5" />
+                Open {lesson.recommendedScene3dLabel || '3D Lab'}
               </button>
             )}
             <button
@@ -920,9 +1274,9 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
           <div className={`${teacherSide === 'right' ? 'lg:col-span-4 lg:order-2' : 'lg:col-span-4 lg:order-1'} space-y-4`}>
             <TeacherAvatar
               state={teacherState}
-              isSpeaking={soundOn && isPlaying}
+              isSpeaking={isClassroomSpeaking}
               languageLabel={preferredLanguage === 'ml-IN' ? 'മലയാളം' : preferredLanguage === 'hi-IN' ? 'हिन्दी' : 'en-IN'}
-              teacherVoiceName={teacherVoiceName || 'Visual guide fallback'}
+              teacherVoiceName={teacherVoiceName || ''}
               reducedMotion={reducedMotion}
             />
 
@@ -932,10 +1286,38 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Ask Ms. Ananya
                 </h3>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Live AI Tutor
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  {latestTeacherData?.source_mode === 'textbook_offline' ? (
+                    <BookOpen className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
+                  )}
+                  {activeTeacherModeLabel}
                 </span>
               </div>
+
+              {aiChatEnabled && latestTeacherData?.source_mode === 'textbook_offline' && (
+                <div className="rounded-lg bg-amber-50/80 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/70 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200 flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-1.5 min-w-0">
+                    <BookOpen className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-700 dark:text-amber-300" />
+                    <span className="leading-snug">
+                      {latestTeacherData.fallback_reason ||
+                        'Using free built-in SCERT Textbook Teacher while live Gemini Flash is unavailable.'}
+                    </span>
+                  </div>
+                  {lastQuestionMeta && (
+                    <button
+                      type="button"
+                      disabled={asking}
+                      onClick={() => handleAsk(lastQuestionMeta.text, lastQuestionMeta.mode, true)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 text-amber-900 dark:text-amber-200 font-semibold text-[10px] hover:bg-amber-100 dark:hover:bg-amber-900/50 cursor-pointer shrink-0 disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${asking ? 'animate-spin' : ''}`} />
+                      Retry Live
+                    </button>
+                  )}
+                </div>
+              )}
 
               {!aiChatEnabled ? (
                 <div className="text-xs text-slate-500 dark:text-slate-400 py-2">
@@ -970,8 +1352,44 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
                               : 'bg-indigo-50/80 dark:bg-indigo-950/40 text-slate-800 dark:text-slate-100 border border-indigo-100 dark:border-indigo-900/60 mr-2'
                           }`}
                         >
-                          <div className="font-semibold mb-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                            {item.role === 'student' ? 'You' : item.data?.title || 'Ms. Ananya'}
+                          <div className="flex items-center justify-between gap-2 mb-0.5">
+                            <span className="font-semibold text-[11px] text-slate-500 dark:text-slate-400 min-w-0 truncate">
+                              {item.role === 'student' ? 'You' : item.data?.title || 'Ms. Ananya'}
+                            </span>
+                            {item.role === 'teacher' && (
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                                  {item.data?.source_mode === 'textbook_offline'
+                                    ? 'Free Offline'
+                                    : item.data?.source_mode === 'gemini_live'
+                                      ? 'Live AI'
+                                      : ''}
+                                </span>
+                                {voiceEnabled && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const txt = item.data?.spoken_text || item.text;
+                                      const lang: 'en-IN' | 'ml-IN' | 'hi-IN' =
+                                        /[\u0D00-\u0D7F]/.test(txt)
+                                          ? 'ml-IN'
+                                          : /[\u0900-\u097F]/.test(txt)
+                                            ? 'hi-IN'
+                                            : item.data?.language === 'ml-IN'
+                                              ? 'ml-IN'
+                                              : item.data?.language === 'hi-IN'
+                                                ? 'hi-IN'
+                                                : speechLang;
+                                      speakText(txt, { unmute: true, lang });
+                                    }}
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-indigo-200 dark:border-indigo-800 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 cursor-pointer shrink-0"
+                                  >
+                                    <Volume2 className="h-3 w-3" />
+                                    Listen
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
                           <p>{item.text}</p>
                           {item.data?.explanation_steps && item.data.explanation_steps.length > 0 && (
@@ -992,7 +1410,7 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
                   )}
 
                   {tutorError && (
-                    <div className="flex items-start gap-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+                    <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
                       <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                       <span>{tutorError}</span>
                     </div>
@@ -1053,7 +1471,11 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
                       setBlockIndex(idx);
                       setElapsedMs(0);
                       setBoardNote(undefined);
-                      lastSpokenBlockRef.current = '';
+                      if (effectiveSoundOn) {
+                        speakSlideNow(blk);
+                      } else {
+                        lastSpokenBlockRef.current = '';
+                      }
                     }}
                     className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
                       idx === blockIndex

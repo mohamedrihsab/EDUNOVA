@@ -1,15 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   BarChart3,
   CheckCircle2,
+  Ear,
   Gamepad2,
+  Grid2x2,
   Layers,
   MousePointer2,
   RotateCcw,
   Scale,
   Shapes,
+  ShieldAlert,
   Sparkles,
   Volume2,
   Wand2,
@@ -29,9 +32,24 @@ import {
   ArabicWordJoinerLab,
   ColourMixingLab,
   DailyRoutineLab,
+  ListenTapQuizLab,
   MalayalamWordBuilderLab,
+  MemoryPairsLab,
+  SkipCountHopLab,
   SyllableRhymeLab,
 } from './Class1ExtraPlayLabs';
+import {
+  AnimalSoundsLab,
+  BalloonPopMathLab,
+  BodyPartsTapLab,
+  DotToDotStarLab,
+  FruitShopCashierLab,
+  MusicXylophoneLab,
+  OppositePairsLab,
+  ShapeDetectiveLab,
+  TrafficSafetyLab,
+  WeatherDressLab,
+} from './Class1MorePlayLabs';
 
 interface Class1ActivityDeckProps {
   chapter: CanonicalChapter;
@@ -39,30 +57,45 @@ interface Class1ActivityDeckProps {
   onActivityCompleted: (gameId: string) => void;
 }
 
-const GAME_META: Record<ActivityGameId, { label: string; icon: typeof Gamepad2 }> = {
-  count_tenframe: { label: 'Count & Ten-Frame', icon: Layers },
-  balance_compare: { label: 'Balance Seesaw', icon: Scale },
-  shape_builder: { label: 'Shape Builder', icon: Shapes },
-  pattern_seq: { label: 'Pattern Puzzle', icon: Sparkles },
-  sort_baskets: { label: 'Sort Baskets', icon: Layers },
-  order_sequence: { label: 'Order Train', icon: ArrowRight },
-  shadow_match: { label: 'Shadow Match', icon: Wand2 },
-  memory_match: { label: 'Word Match', icon: Gamepad2 },
-  ict_explorer: { label: 'Computer Lab', icon: MousePointer2 },
-  left_right_path: { label: 'Left & Right', icon: ArrowLeft },
-  phonics_en: { label: 'Phonics Lab', icon: Volume2 },
-  aksharamala_ml: { label: 'അക്ഷരമാല', icon: Volume2 },
-  arabic_letters: { label: 'الحروف', icon: Volume2 },
-  clock_studio: { label: 'Clock Lab', icon: Gamepad2 },
-  coins_studio: { label: 'Coins Market', icon: Gamepad2 },
-  chart_bars: { label: 'Bar Chart', icon: BarChart3 },
-  addition_story: { label: 'Story Math', icon: Sparkles },
-  abacus_tens: { label: 'Tens Bundler', icon: Layers },
-  colour_mixing: { label: 'Colour Mixer', icon: Wand2 },
-  daily_routine: { label: 'My Day Clock', icon: Gamepad2 },
-  syllable_rhyme: { label: 'Rhyme & Clap', icon: Volume2 },
-  ml_word_builder: { label: 'വാക്ക് കൂട്ടം', icon: Volume2 },
-  ar_word_joiner: { label: 'ركّب الكلمة', icon: Volume2 },
+type ArcadeCategory = 'all' | 'math' | 'lang' | 'logic' | 'life';
+
+const GAME_META: Record<ActivityGameId, { label: string; icon: typeof Gamepad2; category: Exclude<ArcadeCategory, 'all'> }> = {
+  count_tenframe: { label: 'Count & Ten-Frame', icon: Layers, category: 'math' },
+  balance_compare: { label: 'Balance Seesaw', icon: Scale, category: 'math' },
+  shape_builder: { label: 'Shape Builder', icon: Shapes, category: 'math' },
+  pattern_seq: { label: 'Pattern Puzzle', icon: Sparkles, category: 'logic' },
+  sort_baskets: { label: 'Sort Baskets', icon: Layers, category: 'logic' },
+  order_sequence: { label: 'Order Train', icon: ArrowRight, category: 'logic' },
+  shadow_match: { label: 'Shadow Match', icon: Wand2, category: 'logic' },
+  memory_match: { label: 'Word Match', icon: Gamepad2, category: 'lang' },
+  ict_explorer: { label: 'Computer Lab', icon: MousePointer2, category: 'life' },
+  left_right_path: { label: 'Left & Right', icon: ArrowLeft, category: 'logic' },
+  phonics_en: { label: 'Phonics Lab', icon: Volume2, category: 'lang' },
+  aksharamala_ml: { label: 'അക്ഷരമാല', icon: Volume2, category: 'lang' },
+  arabic_letters: { label: 'الحروف', icon: Volume2, category: 'lang' },
+  clock_studio: { label: 'Clock Lab', icon: Gamepad2, category: 'math' },
+  coins_studio: { label: 'Coins Market', icon: Gamepad2, category: 'math' },
+  chart_bars: { label: 'Bar Chart', icon: BarChart3, category: 'math' },
+  addition_story: { label: 'Story Math', icon: Sparkles, category: 'math' },
+  abacus_tens: { label: 'Tens Bundler', icon: Layers, category: 'math' },
+  colour_mixing: { label: 'Colour Mixer', icon: Wand2, category: 'life' },
+  daily_routine: { label: 'My Day Clock', icon: Gamepad2, category: 'life' },
+  syllable_rhyme: { label: 'Rhyme & Clap', icon: Volume2, category: 'lang' },
+  ml_word_builder: { label: 'വാക്ക് കൂട്ടം', icon: Volume2, category: 'lang' },
+  ar_word_joiner: { label: 'ركّب الكلمة', icon: Volume2, category: 'lang' },
+  memory_pairs: { label: 'Memory Pairs', icon: Grid2x2, category: 'logic' },
+  skip_count_hop: { label: 'Frog Hop Line', icon: ArrowRight, category: 'math' },
+  listen_tap: { label: 'Listen & Tap', icon: Ear, category: 'lang' },
+  balloon_pop_math: { label: 'Balloon Pop Math', icon: Sparkles, category: 'math' },
+  body_parts_tap: { label: 'My Body Explorer', icon: Sparkles, category: 'life' },
+  weather_dress: { label: 'Weather & Dress', icon: Sparkles, category: 'life' },
+  animal_sounds: { label: 'Animal Voices', icon: Volume2, category: 'life' },
+  number_trace_count: { label: 'Dot-to-Dot Stars', icon: Shapes, category: 'math' },
+  fruit_shop_cashier: { label: 'Fruit Shop', icon: Gamepad2, category: 'math' },
+  opposite_pairs: { label: 'Opposites Match', icon: Scale, category: 'lang' },
+  traffic_safety: { label: 'Traffic Signals', icon: ShieldAlert, category: 'life' },
+  shape_detective: { label: 'Shape Detective', icon: Shapes, category: 'math' },
+  music_xylophone: { label: 'Rainbow Xylophone', icon: Volume2, category: 'life' },
 };
 
 const ALL_GAME_IDS = Object.keys(GAME_META) as ActivityGameId[];
@@ -130,7 +163,7 @@ const VisualCountTenFrame: React.FC<{
             }`}
           >
             {isFull ? (
-              <svg viewBox="0 0 40 40" className="w-9 h-9">
+              <svg viewBox="0 0 40 40" className="w-9 h-9" aria-hidden="true">
                 <ellipse cx="20" cy="22" rx="12" ry="14" fill="#FACC15" stroke="#B45309" strokeWidth="2.5" transform="rotate(-15 20 22)" />
                 <ellipse cx="26" cy="9" rx="7" ry="3.5" fill="#16A34A" transform="rotate(-20 26 9)" />
               </svg>
@@ -191,7 +224,7 @@ const BalanceCompareLab: React.FC<{ onDone: () => void }> = ({ onDone }) => {
         </span>
       </div>
 
-      <svg viewBox="0 0 560 190" className="w-full h-44 rounded-xl bg-sky-50 dark:bg-slate-900 border border-sky-200 dark:border-slate-700">
+      <svg viewBox="0 0 560 190" className="w-full h-44 rounded-xl bg-sky-50 dark:bg-slate-900 border border-sky-200 dark:border-slate-700" role="img" aria-label={`Balance seesaw comparing ${left} and ${right}`}>
         <polygon points="252,175 280,126 308,175" fill="#475569" />
         <g transform={`rotate(${tilt} 280 126)`} style={{ transition: 'transform 300ms ease' }}>
           <rect x="85" y="118" width="390" height="14" rx="7" fill="#EA580C" />
@@ -232,10 +265,10 @@ const BalanceCompareLab: React.FC<{ onDone: () => void }> = ({ onDone }) => {
 /* ── 3. Interactive Shape House Builder ── */
 const ShapeHouseBuilderLab: React.FC<{ onDone: () => void }> = ({ onDone }) => {
   const parts = [
-    { id: 'wall', label: 'Square Wall □', speech: 'Added the square wall!' },
-    { id: 'roof', label: 'Triangle Roof △', speech: 'Added the triangle roof!' },
-    { id: 'door', label: 'Rectangle Door ▭', speech: 'Added the rectangle door!' },
-    { id: 'window', label: 'Circle Window ○', speech: 'Added the round circle window!' },
+    { id: 'wall', label: 'Square Wall □', speech: 'Added the square wall! Four equal sides.' },
+    { id: 'roof', label: 'Triangle Roof △', speech: 'Added the triangle roof! Three straight sides.' },
+    { id: 'door', label: 'Rectangle Door ▭', speech: 'Added the rectangle door! Two long sides and two short sides.' },
+    { id: 'window', label: 'Circle Window ○', speech: 'Added the round circle window! No corners.' },
     { id: 'sun', label: 'Golden Sun ☀', speech: 'Added the bright glowing sun!' },
     { id: 'tree', label: 'Green Tree 🌳', speech: 'Added a happy green tree!' },
   ];
@@ -266,8 +299,8 @@ const ShapeHouseBuilderLab: React.FC<{ onDone: () => void }> = ({ onDone }) => {
         </span>
       </div>
 
-      <svg viewBox="0 0 560 220" className="w-full h-48 rounded-xl bg-sky-100 dark:bg-slate-900 border border-sky-200 dark:border-slate-700">
-        <rect x="0" y="182" width="560" height="38" fill="#4ADE80" />
+      <svg viewBox="0 0 560 220" className="w-full h-48 rounded-xl bg-sky-100 dark:bg-slate-900 border border-sky-200 dark:border-slate-700" role="img" aria-label="Interactive shape house builder canvas">
+        <rect x="0" y="186" width="560" height="34" fill="#4ADE80" />
         {placed.sun && <circle cx="482" cy="48" r="28" fill="#FDE047" stroke="#EAB308" strokeWidth="4" />}
         {placed.tree && (
           <g>
@@ -275,10 +308,12 @@ const ShapeHouseBuilderLab: React.FC<{ onDone: () => void }> = ({ onDone }) => {
             <circle cx="102" cy="108" r="34" fill="#16A34A" />
           </g>
         )}
-        {placed.wall && <rect x="200" y="102" width="160" height="84" rx="4" fill="#FEF3C7" stroke="#D97706" strokeWidth="4" />}
-        {placed.roof && <polygon points="184,102 280,38 376,102" fill="#EF4444" stroke="#B91C1C" strokeWidth="4" />}
-        {placed.door && <rect x="260" y="132" width="40" height="54" rx="4" fill="#4F46E5" />}
-        {placed.window && <circle cx="232" cy="134" r="16" fill="#38BDF8" stroke="#0369A1" strokeWidth="3" />}
+        {/* True equal-sided square wall (104x104) */}
+        {placed.wall && <rect x="228" y="82" width="104" height="104" rx="4" fill="#FEF3C7" stroke="#D97706" strokeWidth="4" />}
+        {placed.roof && <polygon points="212,82 280,26 348,82" fill="#EF4444" stroke="#B91C1C" strokeWidth="4" strokeLinejoin="round" />}
+        {/* True rectangle door (34x56) */}
+        {placed.door && <rect x="276" y="130" width="34" height="56" rx="4" fill="#4F46E5" />}
+        {placed.window && <circle cx="252" cy="114" r="14" fill="#38BDF8" stroke="#0369A1" strokeWidth="3" />}
       </svg>
 
       <div className="flex flex-wrap gap-2">
@@ -570,7 +605,7 @@ const ShadowGlyph: React.FC<{ shape: string; color: string; isShadow?: boolean }
 }) => {
   const fill = isShadow ? '#1E293B' : color;
   return (
-    <svg viewBox="0 0 80 80" className="w-14 h-14 mx-auto">
+    <svg viewBox="0 0 80 80" className="w-14 h-14 mx-auto" role="img" aria-label={isShadow ? `Shadow silhouette of ${shape}` : `${shape} shape`}>
       {shape === 'circle' && <circle cx="40" cy="40" r="28" fill={fill} />}
       {shape === 'square' && <rect x="14" y="14" width="52" height="52" rx="6" fill={fill} />}
       {shape === 'triangle' && <polygon points="40,10 70,68 10,68" fill={fill} />}
@@ -719,7 +754,7 @@ const LeftRightPathLab: React.FC<{ onDone: () => void }> = ({ onDone }) => {
       <h3 className="text-base font-bold text-slate-900 dark:text-white">
         Guide the Boat Left &amp; Right to Reach the Star!
       </h3>
-      <div className="grid grid-cols-6 gap-2">
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
         {[0, 1, 2, 3, 4, 5].map((cell) => (
           <div
             key={cell}
@@ -824,7 +859,7 @@ const MalayalamAksharamalaLab: React.FC<{ onDone: () => void }> = ({ onDone }) =
       <h3 className="text-base font-bold text-slate-900 dark:text-white font-['Noto_Sans_Malayalam',sans-serif]">
         മലയാളം അക്ഷരക്കളരി — തൊട്ടു കേൾക്കൂ!
       </h3>
-      <div className="grid grid-cols-5 gap-2">
+      <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
         {ML_LETTERS.map((l) => (
           <button
             key={l.ch}
@@ -885,7 +920,7 @@ const ArabicLettersLab: React.FC<{ onDone: () => void }> = ({ onDone }) => {
       <h3 className="text-base font-bold text-slate-900 dark:text-white font-['Noto_Naskh_Arabic',serif]">
         لَوْحَةُ الْحُرُوفِ الْعَرَبِيَّة — اضْغَطْ لِتَسْمَع!
       </h3>
-      <div className="grid grid-cols-5 gap-2">
+      <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
         {AR_LETTERS.map((l) => (
           <button
             key={l.ch}
@@ -1010,61 +1045,100 @@ export const Class1ActivityDeck: React.FC<Class1ActivityDeckProps> = ({
   onActivityCompleted,
 }) => {
   const games = blueprint.recommendedMiniGames;
+  const recommendedKey = games.join(',');
   const [activeGame, setActiveGame] = useState<ActivityGameId>(games[0]);
   const [completed, setCompleted] = useState<Record<string, boolean>>({});
   const [showAllArcade, setShowAllArcade] = useState(false);
+  const [arcadeCategory, setArcadeCategory] = useState<ArcadeCategory>('all');
+
+  useEffect(() => {
+    setActiveGame(games[0]);
+    setCompleted({});
+    setShowAllArcade(false);
+    setArcadeCategory('all');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chapter.id, recommendedKey]);
 
   const markDone = (id: ActivityGameId) => {
     setCompleted((prev) => ({ ...prev, [id]: true }));
     onActivityCompleted(id);
   };
 
-  const visibleGames = showAllArcade ? ALL_GAME_IDS : games;
+  const visibleGames = showAllArcade
+    ? ALL_GAME_IDS.filter((gid) => arcadeCategory === 'all' || GAME_META[gid].category === arcadeCategory)
+    : games;
 
   return (
     <div className="space-y-4">
-      {/* Multi-activity tab bar */}
+      {/* Multi-activity controls & Arcade toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-2">
-          {visibleGames.map((gid, idx) => {
-            const meta = GAME_META[gid];
-            const Icon = meta.icon;
-            const isSelected = activeGame === gid;
-            const isDone = Boolean(completed[gid]);
-            return (
-              <button
-                key={gid}
-                type="button"
-                onClick={() => setActiveGame(gid)}
-                className={`inline-flex items-center gap-2 min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-                  isSelected
-                    ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
-                    : isDone
-                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 text-emerald-900 dark:text-emerald-200'
-                      : 'bg-white dark:bg-[#151C30] border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-indigo-400'
-                }`}
-              >
-                {isDone ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <Icon className="h-4 w-4 shrink-0" />}
-                <span>
-                  {showAllArcade ? meta.label : `Game ${idx + 1}: ${meta.label}`}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setShowAllArcade((v) => !v)}
-            className="min-h-[36px] px-3 py-1 rounded-lg border border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-xs font-bold text-indigo-800 dark:text-indigo-200 cursor-pointer whitespace-nowrap"
+            className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-indigo-300 dark:border-indigo-800 bg-indigo-50/80 dark:bg-indigo-950/40 text-xs font-bold text-indigo-800 dark:text-indigo-200 cursor-pointer whitespace-nowrap"
           >
-            {showAllArcade ? 'Show Chapter Games' : `All ${ALL_GAME_IDS.length} Games Arcade`}
+            {showAllArcade ? `← Chapter Games (${games.length})` : `All ${ALL_GAME_IDS.length} Games Arcade`}
           </button>
           <span className="text-xs font-mono-num font-bold text-emerald-700 dark:text-emerald-400">
-            {Object.keys(completed).length}/{games.length} played
+            {Object.keys(completed).length}/{showAllArcade ? ALL_GAME_IDS.length : games.length} played
           </span>
         </div>
+
+        {showAllArcade && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {([
+              ['all', `All (${ALL_GAME_IDS.length})`],
+              ['math', 'Math'],
+              ['lang', 'Words & Lang'],
+              ['logic', 'Puzzles'],
+              ['life', 'Life & Music'],
+            ] as [ArcadeCategory, string][]).map(([catId, label]) => (
+              <button
+                key={catId}
+                type="button"
+                aria-pressed={arcadeCategory === catId}
+                onClick={() => setArcadeCategory(catId)}
+                className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                  arcadeCategory === catId
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-transparent'
+                    : 'bg-white dark:bg-[#151C30] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Game selector chips */}
+      <div className={showAllArcade ? 'flex flex-wrap gap-2 max-h-[210px] sm:max-h-none overflow-y-auto pr-1' : 'flex flex-nowrap overflow-x-auto sm:flex-wrap gap-2 pb-1 sm:pb-0'}>
+        {visibleGames.map((gid, idx) => {
+          const meta = GAME_META[gid];
+          const Icon = meta.icon;
+          const isSelected = activeGame === gid;
+          const isDone = Boolean(completed[gid]);
+          return (
+            <button
+              key={gid}
+              type="button"
+              onClick={() => setActiveGame(gid)}
+              className={`inline-flex items-center gap-2 min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                isSelected
+                  ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                  : isDone
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 text-emerald-900 dark:text-emerald-200'
+                    : 'bg-white dark:bg-[#151C30] border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-indigo-400'
+              }`}
+            >
+              {isDone ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <Icon className="h-4 w-4 shrink-0" />}
+              <span>
+                {showAllArcade ? meta.label : `Game ${idx + 1}: ${meta.label}`}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Active game stage */}
@@ -1140,6 +1214,45 @@ export const Class1ActivityDeck: React.FC<Class1ActivityDeckProps> = ({
       )}
       {activeGame === 'ar_word_joiner' && (
         <ArabicWordJoinerLab onDone={() => markDone('ar_word_joiner')} />
+      )}
+      {activeGame === 'memory_pairs' && (
+        <MemoryPairsLab chapter={chapter} onDone={() => markDone('memory_pairs')} />
+      )}
+      {activeGame === 'skip_count_hop' && (
+        <SkipCountHopLab onDone={() => markDone('skip_count_hop')} />
+      )}
+      {activeGame === 'listen_tap' && (
+        <ListenTapQuizLab chapter={chapter} onDone={() => markDone('listen_tap')} />
+      )}
+      {activeGame === 'balloon_pop_math' && (
+        <BalloonPopMathLab onDone={() => markDone('balloon_pop_math')} />
+      )}
+      {activeGame === 'body_parts_tap' && (
+        <BodyPartsTapLab onDone={() => markDone('body_parts_tap')} />
+      )}
+      {activeGame === 'weather_dress' && (
+        <WeatherDressLab onDone={() => markDone('weather_dress')} />
+      )}
+      {activeGame === 'animal_sounds' && (
+        <AnimalSoundsLab onDone={() => markDone('animal_sounds')} />
+      )}
+      {activeGame === 'number_trace_count' && (
+        <DotToDotStarLab onDone={() => markDone('number_trace_count')} />
+      )}
+      {activeGame === 'fruit_shop_cashier' && (
+        <FruitShopCashierLab onDone={() => markDone('fruit_shop_cashier')} />
+      )}
+      {activeGame === 'opposite_pairs' && (
+        <OppositePairsLab onDone={() => markDone('opposite_pairs')} />
+      )}
+      {activeGame === 'traffic_safety' && (
+        <TrafficSafetyLab onDone={() => markDone('traffic_safety')} />
+      )}
+      {activeGame === 'shape_detective' && (
+        <ShapeDetectiveLab onDone={() => markDone('shape_detective')} />
+      )}
+      {activeGame === 'music_xylophone' && (
+        <MusicXylophoneLab onDone={() => markDone('music_xylophone')} />
       )}
     </div>
   );
