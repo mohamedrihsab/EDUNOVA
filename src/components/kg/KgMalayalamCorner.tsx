@@ -1,6 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Volume2 } from 'lucide-react';
-import { KG_MALAYALAM_VOWELS, KG_MALAYALAM_WORDS } from '../../data/kgCurriculum';
+import {
+  KG_MALAYALAM_GREETINGS,
+  KG_MALAYALAM_VOWELS,
+  KG_MALAYALAM_WORDS,
+} from '../../data/kgCurriculum';
 import { audioGuide } from '../../services/audioGuideService';
 import { soundEffects } from '../../services/soundEffectsService';
 import { PipMascot } from '../kids/PipMascot';
@@ -9,7 +13,7 @@ interface KgMalayalamCornerProps {
   onEarnStar: (count?: number) => void;
 }
 
-type MlMode = 'vowels' | 'words' | 'spot';
+type MlMode = 'vowels' | 'words' | 'spot' | 'match' | 'greetings';
 
 export const KgMalayalamCorner: React.FC<KgMalayalamCornerProps> = ({ onEarnStar }) => {
   const [mode, setMode] = useState<MlMode>('vowels');
@@ -18,15 +22,26 @@ export const KgMalayalamCorner: React.FC<KgMalayalamCornerProps> = ({ onEarnStar
   const [targetIdx, setTargetIdx] = useState(0);
   const [spotMsg, setSpotMsg] = useState<string | null>(null);
 
-  const groups = ['Family', 'Animals', 'Fruits & Nature'];
+  // Match Picture Game state
+  const [matchIdx, setMatchIdx] = useState(2);
+  const [matchMsg, setMatchMsg] = useState<string | null>(null);
+
+  const groups = ['Family', 'Animals', 'Fruits & Nature', 'Colors', 'Body Parts', 'Numbers'];
   const visibleWords = KG_MALAYALAM_WORDS.filter((w) => w.group === group);
   const targetWord = KG_MALAYALAM_WORDS[targetIdx % KG_MALAYALAM_WORDS.length];
+  const matchTarget = KG_MALAYALAM_WORDS[matchIdx % KG_MALAYALAM_WORDS.length];
 
   const spotChoices = useMemo(() => {
     const others = KG_MALAYALAM_WORDS.filter((w) => w.id !== targetWord.id);
     const pick = [...others].sort(() => Math.random() - 0.5).slice(0, 2);
     return [...pick, targetWord].sort((a, b) => a.id.localeCompare(b.id));
   }, [targetWord]);
+
+  const matchChoices = useMemo(() => {
+    const others = KG_MALAYALAM_WORDS.filter((w) => w.id !== matchTarget.id);
+    const pick = [...others].sort(() => Math.random() - 0.5).slice(0, 3);
+    return [...pick, matchTarget].sort((a, b) => a.id.localeCompare(b.id));
+  }, [matchTarget]);
 
   const speakVowel = (v: typeof KG_MALAYALAM_VOWELS[number]) => {
     soundEffects.playTap();
@@ -42,7 +57,7 @@ export const KgMalayalamCorner: React.FC<KgMalayalamCornerProps> = ({ onEarnStar
       setSpotMsg(`മിടുക്കൻ! ${targetWord.label} (${targetWord.meaning})!`);
       audioGuide.speak(`Good job! ${targetWord.meaning}!`, 'en-IN', { id: 'kg-ml-win', unmute: true });
       window.setTimeout(() => {
-        setTargetIdx((i) => (i + 1 + Math.floor(Math.random() * 3)) % KG_MALAYALAM_WORDS.length);
+        setTargetIdx((i) => (i + 1 + Math.floor(Math.random() * 4)) % KG_MALAYALAM_WORDS.length);
         setSpotMsg(null);
       }, 1500);
     } else {
@@ -54,12 +69,14 @@ export const KgMalayalamCorner: React.FC<KgMalayalamCornerProps> = ({ onEarnStar
 
   return (
     <div className="space-y-5 animate-fade-up">
-      {/* 3 Big Play Buttons */}
-      <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+      {/* 5 Big Play Buttons */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
         {[
           { id: 'vowels' as MlMode, label: 'അ ആ ഇ', emoji: '🌺' },
           { id: 'words' as MlMode, label: 'വാക്കുകൾ', emoji: '🐘' },
           { id: 'spot' as MlMode, label: 'Spot Game', emoji: '🎯' },
+          { id: 'match' as MlMode, label: 'Match Word', emoji: '🧩' },
+          { id: 'greetings' as MlMode, label: 'Sweet Words', emoji: '🙏' },
         ].map((item) => {
           const active = mode === item.id;
           return (
@@ -70,7 +87,7 @@ export const KgMalayalamCorner: React.FC<KgMalayalamCornerProps> = ({ onEarnStar
                 soundEffects.playFlip();
                 setMode(item.id);
               }}
-              className={`kid-press min-h-[60px] rounded-2xl border-2 px-3 py-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 font-display font-bold text-sm sm:text-base cursor-pointer ${
+              className={`kid-press min-h-[58px] rounded-2xl border-2 px-2.5 py-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 font-display font-bold text-xs sm:text-sm cursor-pointer ${
                 active
                   ? 'bg-teal-500 border-teal-600 text-white shadow-[0_4px_0_#0F766E]'
                   : 'bg-white dark:bg-[#1A233A] border-[#E8E2D5] dark:border-slate-700 text-slate-800 dark:text-slate-100 shadow-[0_3px_0_#E5DEC9] dark:shadow-[0_3px_0_#0B1120]'
@@ -134,7 +151,7 @@ export const KgMalayalamCorner: React.FC<KgMalayalamCornerProps> = ({ onEarnStar
         </div>
       )}
 
-      {/* MODE 2: EVERYDAY KERALA WORDS */}
+      {/* MODE 2: EVERYDAY KERALA WORDS (6 Groups!) */}
       {mode === 'words' && (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-2">
@@ -146,7 +163,7 @@ export const KgMalayalamCorner: React.FC<KgMalayalamCornerProps> = ({ onEarnStar
                   soundEffects.playTap();
                   setGroup(g);
                 }}
-                className={`kid-press min-h-[48px] px-5 rounded-2xl border-2 font-display font-bold text-sm sm:text-base cursor-pointer ${
+                className={`kid-press min-h-[46px] px-4 rounded-2xl border-2 font-display font-bold text-sm cursor-pointer ${
                   group === g
                     ? 'bg-teal-500 border-teal-600 text-white shadow-[0_3px_0_#0F766E]'
                     : 'bg-white dark:bg-[#1A233A] border-[#E8E2D5] dark:border-slate-700 text-slate-700 dark:text-slate-200'
@@ -221,6 +238,76 @@ export const KgMalayalamCorner: React.FC<KgMalayalamCornerProps> = ({ onEarnStar
               </button>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* MODE 4: MATCH PICTURE TO MALAYALAM WORD */}
+      {mode === 'match' && (
+        <div className="kid-card p-6 sm:p-8 space-y-6 bg-sky-50/70 dark:bg-sky-950/30 border-sky-300 dark:border-sky-700">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <span className="text-7xl sm:text-8xl" aria-hidden="true">{matchTarget.emoji}</span>
+            <PipMascot
+              size="sm"
+              message={matchMsg || `Which Malayalam word matches “${matchTarget.meaning}”?`}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3.5 max-w-xl mx-auto">
+            {matchChoices.map((w) => (
+              <button
+                key={w.id}
+                type="button"
+                onClick={() => {
+                  audioGuide.unlock();
+                  audioGuide.speak(w.spoken, 'ml-IN', { id: `kg-ml-m-${w.id}`, unmute: true });
+                  if (w.id === matchTarget.id) {
+                    soundEffects.playCorrect();
+                    onEarnStar(1);
+                    setMatchMsg(`ശരിയാണ്! ${w.label} means ${w.meaning}!`);
+                    window.setTimeout(() => {
+                      setMatchIdx((i) => (i + 3 + Math.floor(Math.random() * 3)) % KG_MALAYALAM_WORDS.length);
+                      setMatchMsg(null);
+                    }, 1500);
+                  } else {
+                    soundEffects.playTryAgain();
+                    setMatchMsg(`Oops, that is ${w.meaning}! Try again!`);
+                  }
+                }}
+                className="kid-press min-h-[96px] rounded-3xl border-2 border-sky-200 dark:border-sky-800 bg-white dark:bg-[#1E2942] shadow-[0_4px_0_#BAE6FD] dark:shadow-[0_4px_0_#075985] flex flex-col items-center justify-center gap-1 p-4 cursor-pointer"
+              >
+                <span className="font-['Noto_Sans_Malayalam',sans-serif] text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+                  {w.label}
+                </span>
+                <span className="text-xs font-bold text-sky-600 dark:text-sky-300">{w.helper}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* MODE 5: SWEET KERALA GREETINGS & FEELINGS */}
+      {mode === 'greetings' && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+          {KG_MALAYALAM_GREETINGS.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              onClick={() => {
+                soundEffects.playBell();
+                audioGuide.unlock();
+                audioGuide.speak(g.phrase, 'ml-IN', { id: `kg-mlg-${g.id}`, unmute: true });
+              }}
+              className={`kid-press rounded-3xl border-2 p-6 flex flex-col items-center justify-center gap-2 text-center cursor-pointer min-h-[170px] ${g.bg}`}
+            >
+              <span className="text-6xl" aria-hidden="true">{g.emoji}</span>
+              <span className="font-['Noto_Sans_Malayalam',sans-serif] text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+                {g.phrase}
+              </span>
+              <span className="font-display text-sm font-bold text-slate-700 dark:text-slate-200">
+                {g.helper} · {g.meaning}
+              </span>
+            </button>
+          ))}
         </div>
       )}
     </div>

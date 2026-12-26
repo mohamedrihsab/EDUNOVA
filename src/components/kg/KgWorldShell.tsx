@@ -3,10 +3,11 @@ import {
   ArrowLeft,
   Calendar,
   Lock,
+  Music,
   Palette,
   Star,
 } from 'lucide-react';
-import { KG_WEEKLY_PLAY_PLAN } from '../../data/kgCurriculum';
+import { KG_STICKERS, KG_WEEKLY_PLAY_PLAN } from '../../data/kgCurriculum';
 import { KG_ASSETS, STORYBOOK_ASSETS } from '../../data/storybookAssets';
 import { audioGuide } from '../../services/audioGuideService';
 import { soundEffects } from '../../services/soundEffectsService';
@@ -14,7 +15,7 @@ import { saveArtworkToGallery } from '../../services/class1RewardsStore';
 import { GrownUpsDrawer } from '../kids/GrownUpsDrawer';
 import { PipMascot } from '../kids/PipMascot';
 import { VoicePickerGuide } from '../VoicePickerGuide';
-import { KgEnglishCorner } from './KgEnglishCorner';
+import { KgEnglishCorner, type EngMode } from './KgEnglishCorner';
 import { KgFunMaterials } from './KgFunMaterials';
 import { KgMalayalamCorner } from './KgMalayalamCorner';
 import { KgMathsPlayground } from './KgMathsPlayground';
@@ -44,8 +45,8 @@ const KG_NAV_TABS: { id: Exclude<KgTab, 'home'>; label: string; emoji: string; a
 
 /**
  * Dedicated Syllabus-Free Kindergarten (KG) World Shell (ages 3–5).
- * Pure early-childhood play across English, Malayalam, Maths, and Fun Sensory Materials
- * — zero tests, zero grades, zero syllabus jargon, huge tactile buttons & cheerful sounds!
+ * Pure early-childhood play across English, Malayalam, Maths, Real Audio Rhymes,
+ * Stickers, and Fun Sensory Materials.
  */
 export const KgWorldShell: React.FC<KgWorldShellProps> = ({
   student,
@@ -60,20 +61,26 @@ export const KgWorldShell: React.FC<KgWorldShellProps> = ({
   onSignOut,
 }) => {
   const [tab, setTab] = useState<KgTab>('home');
+  const [engInitialMode, setEngInitialMode] = useState<EngMode>('abc');
+  const [engKey, setEngKey] = useState(0);
   const [grownUpsOpen, setGrownUpsOpen] = useState(false);
   const [voiceGuideOpen, setVoiceGuideOpen] = useState(false);
   const [starsEarnedLocal, setStarsEarnedLocal] = useState(0);
 
-  const totalStars = Math.max(starsEarnedLocal, Math.round(student.points / 20));
+  const totalStars = Math.max(starsEarnedLocal, Math.round(student.points / 15));
 
   const earnStar = (count = 1) => {
     setStarsEarnedLocal((s) => s + count);
     onEarnStars(count);
   };
 
-  const openTab = (next: KgTab, spokenGreeting?: string) => {
+  const openTab = (next: KgTab, spokenGreeting?: string, nextEngMode?: EngMode) => {
     soundEffects.playFlip();
     audioGuide.stop();
+    if (next === 'english') {
+      setEngInitialMode(nextEngMode || 'abc');
+      setEngKey((k) => k + 1);
+    }
     setTab(next);
     if (spokenGreeting) {
       audioGuide.unlock();
@@ -89,7 +96,7 @@ export const KgWorldShell: React.FC<KgWorldShellProps> = ({
         Gentle Weekly KG Play Plan (No Syllabus)
       </div>
       <p className="text-xs text-slate-600 dark:text-slate-300">
-        15–20 minutes of joyful parent-child play each day across English, Malayalam, Maths, and Music/Art.
+        15–20 minutes of joyful parent-child play each day across English, Malayalam, Maths, Rhymes, and Art.
       </p>
       <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
         {KG_WEEKLY_PLAY_PLAN.map((row) => (
@@ -179,7 +186,7 @@ export const KgWorldShell: React.FC<KgWorldShellProps> = ({
       </header>
 
       {/* Main KG Viewport */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-3.5 sm:px-6 pt-5 pb-28 md:pb-12 space-y-5">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-3.5 sm:px-6 pt-5 pb-28 md:pb-16 space-y-5">
         {tab !== 'home' && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
@@ -207,58 +214,65 @@ export const KgWorldShell: React.FC<KgWorldShellProps> = ({
               <div className="relative z-10 p-5 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-5">
                 <PipMascot
                   size="lg"
-                  message={`Hello little ${student.preferredName}! Let us play and sing today!`}
+                  message={`Hello little ${student.preferredName}! Ready to sing, play, and giggle?`}
                 />
                 <div className="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => openTab('english', 'Let us sing nursery rhymes!', 'rhymes')}
+                    className="kid-press min-h-[56px] px-6 rounded-2xl bg-amber-400 hover:bg-amber-300 text-amber-950 font-display font-bold text-base shadow-[0_4px_0_#D97706] inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Music className="h-5 w-5" /> 10 Rhymes!
+                  </button>
                   <button
                     type="button"
                     onClick={() => openTab('fun', 'Let us play fun music and pop bubbles!')}
                     className="kid-press min-h-[56px] px-6 rounded-2xl bg-pink-500 hover:bg-pink-400 text-white font-display font-bold text-base shadow-[0_4px_0_#BE185D] inline-flex items-center gap-2 cursor-pointer"
                   >
-                    <Palette className="h-5 w-5" /> Fun Toys!
+                    <Palette className="h-5 w-5" /> 7 Fun Toys!
                   </button>
                 </div>
               </div>
             </section>
 
-            {/* 4 Giant Picture Worlds (English, Malayalam, Maths, Fun Toys) */}
+            {/* 4 Giant Picture Worlds */}
             <section className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               {[
                 {
                   id: 'english' as KgTab,
                   title: 'English Garden',
-                  subtitle: 'A–Z Sounds · First Words · Rhymes',
+                  subtitle: 'A–Z · 6 Word Sets · 10 Real Rhymes · Animal Sounds · Story Maker',
                   img: KG_ASSETS.englishAbc,
                   border: 'border-emerald-300 dark:border-emerald-700 shadow-[0_6px_0_#6EE7B7] dark:shadow-[0_6px_0_#064E3B]',
                   badge: 'text-emerald-700 dark:text-emerald-300',
-                  speak: 'English Garden! Learn A B C sounds and rhymes!',
+                  speak: 'English Garden! Learn A B C, animal sounds, stories, and ten rhymes!',
                 },
                 {
                   id: 'malayalam' as KgTab,
                   title: 'മലയാളം കളിക്കളം',
-                  subtitle: 'അ ആ ഇ · Animals · Family Words',
+                  subtitle: 'അ ആ ഇ · 6 Word Sets · Match Game · Sweet Greetings',
                   img: KG_ASSETS.malayalamKerala,
                   border: 'border-teal-300 dark:border-teal-700 shadow-[0_6px_0_#5EEAD4] dark:shadow-[0_6px_0_#115E59]',
                   badge: 'text-teal-700 dark:text-teal-300',
-                  speak: 'Malayalam! Learn sweet Kerala letters and words!',
+                  speak: 'Malayalam! Learn sweet Kerala letters, colors, numbers, and greetings!',
                 },
                 {
                   id: 'maths' as KgTab,
                   title: 'Maths Playground',
-                  subtitle: 'Count 1–10 · Shapes · Colour Mix',
+                  subtitle: 'Count 1–10 · Shape Hunt · Color Mix · More/Less · Days & Time',
                   img: KG_ASSETS.mathsToys,
                   border: 'border-amber-300 dark:border-amber-700 shadow-[0_6px_0_#FCD34D] dark:shadow-[0_6px_0_#78350F]',
                   badge: 'text-amber-700 dark:text-amber-300',
-                  speak: 'Maths Playground! Count mangoes, shapes, and colours!',
+                  speak: 'Maths Playground! Count mangoes, hunt shapes, mix colors, and play patterns!',
                 },
                 {
                   id: 'fun' as KgTab,
-                  title: 'Fun Toys & Art',
-                  subtitle: 'Xylophone · Bubbles · Crayons · Pairs',
+                  title: 'Fun Toys & Games',
+                  subtitle: 'Music Band · Bubbles · Art · Memory · Pop-Up · Dress Pip · Moods',
                   img: KG_ASSETS.funCorner,
                   border: 'border-pink-300 dark:border-pink-700 shadow-[0_6px_0_#F9A8D4] dark:shadow-[0_6px_0_#831843]',
                   badge: 'text-pink-700 dark:text-pink-300',
-                  speak: 'Fun Toys! Play music, pop bubbles, and draw!',
+                  speak: 'Fun Toys! Play the band, pop bubbles, dress Pip, and draw!',
                 },
               ].map((card) => (
                 <button
@@ -278,17 +292,61 @@ export const KgWorldShell: React.FC<KgWorldShellProps> = ({
                     <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white leading-tight">
                       {card.title}
                     </h2>
-                    <p className={`text-sm sm:text-base font-semibold ${card.badge}`}>
+                    <p className={`text-sm font-semibold ${card.badge}`}>
                       {card.subtitle}
                     </p>
                   </div>
                 </button>
               ))}
             </section>
+
+            {/* My KG Sticker Shelf */}
+            <section className="kid-card p-5 sm:p-6 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white inline-flex items-center gap-2">
+                  <Star className="h-5 w-5 fill-amber-400 text-amber-500" />
+                  My Sticker Shelf
+                </h3>
+                <span className="text-xs font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+                  {totalStars} stars collected!
+                </span>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+                {KG_STICKERS.map((st) => {
+                  const unlocked = totalStars >= st.starsNeeded;
+                  return (
+                    <div
+                      key={st.id}
+                      className={`rounded-2xl border-2 p-3 flex flex-col items-center text-center gap-1 transition-all ${
+                        unlocked
+                          ? `${st.bg} dark:bg-slate-800 dark:border-amber-600 shadow-sm`
+                          : 'bg-slate-50 dark:bg-slate-900/50 border-dashed border-slate-300 dark:border-slate-700 opacity-55'
+                      }`}
+                    >
+                      <span className={`text-3xl ${unlocked ? '' : 'grayscale'}`} aria-hidden="true">
+                        {st.emoji}
+                      </span>
+                      <span className="font-display text-xs font-bold text-slate-900 dark:text-white leading-tight">
+                        {st.label}
+                      </span>
+                      <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+                        {unlocked ? 'Earned!' : `${st.starsNeeded} ⭐`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
           </div>
         )}
 
-        {tab === 'english' && <KgEnglishCorner onEarnStar={earnStar} />}
+        {tab === 'english' && (
+          <KgEnglishCorner
+            key={engKey}
+            initialMode={engInitialMode}
+            onEarnStar={earnStar}
+          />
+        )}
         {tab === 'malayalam' && <KgMalayalamCorner onEarnStar={earnStar} />}
         {tab === 'maths' && <KgMathsPlayground onEarnStar={earnStar} />}
         {tab === 'fun' && (

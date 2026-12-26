@@ -18,10 +18,10 @@ import {
   type ChapterCatalogEntry,
   type ChapterPackPreview,
 } from '../services/apiClient';
-import type { HealthReadyStatus, ImportJobRecord, QuestionRecord } from '../types/edunova';
+import type { HealthReadyStatus, ImportJobRecord, QuestionRecord, StudentProfile } from '../types/edunova';
 import { updateSupervisorPasscode } from '../services/authService';
 import { safeHttpUrl } from '../utils/urlSafety';
-import { CheckCircle2, FileUp, Sparkles, Server, AlertCircle, Database, Search, BookOpen, KeyRound } from 'lucide-react';
+import { CheckCircle2, FileUp, Sparkles, Server, AlertCircle, Database, Search, BookOpen, KeyRound, Eye } from 'lucide-react';
 import { Class1AdminPanel } from './class1/Class1AdminPanel';
 
 interface SuperAdminDashboardProps {
@@ -31,6 +31,8 @@ interface SuperAdminDashboardProps {
   auditLog: { id: string; actor: string; action: string; target: string; timestamp: string }[];
   activeStudentId?: string;
   activeStudentName?: string;
+  students?: StudentProfile[];
+  onPreviewClassStudent?: (studentId: string) => void;
   onApproveImport: (jobId: string, nextStatus: ImportJobRecord['status']) => void;
   onRegisterImport: (job: ImportJobRecord) => void;
   onAddCustomQuestions: (questions: QuestionRecord[]) => void;
@@ -43,6 +45,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   auditLog,
   activeStudentId = 'stu-c1',
   activeStudentName = 'Class 1 Student',
+  students = [],
+  onPreviewClassStudent,
   onApproveImport,
   onRegisterImport,
   onAddCustomQuestions,
@@ -328,6 +332,47 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           ))}
         </div>
       </div>
+
+      {/* Live Class Preview Switcher — test KG and Classes 1–6 directly from Admin */}
+      {students.length > 0 && onPreviewClassStudent && (
+        <div className="rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/70 dark:bg-indigo-950/30 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900 dark:text-indigo-200">
+              <Eye className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+              Switch &amp; Test Any Class Live
+            </div>
+            <p className="text-[11px] text-indigo-800/80 dark:text-indigo-300/80">
+              Jump straight into a class to verify rhymes, games, voice, and lessons. Use the floating Admin button to switch back anytime.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {Array.from(
+              students.reduce((map, s) => {
+                if (!map.has(s.grade)) map.set(s.grade, s);
+                return map;
+              }, new Map<number, StudentProfile>()).entries(),
+            )
+              .sort(([a], [b]) => a - b)
+              .map(([grade, stu]) => (
+                <button
+                  key={stu.id}
+                  type="button"
+                  onClick={() => onPreviewClassStudent(stu.id)}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                    stu.id === activeStudentId
+                      ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
+                      : 'bg-white dark:bg-[#151C30] border-indigo-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-indigo-500 hover:text-indigo-700 dark:hover:text-indigo-300'
+                  }`}
+                >
+                  {grade === 0 ? 'KG' : `Class ${grade}`}
+                  <span className={`ml-1.5 text-[10px] font-normal ${stu.id === activeStudentId ? 'text-indigo-100' : 'text-slate-500'}`}>
+                    {stu.preferredName}
+                  </span>
+                </button>
+              ))}
+          </div>
+        </div>
+      )}
 
       {tab === 'class1' && (
         <Class1AdminPanel

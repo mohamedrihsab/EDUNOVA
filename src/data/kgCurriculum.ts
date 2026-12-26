@@ -38,6 +38,23 @@ export interface KgRhymeCard {
   lines: string[];
   emoji: string;
   color: string;
+  accentBg: string;
+  audioSrc: string;
+  audioKind: 'vocals' | 'tune';
+  durationLabel: string;
+  credit: string;
+  license: string;
+  sourceUrl: string;
+}
+
+export interface KgAnimalSoundCard {
+  id: string;
+  name: string;
+  soundText: string;
+  spoken: string;
+  emoji: string;
+  color: string;
+  action: string;
 }
 
 export interface KgShapeCard {
@@ -66,6 +83,14 @@ export interface KgDailyPlanBlock {
   malayalam: string;
   maths: string;
   fun: string;
+}
+
+export interface KgStickerBadge {
+  id: string;
+  label: string;
+  emoji: string;
+  starsNeeded: number;
+  bg: string;
 }
 
 export const KG_ENGLISH_ALPHABET: KgPhonicsCard[] = [
@@ -98,67 +123,273 @@ export const KG_ENGLISH_ALPHABET: KgPhonicsCard[] = [
 ];
 
 export const KG_ENGLISH_WORDS: KgWordCard[] = [
+  // Animals
   { id: 'en-a1', label: 'Cat', emoji: '🐱', group: 'Animals', spoken: 'Cat! A cute cat says meow.', lang: 'en-IN' },
   { id: 'en-a2', label: 'Dog', emoji: '🐶', group: 'Animals', spoken: 'Dog! A happy dog says woof woof.', lang: 'en-IN' },
   { id: 'en-a3', label: 'Cow', emoji: '🐄', group: 'Animals', spoken: 'Cow! The gentle cow says moo.', lang: 'en-IN' },
   { id: 'en-a4', label: 'Bird', emoji: '🐦', group: 'Animals', spoken: 'Bird! Little bird says chirp chirp.', lang: 'en-IN' },
+  // Fruits
   { id: 'en-f1', label: 'Apple', emoji: '🍎', group: 'Fruits', spoken: 'Sweet crunchy red apple!', lang: 'en-IN' },
   { id: 'en-f2', label: 'Banana', emoji: '🍌', group: 'Fruits', spoken: 'Yummy yellow banana!', lang: 'en-IN' },
   { id: 'en-f3', label: 'Mango', emoji: '🥭', group: 'Fruits', spoken: 'Juicy golden mango!', lang: 'en-IN' },
   { id: 'en-f4', label: 'Grapes', emoji: '🍇', group: 'Fruits', spoken: 'Little sweet grapes!', lang: 'en-IN' },
+  // Magic Words
   { id: 'en-m1', label: 'Please', emoji: '🙏', group: 'Magic Words', spoken: 'Please! A kind magic word when we ask.', lang: 'en-IN' },
   { id: 'en-m2', label: 'Thank You', emoji: '💛', group: 'Magic Words', spoken: 'Thank you! We say it with a big smile.', lang: 'en-IN' },
   { id: 'en-m3', label: 'Sorry', emoji: '🤗', group: 'Magic Words', spoken: 'Sorry! A gentle hug word.', lang: 'en-IN' },
   { id: 'en-m4', label: 'Share', emoji: '🤝', group: 'Magic Words', spoken: 'Share! Playing together is more fun.', lang: 'en-IN' },
+  // Body Parts
+  { id: 'en-b1', label: 'Eyes', emoji: '👀', group: 'Body Parts', spoken: 'Eyes! I see bright colors with my eyes.', lang: 'en-IN' },
+  { id: 'en-b2', label: 'Ears', emoji: '👂', group: 'Body Parts', spoken: 'Ears! I hear sweet music with my ears.', lang: 'en-IN' },
+  { id: 'en-b3', label: 'Nose', emoji: '👃', group: 'Body Parts', spoken: 'Nose! I smell pretty flowers with my nose.', lang: 'en-IN' },
+  { id: 'en-b4', label: 'Hands', emoji: '🙌', group: 'Body Parts', spoken: 'Hands! Clap clap with my happy hands.', lang: 'en-IN' },
+  // Vehicles
+  { id: 'en-v1', label: 'Bus', emoji: '🚌', group: 'Vehicles', spoken: 'Bus! The wheels on the bus go round and round!', lang: 'en-IN' },
+  { id: 'en-v2', label: 'Train', emoji: '🚂', group: 'Vehicles', spoken: 'Train! Choo choo goes the happy train!', lang: 'en-IN' },
+  { id: 'en-v3', label: 'Boat', emoji: '⛵', group: 'Vehicles', spoken: 'Boat! Row row row your boat!', lang: 'en-IN' },
+  { id: 'en-v4', label: 'Plane', emoji: '✈️', group: 'Vehicles', spoken: 'Plane! Flying high in the blue sky!', lang: 'en-IN' },
+  // Weather
+  { id: 'en-w1', label: 'Sun', emoji: '☀️', group: 'Weather', spoken: 'Sun! Bright warm sunny day!', lang: 'en-IN' },
+  { id: 'en-w2', label: 'Rain', emoji: '🌧️', group: 'Weather', spoken: 'Rain! Pitter patter raindrops!', lang: 'en-IN' },
+  { id: 'en-w3', label: 'Rainbow', emoji: '🌈', group: 'Weather', spoken: 'Rainbow! Seven pretty colors in the sky!', lang: 'en-IN' },
+  { id: 'en-w4', label: 'Moon', emoji: '🌙', group: 'Weather', spoken: 'Moon! Good night sleepy moon!', lang: 'en-IN' },
 ];
 
+export const KG_ANIMAL_SOUNDS: KgAnimalSoundCard[] = [
+  { id: 'lion', name: 'Lion', soundText: 'ROOOAR!', spoken: 'Lion says roar! Can you roar like a lion?', emoji: '🦁', color: 'bg-amber-100 border-amber-300 dark:bg-amber-950/60 dark:border-amber-700', action: 'Stretch your paws!' },
+  { id: 'cow', name: 'Cow', soundText: 'MOOO!', spoken: 'Cow says moo moo!', emoji: '🐄', color: 'bg-slate-100 border-slate-300 dark:bg-slate-800 dark:border-slate-600', action: 'Give a happy nod!' },
+  { id: 'duck', name: 'Duck', soundText: 'QUACK QUACK!', spoken: 'Duck says quack quack!', emoji: '🦆', color: 'bg-yellow-100 border-yellow-300 dark:bg-yellow-950/60 dark:border-yellow-700', action: 'Flap your wings!' },
+  { id: 'cat', name: 'Cat', soundText: 'MEOW!', spoken: 'Cat says meow meow!', emoji: '🐱', color: 'bg-orange-100 border-orange-300 dark:bg-orange-950/60 dark:border-orange-700', action: 'Soft kitty stretch!' },
+  { id: 'dog', name: 'Dog', soundText: 'WOOF WOOF!', spoken: 'Dog says woof woof!', emoji: '🐶', color: 'bg-sky-100 border-sky-300 dark:bg-sky-950/60 dark:border-sky-700', action: 'Wag your tail!' },
+  { id: 'frog', name: 'Frog', soundText: 'RIBBIT!', spoken: 'Frog says ribbit! Jump jump!', emoji: '🐸', color: 'bg-emerald-100 border-emerald-300 dark:bg-emerald-950/60 dark:border-emerald-700', action: 'Do one big hop!' },
+  { id: 'sheep', name: 'Sheep', soundText: 'BAA BAA!', spoken: 'Sheep says baa baa!', emoji: '🐑', color: 'bg-pink-100 border-pink-300 dark:bg-pink-950/60 dark:border-pink-700', action: 'Fluffy wool hug!' },
+  { id: 'rooster', name: 'Rooster', soundText: 'COCK-A-DOODLE-DOO!', spoken: 'Rooster says cock-a-doodle-doo! Wake up!', emoji: '🐓', color: 'bg-rose-100 border-rose-300 dark:bg-rose-950/60 dark:border-rose-700', action: 'Good morning stretch!' },
+];
+
+export const KG_STORY_HEROES = [
+  { id: 'bunny', label: 'Pip the Bunny', emoji: '🐰' },
+  { id: 'elephant', label: 'Appu the Elephant', emoji: '🐘' },
+  { id: 'kitten', label: 'Mimi the Kitten', emoji: '🐱' },
+  { id: 'turtle', label: 'Tulu the Turtle', emoji: '🐢' },
+];
+
+export const KG_STORY_PLACES = [
+  { id: 'mango', label: 'mango garden', emoji: '🥭' },
+  { id: 'beach', label: 'sunny beach', emoji: '🏖️' },
+  { id: 'clouds', label: 'rainbow cloud', emoji: '🌈' },
+  { id: 'forest', label: 'magic forest', emoji: '🌳' },
+];
+
+export const KG_STORY_ACTIONS = [
+  { id: 'danced', label: 'danced with butterflies', emoji: '🦋' },
+  { id: 'shared', label: 'shared yummy ice cream', emoji: '🍦' },
+  { id: 'sang', label: 'sang a sleepy star song', emoji: '⭐' },
+  { id: 'flew', label: 'flew a big red kite', emoji: '🪁' },
+];
+
+/**
+ * 10 Real Copyright-Free Audio Rhymes (CC0 / Public Domain / CC BY-SA 3.0).
+ * Stored locally under /assets/rhymes/*.mp3 for instant, reliable, offline-friendly playback.
+ * ZERO text-to-speech voiceover!
+ */
 export const KG_ENGLISH_RHYMES: KgRhymeCard[] = [
   {
     id: 'twinkle',
-    title: 'Twinkle Twinkle',
+    title: 'Twinkle Twinkle Little Star',
     emoji: '⭐',
     color: 'bg-amber-50 border-amber-300 dark:bg-amber-950/40 dark:border-amber-700',
+    accentBg: 'bg-amber-400',
+    audioSrc: '/assets/rhymes/twinkle.mp3',
+    audioKind: 'vocals',
+    durationLabel: '2:05',
+    credit: 'Dcoetzee · Wikimedia Commons',
+    license: 'CC0 Public Domain',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Twinkle_Twinkle_Little_Star_-_sung_with_full_lyrics.ogg',
     lines: [
       'Twinkle, twinkle, little star,',
       'How I wonder what you are!',
       'Up above the world so high,',
       'Like a diamond in the sky.',
+      'Twinkle, twinkle, little star,',
+      'How I wonder what you are!',
     ],
   },
   {
-    id: 'clap',
-    title: 'If You Are Happy',
-    emoji: '👏',
+    id: 'wheels',
+    title: 'The Wheels on the Bus',
+    emoji: '🚌',
     color: 'bg-sky-50 border-sky-300 dark:bg-sky-950/40 dark:border-sky-700',
+    accentBg: 'bg-sky-400',
+    audioSrc: '/assets/rhymes/wheels.mp3',
+    audioKind: 'vocals',
+    durationLabel: '2:11',
+    credit: 'Fotenos Family · Internet Archive',
+    license: 'Public Domain',
+    sourceUrl: 'https://archive.org/details/FotenosFamilyWheelsontheBus',
     lines: [
-      'If you are happy and you know it, clap your hands!',
-      'If you are happy and you know it, stomp your feet!',
-      'If you are happy and you know it, shout hooray!',
-      'Smile real big and wave hello today!',
+      'The wheels on the bus go round and round,',
+      'Round and round, round and round!',
+      'The wheels on the bus go round and round,',
+      'All through the town!',
+      'The horn on the bus goes beep, beep, beep,',
+      'The wipers on the bus go swish, swish, swish!',
     ],
   },
   {
-    id: 'rain',
-    title: 'Rain Rain Go Away',
-    emoji: '🌧️',
-    color: 'bg-teal-50 border-teal-300 dark:bg-teal-950/40 dark:border-teal-700',
-    lines: [
-      'Rain, rain, go away,',
-      'Come again another day!',
-      'Little children want to play,',
-      'Rain, rain, go away!',
-    ],
-  },
-  {
-    id: 'baa',
-    title: 'Baa Baa Black Sheep',
-    emoji: '🐑',
+    id: 'abc',
+    title: 'The Alphabet Song (A–Z)',
+    emoji: '🔤',
     color: 'bg-emerald-50 border-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-700',
+    accentBg: 'bg-emerald-400',
+    audioSrc: '/assets/rhymes/abc.mp3',
+    audioKind: 'tune',
+    durationLabel: '0:24',
+    credit: 'CambridgeBayWeather · Wikimedia Commons',
+    license: 'CC BY-SA 3.0',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Alphabet_song.ogg',
     lines: [
-      'Baa, baa, black sheep, have you any wool?',
-      'Yes sir, yes sir, three bags full!',
-      'One for the master, one for the dame,',
-      'And one for the little child who lives down the lane!',
+      'A B C D E F G,',
+      'H I J K L M N O P!',
+      'Q R S, T U V,',
+      'W X, Y and Z!',
+      'Now I know my A B Cs,',
+      'Next time won’t you sing with me!',
+    ],
+  },
+  {
+    id: 'mary',
+    title: 'Mary Had a Little Lamb',
+    emoji: '🐑',
+    color: 'bg-pink-50 border-pink-300 dark:bg-pink-950/40 dark:border-pink-700',
+    accentBg: 'bg-pink-400',
+    audioSrc: '/assets/rhymes/mary.mp3',
+    audioKind: 'tune',
+    durationLabel: '0:23',
+    credit: 'Celestianpower · Wikimedia Commons',
+    license: 'Public Domain',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Mary_Had_a_Little_Lamb.ogg',
+    lines: [
+      'Mary had a little lamb,',
+      'Little lamb, little lamb!',
+      'Mary had a little lamb,',
+      'Its fleece was white as snow.',
+      'And everywhere that Mary went,',
+      'The lamb was sure to go!',
+    ],
+  },
+  {
+    id: 'spider',
+    title: 'Itsy Bitsy Spider',
+    emoji: '🕷️',
+    color: 'bg-teal-50 border-teal-300 dark:bg-teal-950/40 dark:border-teal-700',
+    accentBg: 'bg-teal-400',
+    audioSrc: '/assets/rhymes/spider.mp3',
+    audioKind: 'tune',
+    durationLabel: '0:18',
+    credit: 'Wwaters · Wikimedia Commons',
+    license: 'CC BY-SA 3.0',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Itsy_Bitsy_Spider.ogg',
+    lines: [
+      'The itsy bitsy spider climbed up the water spout,',
+      'Down came the rain and washed the spider out!',
+      'Out came the sun and dried up all the rain,',
+      'And the itsy bitsy spider climbed up the spout again!',
+    ],
+  },
+  {
+    id: 'row',
+    title: 'Row, Row, Row Your Boat',
+    emoji: '🚣',
+    color: 'bg-cyan-50 border-cyan-300 dark:bg-cyan-950/40 dark:border-cyan-700',
+    accentBg: 'bg-cyan-400',
+    audioSrc: '/assets/rhymes/row.mp3',
+    audioKind: 'tune',
+    durationLabel: '0:08',
+    credit: 'CambridgeBayWeather · Wikimedia Commons',
+    license: 'CC BY-SA 3.0',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Row,_Row,_Row_Your_Boat.ogg',
+    lines: [
+      'Row, row, row your boat,',
+      'Gently down the stream!',
+      'Merrily, merrily, merrily, merrily,',
+      'Life is but a dream!',
+    ],
+  },
+  {
+    id: 'london',
+    title: 'London Bridge Is Falling Down',
+    emoji: '🌉',
+    color: 'bg-indigo-50 border-indigo-300 dark:bg-indigo-950/40 dark:border-indigo-700',
+    accentBg: 'bg-indigo-400',
+    audioSrc: '/assets/rhymes/london.mp3',
+    audioKind: 'tune',
+    durationLabel: '0:15',
+    credit: 'CambridgeBayWeather · Wikimedia Commons',
+    license: 'CC BY-SA 3.0',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:London_Bridge_Is_Falling_Down.ogg',
+    lines: [
+      'London Bridge is falling down,',
+      'Falling down, falling down!',
+      'London Bridge is falling down,',
+      'My fair lady!',
+    ],
+  },
+  {
+    id: 'weasel',
+    title: 'Pop Goes the Weasel',
+    emoji: '🎉',
+    color: 'bg-violet-50 border-violet-300 dark:bg-violet-950/40 dark:border-violet-700',
+    accentBg: 'bg-violet-400',
+    audioSrc: '/assets/rhymes/weasel.mp3',
+    audioKind: 'tune',
+    durationLabel: '0:12',
+    credit: 'CambridgeBayWeather · Wikimedia Commons',
+    license: 'CC BY-SA 3.0',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Pop_Goes_the_Weasel.ogg',
+    lines: [
+      'All around the mulberry bush,',
+      'The monkey chased the weasel!',
+      'The monkey thought ’twas all in fun,',
+      'POP! goes the weasel!',
+    ],
+  },
+  {
+    id: 'buns',
+    title: 'Hot Cross Buns',
+    emoji: '🧁',
+    color: 'bg-orange-50 border-orange-300 dark:bg-orange-950/40 dark:border-orange-700',
+    accentBg: 'bg-orange-400',
+    audioSrc: '/assets/rhymes/buns.mp3',
+    audioKind: 'tune',
+    durationLabel: '0:07',
+    credit: 'CambridgeBayWeather · Wikimedia Commons',
+    license: 'CC BY-SA 3.0',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Hot_Cross_Buns.ogg',
+    lines: [
+      'Hot cross buns! Hot cross buns!',
+      'One a penny, two a penny,',
+      'Hot cross buns!',
+      'Give them to your sons & daughters!',
+    ],
+  },
+  {
+    id: 'kittens',
+    title: 'Three Little Kittens',
+    emoji: '🐱',
+    color: 'bg-rose-50 border-rose-300 dark:bg-rose-950/40 dark:border-rose-700',
+    accentBg: 'bg-rose-400',
+    audioSrc: '/assets/rhymes/kittens.mp3',
+    audioKind: 'tune',
+    durationLabel: '0:30',
+    credit: 'CambridgeBayWeather · Wikimedia Commons',
+    license: 'CC BY-SA 3.0',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Three_Little_Kittens.ogg',
+    lines: [
+      'Three little kittens, they lost their mittens,',
+      'And they began to cry,',
+      '“Oh mother dear, we sadly fear,',
+      'Our mittens we have lost!”',
+      'Meow, meow, meow, meow!',
     ],
   },
 ];
@@ -179,18 +410,45 @@ export const KG_MALAYALAM_VOWELS: KgMalayalamVowel[] = [
 ];
 
 export const KG_MALAYALAM_WORDS: KgWordCard[] = [
+  // Family
   { id: 'ml-f1', label: 'അമ്മ', helper: 'Amma', meaning: 'Mother', emoji: '🤱', group: 'Family', spoken: 'അമ്മ', lang: 'ml-IN' },
   { id: 'ml-f2', label: 'അച്ഛൻ', helper: 'Achan', meaning: 'Father', emoji: '👨', group: 'Family', spoken: 'അച്ഛൻ', lang: 'ml-IN' },
   { id: 'ml-f3', label: 'അപ്പൂപ്പൻ', helper: 'Appooppan', meaning: 'Grandpa', emoji: '👴', group: 'Family', spoken: 'അപ്പൂപ്പൻ', lang: 'ml-IN' },
   { id: 'ml-f4', label: 'അമ്മൂമ്മ', helper: 'Ammoomma', meaning: 'Grandma', emoji: '👵', group: 'Family', spoken: 'അമ്മൂമ്മ', lang: 'ml-IN' },
+  // Animals
   { id: 'ml-a1', label: 'ആന', helper: 'Aana', meaning: 'Elephant', emoji: '🐘', group: 'Animals', spoken: 'ആന', lang: 'ml-IN' },
   { id: 'ml-a2', label: 'പൂച്ച', helper: 'Poocha', meaning: 'Cat', emoji: '🐱', group: 'Animals', spoken: 'പൂച്ച', lang: 'ml-IN' },
   { id: 'ml-a3', label: 'തത്ത', helper: 'Thatha', meaning: 'Parrot', emoji: '🦜', group: 'Animals', spoken: 'തത്ത', lang: 'ml-IN' },
   { id: 'ml-a4', label: 'മീൻ', helper: 'Meen', meaning: 'Fish', emoji: '🐟', group: 'Animals', spoken: 'മീൻ', lang: 'ml-IN' },
+  // Fruits & Nature
   { id: 'ml-n1', label: 'മാങ്ങ', helper: 'Maanga', meaning: 'Mango', emoji: '🥭', group: 'Fruits & Nature', spoken: 'മാങ്ങ', lang: 'ml-IN' },
   { id: 'ml-n2', label: 'പഴം', helper: 'Pazham', meaning: 'Banana', emoji: '🍌', group: 'Fruits & Nature', spoken: 'പഴം', lang: 'ml-IN' },
   { id: 'ml-n3', label: 'താമര', helper: 'Thamara', meaning: 'Lotus', emoji: '🪷', group: 'Fruits & Nature', spoken: 'താമര', lang: 'ml-IN' },
   { id: 'ml-n4', label: 'മഴ', helper: 'Mazha', meaning: 'Rain', emoji: '🌧️', group: 'Fruits & Nature', spoken: 'മഴ', lang: 'ml-IN' },
+  // Colors
+  { id: 'ml-c1', label: 'ചുവപ്പ്', helper: 'Chuvappu', meaning: 'Red', emoji: '🔴', group: 'Colors', spoken: 'ചുവപ്പ്', lang: 'ml-IN' },
+  { id: 'ml-c2', label: 'നീല', helper: 'Neela', meaning: 'Blue', emoji: '🔵', group: 'Colors', spoken: 'നീല', lang: 'ml-IN' },
+  { id: 'ml-c3', label: 'മഞ്ഞ', helper: 'Manja', meaning: 'Yellow', emoji: '🟡', group: 'Colors', spoken: 'മഞ്ഞ', lang: 'ml-IN' },
+  { id: 'ml-c4', label: 'പച്ച', helper: 'Pacha', meaning: 'Green', emoji: '🟢', group: 'Colors', spoken: 'പച്ച', lang: 'ml-IN' },
+  // Body Parts
+  { id: 'ml-b1', label: 'കണ്ണ്', helper: 'Kannu', meaning: 'Eye', emoji: '👀', group: 'Body Parts', spoken: 'കണ്ണ്', lang: 'ml-IN' },
+  { id: 'ml-b2', label: 'മൂക്ക്', helper: 'Mookku', meaning: 'Nose', emoji: '👃', group: 'Body Parts', spoken: 'മൂക്ക്', lang: 'ml-IN' },
+  { id: 'ml-b3', label: 'ചെവി', helper: 'Chevi', meaning: 'Ear', emoji: '👂', group: 'Body Parts', spoken: 'ചെവി', lang: 'ml-IN' },
+  { id: 'ml-b4', label: 'കൈ', helper: 'Kai', meaning: 'Hand', emoji: '🙌', group: 'Body Parts', spoken: 'കൈ', lang: 'ml-IN' },
+  // Numbers 1-4
+  { id: 'ml-num1', label: 'ഒന്ന്', helper: 'Onnu', meaning: 'One (1)', emoji: '1️⃣', group: 'Numbers', spoken: 'ഒന്ന്', lang: 'ml-IN' },
+  { id: 'ml-num2', label: 'രണ്ട്', helper: 'Randu', meaning: 'Two (2)', emoji: '2️⃣', group: 'Numbers', spoken: 'രണ്ട്', lang: 'ml-IN' },
+  { id: 'ml-num3', label: 'മൂന്ന്', helper: 'Moonnu', meaning: 'Three (3)', emoji: '3️⃣', group: 'Numbers', spoken: 'മൂന്ന്', lang: 'ml-IN' },
+  { id: 'ml-num4', label: 'നാല്', helper: 'Naalu', meaning: 'Four (4)', emoji: '4️⃣', group: 'Numbers', spoken: 'നാല്', lang: 'ml-IN' },
+];
+
+export const KG_MALAYALAM_GREETINGS = [
+  { id: 'g1', phrase: 'നമസ്കാരം', helper: 'Namaskaram', meaning: 'Hello!', emoji: '🙏', bg: 'bg-amber-100 border-amber-300 dark:bg-amber-950/60 dark:border-amber-700' },
+  { id: 'g2', phrase: 'നന്ദി', helper: 'Nandi', meaning: 'Thank you!', emoji: '💛', bg: 'bg-emerald-100 border-emerald-300 dark:bg-emerald-950/60 dark:border-emerald-700' },
+  { id: 'g3', phrase: 'സുപ്രഭാതം', helper: 'Suprabhatham', meaning: 'Good Morning!', emoji: '🌅', bg: 'bg-sky-100 border-sky-300 dark:bg-sky-950/60 dark:border-sky-700' },
+  { id: 'g4', phrase: 'ശുഭരാത്രി', helper: 'Shubharathri', meaning: 'Good Night!', emoji: '🌙', bg: 'bg-indigo-100 border-indigo-300 dark:bg-indigo-950/60 dark:border-indigo-700' },
+  { id: 'g5', phrase: 'സന്തോഷം', helper: 'Santhosham', meaning: 'So Happy!', emoji: '😊', bg: 'bg-pink-100 border-pink-300 dark:bg-pink-950/60 dark:border-pink-700' },
+  { id: 'g6', phrase: 'സ്നേഹം', helper: 'Sneham', meaning: 'Love & Hugs!', emoji: '🤗', bg: 'bg-rose-100 border-rose-300 dark:bg-rose-950/60 dark:border-rose-700' },
 ];
 
 export const KG_SHAPES: KgShapeCard[] = [
@@ -209,15 +467,41 @@ export const KG_COLOR_MIXES: KgColorMix[] = [
   { id: 'pink', first: 'Red', firstHex: '#EF4444', second: 'White', secondHex: '#FFFFFF', result: 'Pink', resultHex: '#F472B6', example: 'Like a pretty lotus!', emoji: '🪷' },
 ];
 
+export const KG_DAYS_OF_WEEK = [
+  { day: 'Sunday', short: 'Sun', emoji: '☀️', activity: 'Family Fun Day!', color: 'bg-rose-400' },
+  { day: 'Monday', short: 'Mon', emoji: '📚', activity: 'Story & ABC Day!', color: 'bg-orange-400' },
+  { day: 'Tuesday', short: 'Tue', emoji: '🎨', activity: 'Paint & Color Day!', color: 'bg-amber-400' },
+  { day: 'Wednesday', short: 'Wed', emoji: '🎶', activity: 'Rhymes & Music Day!', color: 'bg-emerald-400' },
+  { day: 'Thursday', short: 'Thu', emoji: '🧩', activity: 'Puzzle & Shapes Day!', color: 'bg-sky-400' },
+  { day: 'Friday', short: 'Fri', emoji: '🌳', activity: 'Nature & Play Day!', color: 'bg-indigo-400' },
+  { day: 'Saturday', short: 'Sat', emoji: '🍦', activity: 'Park & Treat Day!', color: 'bg-pink-400' },
+];
+
+export const KG_DAY_ROUTINES = [
+  { id: 'morning', label: 'Morning', time: '7:00 AM', emoji: '🌅', prompt: 'Good morning! Brush teeth and stretch!', bg: 'bg-amber-100 border-amber-300 dark:bg-amber-950/60 dark:border-amber-700' },
+  { id: 'noon', label: 'Afternoon', time: '1:00 PM', emoji: '☀️', prompt: 'Yummy lunch and happy playtime!', bg: 'bg-sky-100 border-sky-300 dark:bg-sky-950/60 dark:border-sky-700' },
+  { id: 'evening', label: 'Evening', time: '5:30 PM', emoji: '🌇', prompt: 'Snack time and running outside!', bg: 'bg-orange-100 border-orange-300 dark:bg-orange-950/60 dark:border-orange-700' },
+  { id: 'night', label: 'Night', time: '8:30 PM', emoji: '🌙', prompt: 'Bedtime story and sweet dreams!', bg: 'bg-indigo-100 border-indigo-300 dark:bg-indigo-950/60 dark:border-indigo-700' },
+];
+
+export const KG_STICKERS: KgStickerBadge[] = [
+  { id: 'welcome', label: 'Playroom Pal', emoji: '🌈', starsNeeded: 0, bg: 'bg-sky-100 border-sky-300' },
+  { id: 'singer', label: 'Little Singer', emoji: '🎵', starsNeeded: 2, bg: 'bg-pink-100 border-pink-300' },
+  { id: 'counter', label: 'Mango Counter', emoji: '🥭', starsNeeded: 5, bg: 'bg-amber-100 border-amber-300' },
+  { id: 'artist', label: 'Crayon Star', emoji: '🖍️', starsNeeded: 8, bg: 'bg-emerald-100 border-emerald-300' },
+  { id: 'animal', label: 'Animal Friend', emoji: '🐘', starsNeeded: 12, bg: 'bg-teal-100 border-teal-300' },
+  { id: 'champion', label: 'Super Explorer', emoji: '👑', starsNeeded: 18, bg: 'bg-violet-100 border-violet-300' },
+];
+
 /**
  * Gentle, syllabus-free Daily Play Plan (15–20 mins total, parent-guided).
  * Displayed inside Grown-Ups Corner so parents have a clear developmental rhythm.
  */
 export const KG_WEEKLY_PLAY_PLAN: KgDailyPlanBlock[] = [
-  { day: 'Monday', english: 'A–E Phonics & Apple/Ball words', malayalam: 'അ, ആ, ഇ sound play', maths: 'Count 1–3 mangoes together', fun: 'Rainbow Xylophone' },
-  { day: 'Tuesday', english: 'F–J Sounds & Animals', malayalam: 'Family words (അമ്മ, അച്ഛൻ)', maths: 'Circle & Square hunt', fun: 'Bubble Pop Garden' },
-  { day: 'Wednesday', english: 'Magic Words (Please, Thank You)', malayalam: 'ഈ, ഉ, ഊ vowel cards', maths: 'Red + Yellow = Orange!', fun: 'Crayon Coloring' },
-  { day: 'Thursday', english: 'K–P Sounds & Fruits', malayalam: 'Animals (ആന, പൂച്ച, തത്ത)', maths: 'Count 1–6 ladybugs', fun: 'Memory Flip Pairs' },
-  { day: 'Friday', english: 'Twinkle Twinkle Rhythm Clap', malayalam: 'എ, ഏ, ഐ sound match', maths: 'Big vs. Small play', fun: 'Free Sticker Art' },
-  { day: 'Weekend', english: 'Q–Z Play & Favourite Rhyme', malayalam: 'ഒ, ഓ, ഔ & Kerala words', maths: 'Count 1–10 & Pattern Train', fun: 'Family Music Time!' },
+  { day: 'Monday', english: 'A–E Phonics & Animal Sounds', malayalam: 'അ, ആ, ഇ sound play', maths: 'Count 1–3 mangoes together', fun: 'Rainbow Xylophone & Twinkle' },
+  { day: 'Tuesday', english: 'F–J Sounds & Body Parts', malayalam: 'Family words (അമ്മ, അച്ഛൻ)', maths: 'Circle & Square hunt', fun: 'Bubble Pop & Whack-a-Giggle' },
+  { day: 'Wednesday', english: 'Magic Words & Wheels on the Bus', malayalam: 'Colors & Greetings (നമസ്കാരം)', maths: 'Red + Yellow = Orange!', fun: 'Crayon Coloring & Dress Pip' },
+  { day: 'Thursday', english: 'K–P Sounds & Story Builder', malayalam: 'Animals (ആന, പൂച്ച, തത്ത)', maths: 'More or Less baskets', fun: 'Memory Flip Pairs (8 cards)' },
+  { day: 'Friday', english: 'Itsy Bitsy Spider & Alphabet Song', malayalam: 'എ, ഏ, ഐ & Picture Match', maths: 'Big vs. Small & Pattern Train', fun: 'Balloon Breathing & Moods' },
+  { day: 'Weekend', english: 'Q–Z Play & Rhymes Jukebox Concert', malayalam: 'ഒ, ഓ, ഔ & Numbers 1–4', maths: 'Count 1–10 & Days of the Week', fun: 'Family Sing-Along!' },
 ];

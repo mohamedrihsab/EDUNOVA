@@ -156,6 +156,19 @@ class SoundEffectsEngine {
   playPop() {
     this.playTone(480, 0.065, 0, 'sine', 0.085, 980);
   }
+
+  /** Shiny little brass bell ting! */
+  playBell() {
+    this.playTone(1046.5, 0.45, 0, 'sine', 0.08);
+    this.playTone(2093.0, 0.25, 0, 'sine', 0.035);
+  }
+
+  /** Playful bright shaker / tambourine sparkle. */
+  playShaker() {
+    this.playTone(1400, 0.04, 0, 'triangle', 0.045, 900);
+    this.playTone(1700, 0.04, 0.03, 'triangle', 0.04, 1100);
+    this.playTone(1900, 0.05, 0.06, 'sine', 0.035, 1300);
+  }
 }
 
 export const soundEffects = new SoundEffectsEngine();

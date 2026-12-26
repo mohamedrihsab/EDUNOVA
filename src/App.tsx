@@ -59,6 +59,7 @@ import { Class1JourneyView } from './components/class1/Class1JourneyView';
 import { Class1StickerAndAwardsDrawer } from './components/class1/Class1StickerAndAwardsDrawer';
 import { StorybookKidsShell } from './components/kids/StorybookKidsShell';
 import { KgWorldShell } from './components/kg/KgWorldShell';
+import { AdminClassSwitcher } from './components/AdminClassSwitcher';
 import type {
   AssessmentAttempt,
   AuthSessionUser,
@@ -767,6 +768,20 @@ export default function App() {
           onAuthenticated={handleAuthenticated}
           onSignOut={handleSignOut}
         />
+        {canAccessAdmin && (
+          <AdminClassSwitcher
+            students={state.students}
+            activeStudentId={activeStudent.id}
+            activeRole={state.activeRole}
+            onSelectClassStudent={(id) => {
+              const target = state.students.find((s) => s.id === id);
+              if (target) syncDefaultsForStudent(target);
+              setState((prev) => ({ ...prev, activeStudentId: id, activeRole: 'student' }));
+              setActiveView('home');
+            }}
+            onBackToAdmin={() => handleRoleSwitch('super_admin')}
+          />
+        )}
       </div>
     );
   }
@@ -896,6 +911,20 @@ export default function App() {
           onAuthenticated={handleAuthenticated}
           onSignOut={handleSignOut}
         />
+        {canAccessAdmin && (
+          <AdminClassSwitcher
+            students={state.students}
+            activeStudentId={activeStudent.id}
+            activeRole={state.activeRole}
+            onSelectClassStudent={(id) => {
+              const target = state.students.find((s) => s.id === id);
+              if (target) syncDefaultsForStudent(target);
+              setState((prev) => ({ ...prev, activeStudentId: id, activeRole: 'student' }));
+              setActiveView('home');
+            }}
+            onBackToAdmin={() => handleRoleSwitch('super_admin')}
+          />
+        )}
       </div>
     );
   }
@@ -1078,7 +1107,7 @@ export default function App() {
               >
                 {state.students.map((s) => (
                   <option key={s.id} value={s.id}>
-                    Class {s.grade} · {s.preferredName}
+                    {s.grade === 0 ? 'KG' : `Class ${s.grade}`} · {s.preferredName}
                   </option>
                 ))}
               </select>
@@ -1224,6 +1253,13 @@ export default function App() {
               auditLog={state.auditLog}
               activeStudentId={activeStudent.id}
               activeStudentName={activeStudent.name}
+              students={state.students}
+              onPreviewClassStudent={(id) => {
+                const target = state.students.find((s) => s.id === id);
+                if (target) syncDefaultsForStudent(target);
+                setState((prev) => ({ ...prev, activeStudentId: id, activeRole: 'student' }));
+                setActiveView('home');
+              }}
               onApproveImport={handleApproveImport}
               onRegisterImport={(job) =>
                 setState((prev) => ({ ...prev, importJobs: [job, ...prev.importJobs] }))
@@ -1475,6 +1511,20 @@ export default function App() {
         onAuthenticated={handleAuthenticated}
         onSignOut={handleSignOut}
       />
+      {canAccessAdmin && (
+        <AdminClassSwitcher
+          students={state.students}
+          activeStudentId={activeStudent.id}
+          activeRole={state.activeRole}
+          onSelectClassStudent={(id) => {
+            const target = state.students.find((s) => s.id === id);
+            if (target) syncDefaultsForStudent(target);
+            setState((prev) => ({ ...prev, activeStudentId: id, activeRole: 'student' }));
+            setActiveView('home');
+          }}
+          onBackToAdmin={() => handleRoleSwitch('super_admin')}
+        />
+      )}
     </div>
   );
 }
