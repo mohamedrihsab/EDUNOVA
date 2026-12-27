@@ -32,11 +32,19 @@ export interface KgMalayalamVowel {
   color: string;
 }
 
+export interface KgRhymeWordTiming {
+  text: string;
+  startSec: number;
+  endSec: number;
+}
+
 export interface KgRhymeCard {
   id: string;
   title: string;
   lines: string[];
   lineTimings: number[];
+  lineEnds?: number[];
+  wordTimings?: KgRhymeWordTiming[][];
   emoji: string;
   color: string;
   accentBg: string;

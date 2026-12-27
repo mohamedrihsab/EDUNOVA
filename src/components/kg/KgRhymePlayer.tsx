@@ -1,17 +1,31 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
+  Loader2,
   Music,
   Pause,
   Play,
   Repeat,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Star,
+  Target,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { KgRhymeCard } from '../../data/kgCurriculum';
+import type { KgRhymeCard, KgRhymeWordTiming } from '../../data/kgCurriculum';
 import { soundEffects } from '../../services/soundEffectsService';
+import {
+  analyzeAudioVocalEnvelope,
+  clearSyncOverride,
+  getSyncOverride,
+  resolveLyricPointer,
+  resolveLyricTimeline,
+  saveSyncOverride,
+  type RhymeSyncOverride,
+  type VocalEnvelope,
+} from '../../services/rhymeSyncEngine';
 
 interface KgRhymePlayerProps {
   rhyme: KgRhymeCard;
@@ -20,10 +34,13 @@ interface KgRhymePlayerProps {
 }
 
 /**
- * Exact-Sync Audio Rhyme Player.
- * Uses requestAnimationFrame + explicit per-verse lineTimings[] so every verse
- * highlights smoothly on the exact musical phrase, with a sweeping progress bar
- * inside the active line. Tap ANY verse to jump right to that line!
+ * Precision Karaoke Rhyme Player with Real-Time Word Pointer & Sync Studio.
+ * Combines:
+ *  1) Verified per-line / per-word timestamps (built-in or saved overrides)
+ *  2) Web Audio API vocal-band (300–3400 Hz) energy envelope analysis so word
+ *     highlighting tracks real sung syllables & pauses instead of uniform math
+ *  3) Server-side Gemini AI Lyric Identification (`/api/v1/rhymes/align`)
+ *  4) Live Tap-to-Sync calibration & ±0.25s nudge saved locally per song
  */
 export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
   rhyme,
@@ -32,6 +49,9 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
 }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const rafRef = useRef<number | null>(null);
+  const activeLineRef = useRef<HTMLButtonElement | null>(null);
+  const lastScrolledLineRef = useRef<number>(-1);
+
   const [playing, setPlaying] = useState(false);
   const [slowMode, setSlowMode] = useState(false);
   const [looping, setLooping] = useState(false);
@@ -40,6 +60,18 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
   const [duration, setDuration] = useState(0);
   const [claps, setClaps] = useState(0);
   const [audioError, setAudioError] = useState(false);
+
+  // Real-time sync engine state
+  const [envelope, setEnvelope] = useState<VocalEnvelope | null>(null);
+  const [override, setOverride] = useState<RhymeSyncOverride | null>(() => getSyncOverride(rhyme.id));
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [tapSyncActive, setTapSyncActive] = useState(false);
+  const [tapCursor, setTapCursor] = useState(0);
+  const [draftTimings, setDraftTimings] = useState<number[]>([]);
+  const [editingLyrics, setEditingLyrics] = useState(false);
+  const [lyricsDraft, setLyricsDraft] = useState('');
+  const [aligning, setAligning] = useState(false);
+  const [syncMsg, setSyncMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   // Stop smooth frame loop helper
   const stopRaf = () => {
@@ -65,6 +97,21 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
     return stopRaf;
   }, [playing]);
 
+  // Decode vocal-band RMS envelope once per MP3 (powers real syllable & pause tracking)
+  useEffect(() => {
+    let cancelled = false;
+    setEnvelope(null);
+    analyzeAudioVocalEnvelope(rhyme.audioSrc).then((env) => {
+      if (!cancelled && env) {
+        setEnvelope(env);
+        setDuration((prev) => (prev > 0 ? prev : env.duration));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [rhyme.audioSrc]);
+
   // Reset cleanly whenever rhyme changes
   useEffect(() => {
     stopRaf();
@@ -79,6 +126,13 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
     setDuration(0);
     setClaps(0);
     setAudioError(false);
+    setOverride(getSyncOverride(rhyme.id));
+    setTapSyncActive(false);
+    setTapCursor(0);
+    setDraftTimings([]);
+    setEditingLyrics(false);
+    setSyncMsg(null);
+    lastScrolledLineRef.current = -1;
   }, [rhyme.id]);
 
   // Keep playbackRate / loop / muted in sync
@@ -106,6 +160,40 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
     };
   }, []);
 
+  // Build resolved line & word timeline
+  const timeline = useMemo(
+    () => resolveLyricTimeline(rhyme, duration, override, envelope),
+    [rhyme, duration, override, envelope],
+  );
+
+  // Resolve exact active line + active word + smooth progress
+  const pointer = useMemo(
+    () => resolveLyricPointer(currentTime, playing, timeline),
+    [currentTime, playing, timeline],
+  );
+
+  // Keep active line gently visible while playing long tracks
+  useEffect(() => {
+    if (!playing || pointer.lineIdx < 0 || tapSyncActive) return;
+    if (lastScrolledLineRef.current === pointer.lineIdx) return;
+    lastScrolledLineRef.current = pointer.lineIdx;
+    activeLineRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [playing, pointer.lineIdx, tapSyncActive]);
+
+  // Keyboard Spacebar support during Tap-to-Sync calibration
+  useEffect(() => {
+    if (!tapSyncActive) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && !(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement)) {
+        e.preventDefault();
+        recordTapSyncLine();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tapSyncActive, tapCursor, draftTimings, timeline.lines.length, currentTime]);
+
   const togglePlay = async () => {
     const el = audioRef.current;
     if (!el) return;
@@ -132,6 +220,7 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
     soundEffects.playFlip();
     el.currentTime = 0;
     setCurrentTime(0);
+    lastScrolledLineRef.current = -1;
     try {
       await el.play();
       setPlaying(true);
@@ -141,12 +230,38 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
   };
 
   const jumpToLine = async (idx: number) => {
+    if (tapSyncActive) {
+      recordTapSyncLine(idx);
+      return;
+    }
     const el = audioRef.current;
     if (!el) return;
-    const t = rhyme.lineTimings[idx] ?? 0;
+    const t = pointer.resolvedLineStarts[idx] ?? 0;
     soundEffects.playTap();
     el.currentTime = t;
     setCurrentTime(t);
+    lastScrolledLineRef.current = idx;
+    if (!playing) {
+      try {
+        el.playbackRate = slowMode ? 0.85 : 1;
+        await el.play();
+        setPlaying(true);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const jumpToWord = async (lineIdx: number, wordTiming: KgRhymeWordTiming) => {
+    if (tapSyncActive) {
+      recordTapSyncLine(lineIdx);
+      return;
+    }
+    const el = audioRef.current;
+    if (!el) return;
+    soundEffects.playTap();
+    el.currentTime = wordTiming.startSec;
+    setCurrentTime(wordTiming.startSec);
     if (!playing) {
       try {
         el.playbackRate = slowMode ? 0.85 : 1;
@@ -166,45 +281,189 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
     setCurrentTime(nextSec);
   };
 
+  const startTapSync = async () => {
+    const el = audioRef.current;
+    setSyncMsg({ kind: 'ok', text: 'Press Space or tap each line right as it starts singing!' });
+    setDraftTimings([]);
+    setTapCursor(0);
+    setTapSyncActive(true);
+    if (el) {
+      el.currentTime = 0;
+      setCurrentTime(0);
+      try {
+        await el.play();
+        setPlaying(true);
+      } catch {
+        // user can hit play manually
+      }
+    }
+  };
+
+  const recordTapSyncLine = (explicitIdx?: number) => {
+    const el = audioRef.current;
+    const nowSec = Number((el?.currentTime ?? currentTime).toFixed(2));
+    const idx = explicitIdx !== undefined ? explicitIdx : tapCursor;
+    const total = timeline.lines.length;
+    if (idx >= total) return;
+
+    const next = [...draftTimings];
+    next[idx] = nowSec;
+    // Fill any skipped earlier entries smoothly so array stays valid
+    for (let i = 0; i < idx; i += 1) {
+      if (typeof next[i] !== 'number') {
+        next[i] = i === 0 ? 0 : Number((next[i - 1] + 1).toFixed(2));
+      }
+    }
+    setDraftTimings(next);
+
+    if (idx >= total - 1) {
+      // Save completed exact manual sync immediately!
+      const sortedStarts = next.map((t, i) =>
+        i === 0 ? t : Math.max(next[i - 1] + 0.3, t),
+      );
+      const safeEnds = sortedStarts.map((s, i) =>
+        i < total - 1
+          ? sortedStarts[i + 1]
+          : Math.max(s + 2.5, duration || envelope?.lastVocalSec || s + 4),
+      );
+      const nextOverride: RhymeSyncOverride = {
+        rhymeId: rhyme.id,
+        lines: timeline.lines,
+        lineTimings: sortedStarts,
+        lineEnds: safeEnds,
+        offsetSec: 0,
+        source: 'manual',
+        updatedAt: Date.now(),
+      };
+      saveSyncOverride(nextOverride);
+      setOverride(nextOverride);
+      setTapSyncActive(false);
+      setTapCursor(0);
+      soundEffects.playSparkle();
+      setSyncMsg({ kind: 'ok', text: 'Saved exact line timings for this song!' });
+    } else {
+      setTapCursor(idx + 1);
+      soundEffects.playTap();
+    }
+  };
+
+  const nudgeOffset = (deltaSec: number) => {
+    const baseStarts = override?.lineTimings ?? rhyme.lineTimings;
+    const baseEnds = override?.lineEnds ?? rhyme.lineEnds;
+    const nextOffset = Number(((override?.offsetSec ?? 0) + deltaSec).toFixed(2));
+    const nextOverride: RhymeSyncOverride = {
+      rhymeId: rhyme.id,
+      lines: override?.lines,
+      lineTimings: baseStarts,
+      lineEnds: baseEnds,
+      wordTimings: override?.wordTimings,
+      offsetSec: nextOffset,
+      source: override?.source ?? 'manual',
+      updatedAt: Date.now(),
+    };
+    saveSyncOverride(nextOverride);
+    setOverride(nextOverride);
+    soundEffects.playTap();
+    setSyncMsg({
+      kind: 'ok',
+      text: `Timing shift: ${nextOffset > 0 ? `+${nextOffset.toFixed(2)}s` : `${nextOffset.toFixed(2)}s`}`,
+    });
+  };
+
+  const runAiIdentifyAndAlign = async () => {
+    setAligning(true);
+    setSyncMsg(null);
+    try {
+      const res = await fetch('/api/v1/rhymes/align', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rhymeId: rhyme.id,
+          audioSrc: rhyme.audioSrc,
+          title: rhyme.title,
+          knownLines: timeline.lines,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        lines?: string[];
+        lineTimings?: number[];
+        lineEnds?: number[];
+        wordTimings?: KgRhymeWordTiming[][];
+        error?: string;
+      };
+      if (!res.ok || !Array.isArray(data.lines) || !Array.isArray(data.lineTimings)) {
+        setSyncMsg({
+          kind: 'err',
+          text: data.error || 'Auto-identify is unavailable right now. Use Tap-to-Sync to lock exact timestamps.',
+        });
+        return;
+      }
+      const nextOverride: RhymeSyncOverride = {
+        rhymeId: rhyme.id,
+        lines: data.lines,
+        lineTimings: data.lineTimings,
+        lineEnds: data.lineEnds,
+        wordTimings: data.wordTimings,
+        offsetSec: 0,
+        source: 'ai',
+        updatedAt: Date.now(),
+      };
+      saveSyncOverride(nextOverride);
+      setOverride(nextOverride);
+      soundEffects.playSparkle();
+      setSyncMsg({
+        kind: 'ok',
+        text: `Synced ${data.lines.length} real lyric lines with word-by-word timestamps!`,
+      });
+    } catch {
+      setSyncMsg({
+        kind: 'err',
+        text: 'Could not reach lyric alignment server. Try Tap-to-Sync below.',
+      });
+    } finally {
+      setAligning(false);
+    }
+  };
+
+  const saveEditedLyrics = () => {
+    const newLines = lyricsDraft
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (newLines.length === 0) return;
+    const safeDur = duration || envelope?.duration || newLines.length * 4;
+    const starts = newLines.map((_, i) => Number(((i / newLines.length) * safeDur).toFixed(2)));
+    const nextOverride: RhymeSyncOverride = {
+      rhymeId: rhyme.id,
+      lines: newLines,
+      lineTimings: starts,
+      offsetSec: 0,
+      source: 'manual',
+      updatedAt: Date.now(),
+    };
+    saveSyncOverride(nextOverride);
+    setOverride(nextOverride);
+    setEditingLyrics(false);
+    setSyncMsg({ kind: 'ok', text: 'Lyrics updated! Now tap “Tap-to-Sync” to lock exact timing.' });
+    soundEffects.playTap();
+  };
+
+  const resetSync = () => {
+    clearSyncOverride(rhyme.id);
+    setOverride(null);
+    setTapSyncActive(false);
+    setDraftTimings([]);
+    setEditingLyrics(false);
+    setSyncMsg({ kind: 'ok', text: 'Restored built-in lyrics and timestamps.' });
+    soundEffects.playFlip();
+  };
+
   const fmt = (sec: number) => {
     if (!Number.isFinite(sec) || sec <= 0) return '0:00';
     const m = Math.floor(sec / 60);
     const s = Math.floor(sec % 60);
     return `${m}:${String(s).padStart(2, '0')}`;
   };
-
-  // Compute EXACT active line index from per-verse timestamps!
-  const timings =
-    rhyme.lineTimings && rhyme.lineTimings.length === rhyme.lines.length
-      ? rhyme.lineTimings
-      : rhyme.lines.map((_, i) => (duration ? (i / rhyme.lines.length) * duration : i * 4));
-
-  let activeLineIdx = -1;
-  if (playing || currentTime > 0.05) {
-    for (let i = timings.length - 1; i >= 0; i--) {
-      if (currentTime >= timings[i] - 0.12) {
-        activeLineIdx = i;
-        break;
-      }
-    }
-    if (activeLineIdx === -1 && playing && currentTime < (timings[0] ?? 0)) {
-      activeLineIdx = -2; // Count-in intro!
-    }
-  }
-
-  // Smooth inner progress (0..100%) inside the currently highlighted line
-  const activeLineProgress = (() => {
-    if (activeLineIdx < 0) return 0;
-    const start = timings[activeLineIdx] ?? 0;
-    const end =
-      activeLineIdx < timings.length - 1
-        ? timings[activeLineIdx + 1]
-        : duration > start
-          ? duration
-          : start + 4;
-    const span = Math.max(0.5, end - start);
-    return Math.max(0, Math.min(100, ((currentTime - start) / span) * 100));
-  })();
 
   const progressRatio = duration > 0 ? Math.min(1, currentTime / duration) : 0;
 
@@ -220,6 +479,7 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
             stopRaf();
             setPlaying(false);
             setCurrentTime(0);
+            lastScrolledLineRef.current = -1;
             soundEffects.playApplause();
             onCompleteRhyme?.();
           }
@@ -322,6 +582,22 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
 
           <button
             type="button"
+            aria-expanded={syncOpen}
+            onClick={() => {
+              soundEffects.playTap();
+              setSyncOpen((v) => !v);
+            }}
+            className={`kid-press min-h-[52px] px-4 rounded-2xl border-2 font-display font-bold text-sm inline-flex items-center gap-1.5 cursor-pointer ${
+              syncOpen || tapSyncActive
+                ? 'bg-indigo-600 border-indigo-700 text-white'
+                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            <SlidersHorizontal className="h-4 w-4" /> Sync
+          </button>
+
+          <button
+            type="button"
             onClick={() => setMuted((m) => !m)}
             aria-label={muted ? 'Unmute song' : 'Mute song'}
             className="kid-press min-h-[52px] min-w-[52px] rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer"
@@ -339,7 +615,7 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
             type="range"
             min={0}
             max={1}
-            step={0.002}
+            step={0.001}
             value={progressRatio}
             onChange={handleSeek}
             aria-label="Song progress"
@@ -350,6 +626,121 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
           </span>
         </div>
 
+        {/* Collapsible Lyric Identification & Sync Studio */}
+        {syncOpen && (
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-700 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={aligning}
+                onClick={runAiIdentifyAndAlign}
+                className="kid-press min-h-[40px] px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-display font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {aligning ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Listening…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-3.5 w-3.5" /> Identify &amp; Align Lyrics
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={tapSyncActive ? () => setTapSyncActive(false) : startTapSync}
+                className={`kid-press min-h-[40px] px-3.5 rounded-xl font-display font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer border-2 ${
+                  tapSyncActive
+                    ? 'bg-amber-400 border-amber-500 text-amber-950'
+                    : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100'
+                }`}
+              >
+                <Target className="h-3.5 w-3.5" />
+                {tapSyncActive
+                  ? `Tap Line ${tapCursor + 1}/${timeline.lines.length} (Cancel)`
+                  : 'Tap-to-Sync'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => nudgeOffset(-0.25)}
+                className="kid-press min-h-[40px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-display font-bold text-xs text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                −0.25s
+              </button>
+              <button
+                type="button"
+                onClick={() => nudgeOffset(0.25)}
+                className="kid-press min-h-[40px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-display font-bold text-xs text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                +0.25s
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setLyricsDraft(timeline.lines.join('\n'));
+                  setEditingLyrics((v) => !v);
+                }}
+                className="kid-press min-h-[40px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-display font-bold text-xs text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                Edit Text
+              </button>
+
+              {override && (
+                <button
+                  type="button"
+                  onClick={resetSync}
+                  className="kid-press min-h-[40px] px-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 font-display font-bold text-xs text-rose-700 dark:text-rose-200 cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+
+            {editingLyrics && (
+              <div className="space-y-2">
+                <textarea
+                  value={lyricsDraft}
+                  onChange={(e) => setLyricsDraft(e.target.value)}
+                  rows={5}
+                  placeholder="One lyric line per row…"
+                  className="w-full rounded-xl border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 p-3 text-sm font-medium text-slate-900 dark:text-slate-100 focus:border-indigo-500 outline-none"
+                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={saveEditedLyrics}
+                    className="kid-press min-h-[38px] px-4 rounded-xl bg-emerald-600 text-white font-display font-bold text-xs inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Check className="h-3.5 w-3.5" /> Save Lyrics
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingLyrics(false)}
+                    className="min-h-[38px] px-3 rounded-xl font-display font-bold text-xs text-slate-600 dark:text-slate-300 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {syncMsg && (
+              <p
+                className={`text-xs font-semibold ${
+                  syncMsg.kind === 'err'
+                    ? 'text-rose-700 dark:text-rose-300'
+                    : 'text-emerald-700 dark:text-emerald-300'
+                }`}
+              >
+                {syncMsg.text}
+              </p>
+            )}
+          </div>
+        )}
+
         {audioError && (
           <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
             Tap “Play Song” again to start the music.
@@ -357,53 +748,117 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
         )}
       </div>
 
-      {/* Exact-Sync Interactive Karaoke Verses (Tap any line to jump!) */}
-      <div className="space-y-2 py-1">
-        {activeLineIdx === -2 && (
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-amber-200/80 dark:bg-amber-900/60 font-display text-sm font-bold text-amber-950 dark:text-amber-100">
+      {/* Word-by-Word Karaoke Pointer Verses */}
+      <div className="space-y-2 py-1 max-h-[420px] overflow-y-auto pr-1 scroll-smooth">
+        {pointer.lineIdx === -2 && (
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-amber-200/85 dark:bg-amber-900/65 font-display text-sm font-bold text-amber-950 dark:text-amber-100">
             🎶 Get ready to sing…
           </div>
         )}
-        {rhyme.lines.map((line, i) => {
-          const active = i === activeLineIdx;
-          const past = activeLineIdx >= 0 && i < activeLineIdx;
+        {pointer.lineIdx === -3 && playing && (
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-sky-100/90 dark:bg-sky-900/60 font-display text-sm font-bold text-sky-900 dark:text-sky-100">
+            🎵 Music break…
+          </div>
+        )}
+
+        {timeline.lines.map((line, i) => {
+          const active = tapSyncActive ? i === tapCursor : i === pointer.lineIdx;
+          const past = tapSyncActive
+            ? typeof draftTimings[i] === 'number'
+            : pointer.lineIdx >= 0 && i < pointer.lineIdx;
+          const wordTimings = pointer.resolvedWordTimings[i] ?? [];
+
           return (
             <button
-              key={i}
+              key={`${i}-${line.slice(0, 12)}`}
+              ref={active ? activeLineRef : undefined}
               type="button"
               onClick={() => jumpToLine(i)}
-              className={`relative w-full text-left overflow-hidden rounded-2xl px-4 py-3 transition-all duration-200 cursor-pointer ${
+              className={`relative w-full text-left overflow-hidden rounded-2xl px-4 py-3.5 transition-all duration-200 cursor-pointer ${
                 active
-                  ? 'bg-white dark:bg-slate-900 border-2 border-pink-400 dark:border-pink-600 shadow-md scale-[1.015]'
+                  ? 'bg-white dark:bg-slate-900 border-2 border-pink-500 dark:border-pink-500 shadow-lg'
                   : past
-                    ? 'bg-white/40 dark:bg-slate-900/25 border-2 border-transparent opacity-60 hover:opacity-90'
-                    : 'bg-white/55 dark:bg-slate-900/35 border-2 border-transparent hover:bg-white/80 dark:hover:bg-slate-900/60'
+                    ? 'bg-white/45 dark:bg-slate-900/25 border-2 border-transparent opacity-65 hover:opacity-95'
+                    : 'bg-white/60 dark:bg-slate-900/40 border-2 border-transparent hover:bg-white/85 dark:hover:bg-slate-900/65'
               }`}
             >
-              {/* Smooth left-to-right karaoke fill bar inside active line */}
-              {active && (
+              {/* Soft inner phrase progress underlay */}
+              {active && !tapSyncActive && (
                 <div
-                  className="absolute inset-y-0 left-0 bg-gradient-to-r from-pink-200/75 via-amber-200/65 to-pink-100/50 dark:from-pink-900/45 dark:via-amber-900/35 dark:to-pink-900/25 transition-[width] duration-75 ease-linear pointer-events-none"
-                  style={{ width: `${activeLineProgress}%` }}
+                  className="absolute inset-y-0 left-0 bg-gradient-to-r from-pink-100/80 via-amber-100/55 to-transparent dark:from-pink-950/55 dark:via-amber-950/35 dark:to-transparent transition-[width] duration-75 ease-linear pointer-events-none"
+                  style={{ width: `${pointer.lineProgress}%` }}
                 />
               )}
-              <span
-                className={`relative z-10 font-display text-lg sm:text-2xl leading-snug flex items-center gap-2.5 ${
+
+              <div
+                className={`relative z-10 font-display text-lg sm:text-2xl leading-relaxed flex items-start gap-2.5 ${
                   active
-                    ? 'text-pink-700 dark:text-pink-200 font-bold'
+                    ? 'text-slate-900 dark:text-white font-bold'
                     : 'text-slate-800 dark:text-slate-100 font-medium'
                 }`}
               >
-                <span className={`shrink-0 text-base ${active ? 'animate-bounce' : 'opacity-40'}`} aria-hidden="true">
-                  {active ? '🎵' : past ? '✓' : '•'}
+                <span
+                  className={`shrink-0 text-base mt-1 ${active ? 'animate-bounce' : 'opacity-45'}`}
+                  aria-hidden="true"
+                >
+                  {tapSyncActive && active ? '🎯' : active ? '🎵' : past ? '✓' : '•'}
                 </span>
-                <span>{line}</span>
-              </span>
+
+                {/* Render word-by-word bouncing pointer on active line */}
+                {active && !tapSyncActive && wordTimings.length > 0 ? (
+                  <span className="flex flex-wrap items-baseline gap-x-1.5 gap-y-2 pt-2">
+                    {wordTimings.map((wt, wi) => {
+                      const isCurrentWord = wi === pointer.wordIdx;
+                      const isPastWord = wi < pointer.wordIdx;
+                      return (
+                        <span
+                          key={`${wi}-${wt.text}`}
+                          role="button"
+                          tabIndex={-1}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            jumpToWord(i, wt);
+                          }}
+                          className={`relative inline-block rounded-lg px-1.5 py-0.5 transition-all duration-100 ${
+                            isCurrentWord
+                              ? 'bg-amber-300/95 dark:bg-amber-400 text-slate-950 scale-105 shadow-sm'
+                              : isPastWord
+                                ? 'text-pink-600 dark:text-pink-300'
+                                : 'text-slate-800 dark:text-slate-200'
+                          }`}
+                        >
+                          {isCurrentWord && (
+                            <span
+                              className="absolute -top-3.5 left-1/2 -translate-x-1/2 text-[11px] leading-none text-pink-600 dark:text-amber-300 animate-bounce pointer-events-none select-none"
+                              aria-hidden="true"
+                            >
+                              ▼
+                            </span>
+                          )}
+                          {wt.text}
+                        </span>
+                      );
+                    })}
+                  </span>
+                ) : (
+                  <span>
+                    {line}
+                    {tapSyncActive && typeof draftTimings[i] === 'number' && (
+                      <span className="ml-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                        {fmt(draftTimings[i])}
+                      </span>
+                    )}
+                  </span>
+                )}
+              </div>
             </button>
           );
         })}
+
         <p className="text-[11px] font-medium text-slate-600/80 dark:text-slate-300/75 pl-1">
-          Tip: Tap any line above to jump right to that verse!
+          {tapSyncActive
+            ? 'Tap each line (or press Space) right when the singer starts it.'
+            : 'Tip: Tap any line or word to jump right there — or open Sync to calibrate.'}
         </p>
       </div>
 

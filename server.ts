@@ -360,6 +360,12 @@ app.post('/api/v1/ai/generate-questions', async (req: Request, res: Response) =>
   }
 });
 
+// Nursery rhyme AI lyric identification & word-level timestamp alignment
+app.post('/api/v1/rhymes/align', async (req: Request, res: Response) => {
+  const { default: handler } = await import('./api/v1/rhymes/align.ts');
+  await handler({ method: req.method, body: req.body }, res);
+});
+
 // Mount Vite in development or static dist in production
 async function start() {
   if (process.env.NODE_ENV !== 'production') {
