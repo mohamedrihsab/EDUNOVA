@@ -47,6 +47,9 @@ interface KgRhymePlayerProps {
   rhyme: KgRhymeCard;
   onCompleteRhyme?: () => void;
   onEarnClapStar?: () => void;
+  onFavoriteChange?: (favoriteIds: string[]) => void;
+  onEndedAdvance?: () => void;
+  autoPlayOnLoad?: boolean;
 }
 
 /**
@@ -63,6 +66,9 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
   rhyme,
   onCompleteRhyme,
   onEarnClapStar,
+  onFavoriteChange,
+  onEndedAdvance,
+  autoPlayOnLoad = false,
 }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -158,7 +164,13 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
     setEditingLyrics(false);
     setSyncMsg(null);
     lastScrolledLineRef.current = -1;
-  }, [rhyme.id]);
+    if (autoPlayOnLoad && el) {
+      el.playbackRate = slowMode ? 0.85 : 1;
+      el.play()
+        .then(() => setPlaying(true))
+        .catch(() => setPlaying(false));
+    }
+  }, [rhyme.id, autoPlayOnLoad]);
 
   // Keep playbackRate / loop / muted in sync
   useEffect(() => {
@@ -544,6 +556,7 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
             lastScrolledLineRef.current = -1;
             soundEffects.playApplause();
             onCompleteRhyme?.();
+            onEndedAdvance?.();
           }
         }}
         onError={() => {
@@ -813,6 +826,7 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
                 onClick={() => {
                   const next = toggleFavoriteRhyme(rhyme.id);
                   setIsFav(next.includes(rhyme.id));
+                  onFavoriteChange?.(next);
                 }}
                 aria-label={isFav ? 'Remove from favorites' : 'Save to favorites'}
                 className={`kid-press min-h-[40px] px-3 rounded-xl border font-display font-bold text-xs inline-flex items-center gap-1 cursor-pointer ${

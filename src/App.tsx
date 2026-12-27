@@ -44,7 +44,7 @@ import { InteractiveStudioView } from './components/InteractiveStudioView';
 import { Lab3DView } from './components/Lab3DView';
 import { AssessmentView } from './components/AssessmentView';
 import { RevisionFlashcardsView } from './components/RevisionFlashcardsView';
-import { EnginesLabView } from './components/EnginesLabView';
+import { EnginesLabView, type EngineTab } from './components/EnginesLabView';
 import { SignInModal } from './components/SignInModal';
 import { GlobalAudioDock } from './components/GlobalAudioDock';
 import {
@@ -121,6 +121,7 @@ export default function App() {
   const [activeStudioChapterId, setActiveStudioChapterId] = useState<string | undefined>(
     () => CHAPTERS.find((c) => c.grade === initialStu.grade)?.id,
   );
+  const [enginesInitialTab, setEnginesInitialTab] = useState<EngineTab>('solver');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   useEffect(() => {
@@ -352,7 +353,13 @@ export default function App() {
 
   const handleNavigate = (
     view: RouteView,
-    payload?: { chapterId?: string; lessonId?: string; sceneId?: LabSceneType; toolId?: StudioToolType },
+    payload?: {
+      chapterId?: string;
+      lessonId?: string;
+      sceneId?: LabSceneType;
+      toolId?: StudioToolType;
+      engineTab?: EngineTab;
+    },
   ) => {
     if (view === 'achievements' && activeStudent.grade === 1 && state.activeRole === 'student') {
       setClass1DrawerOpen(true);
@@ -366,6 +373,7 @@ export default function App() {
     }
     if (payload?.sceneId) setActiveLabScene(payload.sceneId);
     if (payload?.toolId) setActiveStudioTool(payload.toolId);
+    if (payload?.engineTab) setEnginesInitialTab(payload.engineTab);
     setActiveView(view);
     setMobileNavOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1364,6 +1372,7 @@ export default function App() {
             <EnginesLabView
               studentGrade={activeStudent.grade}
               preferredLanguage={state.settings.preferredLanguage}
+              initialTab={enginesInitialTab}
             />
           ) : activeView === 'lab3d' ? (
             <Lab3DView

@@ -22,8 +22,12 @@ use crate::domain::models::{
 };
 use crate::error::AppError;
 use crate::services::grading::evaluate_fraction_equivalence;
+use crate::services::lrc::{parse_lrc, LrcParseRequest};
 use crate::services::rubric::evaluate_rubric;
 use crate::services::sm2::apply_sm2_review;
+use crate::services::solver::{
+    solve_fraction, solve_lcm_gcd, FractionSolveRequest, LcmGcdRequest,
+};
 
 const CURRICULUM_SEED_JSON: &str = include_str!("../seed/curriculum_seed.json");
 
@@ -73,7 +77,15 @@ async fn health_ready(State(state): State<Arc<AppState>>) -> impl IntoResponse {
         "billing_free": true,
         "ollama_used": false,
         "free_ai_providers": providers,
-        "engines": ["fraction_rational", "semantic_rubric", "sm2_bkt_mastery", "free_ai_teacher"],
+        "engines": [
+            "fraction_rational",
+            "math_solver",
+            "lcm_gcd_primes",
+            "lrc_codec",
+            "semantic_rubric",
+            "sm2_bkt_mastery",
+            "free_ai_teacher"
+        ],
         "database_configured": std::env::var("DATABASE_URL").is_ok(),
         "curriculum_stats": state.seed.get("counts").cloned().unwrap_or_else(|| json!({}))
     }))
@@ -238,6 +250,32 @@ async fn review_sm2(Json(payload): Json<Sm2ReviewRequest>) -> Result<Json<Value>
         .map_err(|e| AppError::Internal(anyhow::anyhow!(e)))
 }
 
+async fn solver_fraction(
+    Json(payload): Json<FractionSolveRequest>,
+) -> Result<Json<Value>, AppError> {
+    let result = solve_fraction(&payload).map_err(|e| AppError::BadRequest(e.to_string()))?;
+    serde_json::to_value(result)
+        .map(Json)
+        .map_err(|e| AppError::Internal(anyhow::anyhow!(e)))
+}
+
+async fn solver_lcm_gcd(Json(payload): Json<LcmGcdRequest>) -> Result<Json<Value>, AppError> {
+    let result = solve_lcm_gcd(&payload).map_err(|e| AppError::BadRequest(e.to_string()))?;
+    serde_json::to_value(result)
+        .map(Json)
+        .map_err(|e| AppError::Internal(anyhow::anyhow!(e)))
+}
+
+async fn parse_rhyme_lrc(Json(payload): Json<LrcParseRequest>) -> Result<Json<Value>, AppError> {
+    if payload.lrc_text.trim().is_empty() {
+        return Err(AppError::BadRequest("lrc_text cannot be empty".into()));
+    }
+    let result = parse_lrc(&payload.lrc_text);
+    serde_json::to_value(result)
+        .map(Json)
+        .map_err(|e| AppError::Internal(anyhow::anyhow!(e)))
+}
+
 /// 100% Billing-free multi-provider AI Tutor (Groq → OpenRouter :free → Pollinations keyless)
 async fn ai_tutor_free(
     State(state): State<Arc<AppState>>,
@@ -385,6 +423,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/v1/assessments/evaluate-fraction", post(evaluate_fraction))
         .route("/api/v1/assessments/evaluate-rubric", post(evaluate_answer_rubric))
         .route("/api/v1/mastery/sm2-review", post(review_sm2))
+        .route("/api/v1/solver/fraction", post(solver_fraction))
+        .route("/api/v1/solver/lcm-gcd", post(solver_lcm_gcd))
+        .route("/api/v1/rhymes/lrc/parse", post(parse_rhyme_lrc))
         .route("/api/v1/ai/tutor", post(ai_tutor_free))
         .layer(middleware::from_fn(security_headers))
         .layer(cors)

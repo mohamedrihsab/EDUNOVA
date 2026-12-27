@@ -35,7 +35,12 @@ import {
   Printer,
   Gamepad2,
   Lightbulb,
+  Calculator,
+  Atom,
+  Languages,
+  Brain,
 } from 'lucide-react';
+import type { EngineTab } from './EnginesLabView';
 import { VoicePickerGuide } from './VoicePickerGuide';
 import {
   ASSETS,
@@ -88,7 +93,13 @@ interface StudentHomeProps {
   onToggleTask: (taskId: string) => void;
   onNavigate: (
     view: RouteView,
-    payload?: { chapterId?: string; lessonId?: string; sceneId?: LabSceneType; toolId?: StudioToolType },
+    payload?: {
+      chapterId?: string;
+      lessonId?: string;
+      sceneId?: LabSceneType;
+      toolId?: StudioToolType;
+      engineTab?: EngineTab;
+    },
   ) => void;
 }
 
@@ -320,6 +331,78 @@ export const StudentHomeView: React.FC<StudentHomeProps> = ({
                     className="h-full rounded-full transition-all"
                     style={{ width: `${pct}%`, backgroundColor: sub.color }}
                   />
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Quick Learning Engines Launcher */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            Learning Engines
+          </h2>
+          <button
+            type="button"
+            onClick={() => onNavigate('engines', { engineTab: 'solver' })}
+            className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+          >
+            Open all 8 engines
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {[
+            {
+              tab: 'solver' as EngineTab,
+              title: 'Math Solver',
+              subtitle: 'Fractions, LCM, equations & geometry steps',
+              icon: Calculator,
+              accent: 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50',
+            },
+            {
+              tab: 'science' as EngineTab,
+              title: 'Science & Units',
+              subtitle: 'Converters, physics formulas & elements',
+              icon: Atom,
+              accent: 'text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/50',
+            },
+            {
+              tab: 'script' as EngineTab,
+              title: 'മലയാളം Script',
+              subtitle: 'Type Manglish to Malayalam with audio',
+              icon: Languages,
+              accent: 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50',
+            },
+            {
+              tab: 'sm2' as EngineTab,
+              title: 'SM-2 Memory',
+              subtitle: 'Spaced repetition & 14-day retention curve',
+              icon: Brain,
+              accent: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50',
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.tab}
+                type="button"
+                onClick={() => onNavigate('engines', { engineTab: item.tab })}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#151C30] p-4 hover:border-indigo-400 dark:hover:border-indigo-500 transition-colors cursor-pointer flex items-start gap-3"
+              >
+                <div className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${item.accent}`}>
+                  <Icon className="h-4.5 w-4.5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {item.title}
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                    {item.subtitle}
+                  </p>
                 </div>
               </button>
             );
