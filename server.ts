@@ -4,7 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { getCurriculumStats } from './api/_lib/knowledgeBase.ts';
 import { getFreeTeacherProviderSummary } from './api/_lib/freeAiTeacher.ts';
-import { getTtsCacheStats } from './api/v1/ai/tts.ts';
+import { getTtsCacheStats } from './api/_routes/ai/tts.ts';
 import { extractBearerToken, verifyBearerToken } from './api/_lib/auth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -73,7 +73,7 @@ app.get('/api/v1/ai/status', (_req: Request, res: Response) => {
 
 // Authentication & Role Access Control routes
 app.all('/api/v1/auth', async (req: Request, res: Response) => {
-  const { default: handler } = await import('./api/v1/auth.ts');
+  const { default: handler } = await import('./api/_routes/auth.ts');
   await handler(
     {
       method: req.method,
@@ -87,7 +87,7 @@ app.all('/api/v1/auth', async (req: Request, res: Response) => {
 });
 
 app.all('/api/v1/auth/:action', async (req: Request, res: Response) => {
-  const { default: handler } = await import('./api/v1/auth.ts');
+  const { default: handler } = await import('./api/_routes/auth.ts');
   await handler(
     {
       method: req.method,
@@ -103,7 +103,7 @@ app.all('/api/v1/auth/:action', async (req: Request, res: Response) => {
 
 // Zero-setup server-side Appwrite workspace sync (shared with Vercel route)
 app.all('/api/v1/workspace', async (req: Request, res: Response) => {
-  const { default: handler } = await import('./api/v1/workspace.ts');
+  const { default: handler } = await import('./api/_routes/workspace.ts');
   await handler(
     {
       method: req.method,
@@ -118,7 +118,7 @@ app.all('/api/v1/workspace', async (req: Request, res: Response) => {
 
 // Canonical SCERT Kerala Class 1 progression, mastery locks, grading & overrides
 app.all('/api/v1/class1', async (req: Request, res: Response) => {
-  const { default: handler } = await import('./api/v1/class1.ts');
+  const { default: handler } = await import('./api/_routes/class1.ts');
   await handler(
     {
       method: req.method,
@@ -133,7 +133,7 @@ app.all('/api/v1/class1', async (req: Request, res: Response) => {
 
 // Phase B dedicated REST APIs: progress, assessments, overrides
 app.all(['/api/v1/progress', '/api/v1/progress/:sub'], async (req: Request, res: Response) => {
-  const { default: handler } = await import('./api/v1/progress.ts');
+  const { default: handler } = await import('./api/_routes/progress.ts');
   await handler(
     {
       method: req.method,
@@ -148,7 +148,7 @@ app.all(['/api/v1/progress', '/api/v1/progress/:sub'], async (req: Request, res:
 });
 
 app.all(['/api/v1/assessments', '/api/v1/assessments/:sub'], async (req: Request, res: Response) => {
-  const { default: handler } = await import('./api/v1/assessments.ts');
+  const { default: handler } = await import('./api/_routes/assessments.ts');
   await handler(
     {
       method: req.method,
@@ -163,7 +163,7 @@ app.all(['/api/v1/assessments', '/api/v1/assessments/:sub'], async (req: Request
 });
 
 app.all(['/api/v1/overrides', '/api/v1/overrides/:sub'], async (req: Request, res: Response) => {
-  const { default: handler } = await import('./api/v1/overrides.ts');
+  const { default: handler } = await import('./api/_routes/overrides.ts');
   await handler(
     {
       method: req.method,
@@ -179,7 +179,7 @@ app.all(['/api/v1/overrides', '/api/v1/overrides/:sub'], async (req: Request, re
 
 // Infused curriculum, syllabus index, Class 1 SCERT Samagra PDFs, search & Appwrite seed (shared with Vercel route)
 app.all('/api/v1/curriculum', async (req: Request, res: Response) => {
-  const { default: handler } = await import('./api/v1/curriculum.ts');
+  const { default: handler } = await import('./api/_routes/curriculum.ts');
   await handler(
     {
       method: req.method,
@@ -193,7 +193,7 @@ app.all('/api/v1/curriculum', async (req: Request, res: Response) => {
 });
 
 app.all('/api/v1/curriculum/:resource', async (req: Request, res: Response) => {
-  const { default: handler } = await import('./api/v1/curriculum.ts');
+  const { default: handler } = await import('./api/_routes/curriculum.ts');
   await handler(
     {
       method: req.method,
@@ -209,7 +209,7 @@ app.all('/api/v1/curriculum/:resource', async (req: Request, res: Response) => {
 
 // Hybrid AI Tutor endpoint (auto Gemini Flash + zero-key SCERT Textbook Teacher fallback)
 app.post('/api/v1/ai/tutor', async (req: Request, res: Response) => {
-  const { default: handler } = await import('./api/v1/ai/tutor.ts');
+  const { default: handler } = await import('./api/_routes/ai/tutor.ts');
   await handler(
     {
       method: req.method,
@@ -224,7 +224,7 @@ app.post('/api/v1/ai/tutor', async (req: Request, res: Response) => {
 
 // 100% Free Neural TTS endpoint (Indian English: en-IN-NeerjaNeural, Malayalam: ml-IN-SobhanaNeural)
 app.all('/api/v1/ai/tts', async (req: Request, res: Response) => {
-  const { default: handler } = await import('./api/v1/ai/tts.ts');
+  const { default: handler } = await import('./api/_routes/ai/tts.ts');
   await handler(
     {
       method: req.method,
@@ -237,7 +237,7 @@ app.all('/api/v1/ai/tts', async (req: Request, res: Response) => {
 
 // 100% Billing-Free Written Answer Rubric Evaluation (free AI + instant deterministic fallback)
 app.post('/api/v1/ai/evaluate-answer', async (req: Request, res: Response) => {
-  const { default: handler } = await import('./api/v1/ai/evaluate-answer.ts');
+  const { default: handler } = await import('./api/_routes/ai/evaluate-answer.ts');
   await handler(
     {
       method: req.method,
@@ -252,7 +252,7 @@ app.post('/api/v1/ai/evaluate-answer', async (req: Request, res: Response) => {
 
 // 100% Billing-Free Practice Question Generator (free AI + instant deterministic fallback)
 app.post('/api/v1/ai/generate-questions', async (req: Request, res: Response) => {
-  const { default: handler } = await import('./api/v1/ai/generate-questions.ts');
+  const { default: handler } = await import('./api/_routes/ai/generate-questions.ts');
   await handler(
     {
       method: req.method,
@@ -263,24 +263,6 @@ app.post('/api/v1/ai/generate-questions', async (req: Request, res: Response) =>
     },
     res,
   );
-});
-
-// Free keyless open-source LRCLIB synced lyrics lookup (zero Gemini billing)
-app.all('/api/v1/rhymes/lrclib', async (req: Request, res: Response) => {
-  const { default: handler } = await import('./api/v1/rhymes/lrclib.ts');
-  await handler(
-    {
-      method: req.method,
-      body: req.body,
-      query: req.query as Record<string, string | string[] | undefined>,
-    },
-    res,
-  );
-});
-
-app.post('/api/v1/rhymes/align', async (req: Request, res: Response) => {
-  const { default: handler } = await import('./api/v1/rhymes/align.ts');
-  await handler({ method: req.method, body: req.body }, res);
 });
 
 // Mount Vite in development or static dist in production

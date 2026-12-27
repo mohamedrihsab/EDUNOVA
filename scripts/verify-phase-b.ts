@@ -2,9 +2,9 @@
  * Phase B Verification Suite — Server-Side Progress, Assessments, Overrides & RBAC.
  */
 
-import progressHandler from '../api/v1/progress.ts';
-import assessmentsHandler from '../api/v1/assessments.ts';
-import overridesHandler from '../api/v1/overrides.ts';
+import progressHandler from '../api/_routes/progress.ts';
+import assessmentsHandler from '../api/_routes/assessments.ts';
+import overridesHandler from '../api/_routes/overrides.ts';
 import { issueSessionToken } from '../api/_lib/auth.ts';
 import { CLASS1_CHAPTERS, getClass1QuestionsForChapter } from '../src/data/class1Canonical.ts';
 

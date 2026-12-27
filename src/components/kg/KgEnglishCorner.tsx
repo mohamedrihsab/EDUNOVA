@@ -14,6 +14,7 @@ import {
 import { KG_SJP_RHYMES } from '../../data/kgSjpRhymes';
 import { KG_SUNG_COLLECTION_RHYMES } from '../../data/kgSungRhymes';
 import { KG_VINTAGE_RHYMES } from '../../data/kgVintageRhymes';
+import { GENERATED_RHYME_SYNC } from '../../data/generatedRhymeSync';
 import { audioGuide } from '../../services/audioGuideService';
 import { getFavoriteRhymeIds, toggleFavoriteRhyme } from '../../services/lrcSyncCodec';
 import { soundEffects } from '../../services/soundEffectsService';
@@ -111,9 +112,10 @@ export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
     return baseRhymeList.filter((r) => {
       if (favoritesOnly && !favSet.has(r.id)) return false;
       if (!q) return true;
+      const syncedLines = GENERATED_RHYME_SYNC[r.id]?.lines ?? r.lines;
       return (
         r.title.toLowerCase().includes(q) ||
-        r.lines.some((line) => line.toLowerCase().includes(q))
+        syncedLines.some((line) => line.toLowerCase().includes(q))
       );
     });
   }, [baseRhymeList, rhymeQuery, favoritesOnly, favoriteIds]);
