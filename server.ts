@@ -2,44 +2,15 @@ import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { z } from 'zod';
 import { getCurriculumStats } from './api/_lib/knowledgeBase.ts';
-import {
-  classifyGeminiError,
-  extractJsonFromText,
-  getActiveGeminiModel,
-  getGeminiClient,
-  resolveGeminiApiKey,
-  runGeminiInteraction,
-} from './api/_lib/geminiClient.ts';
-import {
-  extractBearerToken,
-  requireAuth,
-  requireRole,
-  verifyBearerToken,
-} from './api/_lib/auth.ts';
+import { getFreeTeacherProviderSummary } from './api/_lib/freeAiTeacher.ts';
+import { getTtsCacheStats } from './api/v1/ai/tts.ts';
+import { extractBearerToken, verifyBearerToken } from './api/_lib/auth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
-
-const EvaluateAnswerSchema = z.object({
-  question: z.string().min(1).max(1000),
-  studentAnswer: z.string().min(1).max(2000),
-  referenceAnswer: z.string().min(1).max(1500),
-  grade: z.number().int().min(1).max(12).default(6),
-  maxMarks: z.number().min(1).max(20).default(5),
-});
-
-const GeneratePracticeSchema = z.object({
-  subject: z.string().min(1).max(80),
-  chapter: z.string().min(1).max(120),
-  topic: z.string().min(1).max(120),
-  grade: z.number().int().min(1).max(12).default(6),
-  difficulty: z.enum(['foundation', 'easy', 'medium', 'hard']).default('easy'),
-  count: z.number().int().min(1).max(5).default(3),
-});
 
 const app = express();
 app.disable('x-powered-by');
@@ -56,11 +27,9 @@ app.get('/api/v1/health/live', (_req: Request, res: Response) => {
 });
 
 app.get('/api/v1/health/ready', async (req: Request, res: Response) => {
-  const aiConfigured = Boolean(resolveGeminiApiKey());
   const appwriteConfigured = Boolean(process.env.APPWRITE_API_KEY);
   const session = verifyBearerToken(extractBearerToken(req.headers));
-  const { getTutorRuntimeStatus } = await import('./api/v1/ai/tutor.ts');
-  const tutorStatus = getTutorRuntimeStatus();
+  const summary = getFreeTeacherProviderSummary();
   res.setHeader('Cache-Control', 'no-store');
   res.json({
     status: 'ready',
@@ -71,10 +40,34 @@ app.get('/api/v1/health/ready', async (req: Request, res: Response) => {
     ai_provider: 'free_ai_teacher',
     tutor_fallback_active: false,
     tutor_status_note: null,
-    free_ai_providers: tutorStatus.freeProviders,
-    gemini_model: getActiveGeminiModel(),
+    free_ai_providers: summary.configuredProviders,
+    gemini_model: 'free-multi-provider',
     tts_mode: 'msedge_neural_free_with_browser_fallback',
     ...(session ? { curriculum_stats: getCurriculumStats() } : {}),
+  });
+});
+
+// Transparent Free Engines runtime status (zero keys exposed)
+app.get('/api/v1/ai/status', (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    billing_free: true,
+    ollama_used: false,
+    providers: getFreeTeacherProviderSummary(),
+    tts: {
+      engine: 'msedge-tts',
+      voices: {
+        'en-IN': ['en-IN-NeerjaNeural', 'en-IN-PrabhatNeural'],
+        'ml-IN': ['ml-IN-SobhanaNeural', 'ml-IN-MidhunNeural'],
+        'hi-IN': ['hi-IN-SwaraNeural', 'hi-IN-MadhurNeural'],
+        'ar-SA': ['ar-SA-ZariyahNeural', 'ar-SA-HamedNeural'],
+      },
+      cache: getTtsCacheStats(),
+    },
+    lyric_sync: {
+      client_whisper: 'onnx-community/whisper-tiny.en_timestamped',
+      lrclib: 'https://lrclib.net/api/search',
+    },
   });
 });
 
@@ -242,132 +235,34 @@ app.all('/api/v1/ai/tts', async (req: Request, res: Response) => {
   );
 });
 
-// Written answer rubric evaluation
+// 100% Billing-Free Written Answer Rubric Evaluation (free AI + instant deterministic fallback)
 app.post('/api/v1/ai/evaluate-answer', async (req: Request, res: Response) => {
-  const session = requireAuth({ headers: req.headers }, res);
-  if (!session) return;
-
-  const parsed = EvaluateAnswerSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'Invalid evaluation payload', details: parsed.error.flatten() });
-    return;
-  }
-
-  const ai = getGeminiClient();
-  if (!ai) {
-    res.status(503).json({
-      error: 'GEMINI_API_KEY is not configured in Settings > Secrets.',
-      code: 'AI_UNCONFIGURED',
-    });
-    return;
-  }
-
-  const { question, studentAnswer, referenceAnswer, grade, maxMarks } = parsed.data;
-
-  try {
-    const { interaction } = await runGeminiInteraction(ai, {
-      system_instruction: `You are a fair, encouraging Class ${grade} teacher evaluating a student's own-words answer. Award partial credit generously when conceptual understanding is evident. Mark uncertain cases for supervisor review.`,
-      input: `Question: ${question}\nReference Answer: ${referenceAnswer}\nMax Marks: ${maxMarks}\nStudent Answer: ${studentAnswer}`,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            awarded_marks: { type: 'number' },
-            max_marks: { type: 'number' },
-            feedback: { type: 'string' },
-            strengths: { type: 'array', items: { type: 'string' } },
-            improvements: { type: 'array', items: { type: 'string' } },
-            needs_supervisor_review: { type: 'boolean' },
-          },
-          required: ['awarded_marks', 'max_marks', 'feedback', 'strengths', 'improvements', 'needs_supervisor_review'],
-        },
-      },
-    });
-
-    const data = extractJsonFromText<Record<string, unknown>>(interaction.output_text || '{}');
-    res.json(data);
-  } catch (err: unknown) {
-    const info = classifyGeminiError(err);
-    res.status(info.status).json({ error: info.message, code: info.code });
-  }
+  const { default: handler } = await import('./api/v1/ai/evaluate-answer.ts');
+  await handler(
+    {
+      method: req.method,
+      query: req.query as Record<string, string | string[] | undefined>,
+      body: req.body,
+      headers: req.headers,
+      ip: req.ip,
+    },
+    res,
+  );
 });
 
-// Generate original practice questions
+// 100% Billing-Free Practice Question Generator (free AI + instant deterministic fallback)
 app.post('/api/v1/ai/generate-questions', async (req: Request, res: Response) => {
-  const session = requireRole({ headers: req.headers }, res, ['supervisor', 'super_admin']);
-  if (!session) return;
-
-  const parsed = GeneratePracticeSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'Invalid question generation request', details: parsed.error.flatten() });
-    return;
-  }
-
-  const ai = getGeminiClient();
-  if (!ai) {
-    res.status(503).json({
-      error: 'GEMINI_API_KEY is not configured in Settings > Secrets.',
-      code: 'AI_UNCONFIGURED',
-    });
-    return;
-  }
-
-  const { subject, chapter, topic, grade, difficulty, count } = parsed.data;
-
-  try {
-    const { interaction } = await runGeminiInteraction(ai, {
-      system_instruction: `Create original, mathematically and scientifically accurate multiple-choice practice questions for Class ${grade} students in India. Never copy copyrighted textbook wording.`,
-      input: `Generate ${count} distinct ${difficulty} multiple-choice questions for ${subject} — ${chapter} — ${topic}. Each question must have 4 options (ids a, b, c, d), one correctOptionId, a clear explanation, and a gentle hint.`,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            questions: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  question: { type: 'string' },
-                  options: {
-                    type: 'array',
-                    items: {
-                      type: 'object',
-                      properties: {
-                        id: { type: 'string' },
-                        text: { type: 'string' },
-                      },
-                      required: ['id', 'text'],
-                    },
-                  },
-                  correctOptionId: { type: 'string' },
-                  explanation: { type: 'string' },
-                  hint: { type: 'string' },
-                },
-                required: ['question', 'options', 'correctOptionId', 'explanation', 'hint'],
-              },
-            },
-          },
-          required: ['questions'],
-        },
-      },
-    });
-
-    const data = extractJsonFromText<Record<string, unknown>>(interaction.output_text || '{"questions":[]}');
-    res.json({
-      ...data,
-      source_type: 'original_generated',
-      verification_status: 'draft_ai_generated',
-    });
-  } catch (err: unknown) {
-    const info = classifyGeminiError(err);
-    res.status(info.status).json({ error: info.message, code: info.code });
-  }
+  const { default: handler } = await import('./api/v1/ai/generate-questions.ts');
+  await handler(
+    {
+      method: req.method,
+      query: req.query as Record<string, string | string[] | undefined>,
+      body: req.body,
+      headers: req.headers,
+      ip: req.ip,
+    },
+    res,
+  );
 });
 
 // Free keyless open-source LRCLIB synced lyrics lookup (zero Gemini billing)

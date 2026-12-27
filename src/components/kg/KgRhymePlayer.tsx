@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  Download,
+  Heart,
   Loader2,
   Music,
   Pause,
@@ -11,6 +13,7 @@ import {
   Sparkles,
   Star,
   Target,
+  Upload,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -31,6 +34,14 @@ import {
   transcribeAndAlignWithFreeWhisper,
   type WhisperProgressUpdate,
 } from '../../services/freeWhisperAligner';
+import {
+  exportRhymeToLrc,
+  getFavoriteRhymeIds,
+  parseLrcToSyncOverride,
+  recordRecentRhyme,
+  toggleFavoriteRhyme,
+  triggerTextDownload,
+} from '../../services/lrcSyncCodec';
 
 interface KgRhymePlayerProps {
   rhyme: KgRhymeCard;
@@ -79,6 +90,13 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
   const [aligning, setAligning] = useState<'whisper' | 'lrclib' | null>(null);
   const [whisperProgress, setWhisperProgress] = useState<WhisperProgressUpdate | null>(null);
   const [syncMsg, setSyncMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [isFav, setIsFav] = useState<boolean>(() => getFavoriteRhymeIds().includes(rhyme.id));
+  const lrcInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setIsFav(getFavoriteRhymeIds().includes(rhyme.id));
+    recordRecentRhyme(rhyme.id);
+  }, [rhyme.id]);
 
   // Stop smooth frame loop helper
   const stopRaf = () => {
@@ -747,6 +765,64 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
                 className="kid-press min-h-[40px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-display font-bold text-xs text-slate-700 dark:text-slate-200 cursor-pointer"
               >
                 Edit Text
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const lrc = exportRhymeToLrc(rhyme, timeline.lines, timeline.lineStarts);
+                  const safeName = rhyme.title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || rhyme.id;
+                  triggerTextDownload(`${safeName}.lrc`, lrc);
+                  setSyncMsg({ kind: 'ok', text: `Exported ${safeName}.lrc with ${timeline.lines.length} timed lines!` });
+                }}
+                className="kid-press min-h-[40px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-display font-bold text-xs text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" /> Export .LRC
+              </button>
+
+              <button
+                type="button"
+                onClick={() => lrcInputRef.current?.click()}
+                className="kid-press min-h-[40px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-display font-bold text-xs text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Upload className="h-3.5 w-3.5" /> Import .LRC
+              </button>
+              <input
+                ref={lrcInputRef}
+                type="file"
+                accept=".lrc,.txt"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  const txt = await file.text();
+                  const parsed = parseLrcToSyncOverride(rhyme.id, txt);
+                  if (!parsed) {
+                    setSyncMsg({ kind: 'err', text: 'No valid [mm:ss.xx] timestamps found in that .LRC file.' });
+                    return;
+                  }
+                  saveSyncOverride(parsed);
+                  setOverride(parsed);
+                  setSyncMsg({ kind: 'ok', text: `Imported ${parsed.lineTimings.length} synced lines from ${file.name}!` });
+                }}
+              />
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = toggleFavoriteRhyme(rhyme.id);
+                  setIsFav(next.includes(rhyme.id));
+                }}
+                aria-label={isFav ? 'Remove from favorites' : 'Save to favorites'}
+                className={`kid-press min-h-[40px] px-3 rounded-xl border font-display font-bold text-xs inline-flex items-center gap-1 cursor-pointer ${
+                  isFav
+                    ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300'
+                    : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                <Heart className={`h-3.5 w-3.5 ${isFav ? 'fill-rose-500 text-rose-500' : ''}`} />
+                {isFav ? 'Saved' : 'Save'}
               </button>
 
               {override && (

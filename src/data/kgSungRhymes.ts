@@ -6,9 +6,42 @@ import type { KgRhymeCard } from './kgCurriculum';
  * Public-domain nursery rhymes include classic verses; contemporary songs use interactive
  * kid-friendly sing-along & action prompts while listening.
  */
-const makeEvenTimings = (startSec: number, durationSec: number, count: number): number[] => {
+const estimatePhraseWeight = (line: string): number => {
+  const words = line
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return 2;
+  return words.reduce((sum, w) => {
+    const clean = w.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const vowels = clean.replace(/(?:[^laeiouy]e)$/, '').match(/[aeiouy]{1,2}/g);
+    const syl = Math.max(1, vowels ? vowels.length : 1);
+    const pause = /[.!?]$/.test(w) ? 0.6 : /[,;:]$/.test(w) ? 0.3 : 0;
+    return sum + syl + pause;
+  }, 0);
+};
+
+const makeEvenTimings = (
+  startSec: number,
+  durationSec: number,
+  count: number,
+  lines?: string[],
+): number[] => {
   const usable = Math.max(8, durationSec - startSec - 4);
-  return Array.from({ length: count }, (_, i) => Number((startSec + (usable / count) * i).toFixed(1)));
+  if (!lines || lines.length !== count) {
+    // Gentle phrase-aware curve: slightly shorter intro line, balanced middle, room for outro
+    return Array.from({ length: count }, (_, i) =>
+      Number((startSec + usable * Math.pow(i / count, 0.96)).toFixed(2)),
+    );
+  }
+  const weights = lines.map(estimatePhraseWeight);
+  const total = weights.reduce((a, b) => a + b, 0) || count;
+  let acc = 0;
+  return weights.map((w) => {
+    const t = Number((startSec + (acc / total) * usable).toFixed(2));
+    acc += w;
+    return t;
+  });
 };
 
 export const KG_SUNG_COLLECTION_RHYMES: KgRhymeCard[] = [

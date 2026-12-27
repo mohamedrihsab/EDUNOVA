@@ -7,6 +7,7 @@ export type RouteView =
   | 'subjects'
   | 'classroom'
   | 'playground'
+  | 'engines'
   | 'lab3d'
   | 'assessments'
   | 'revision'

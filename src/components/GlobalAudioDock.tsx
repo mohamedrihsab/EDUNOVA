@@ -64,9 +64,9 @@ export const GlobalAudioDock: React.FC<{ offsetForMobileNav?: boolean }> = ({
             <div className="flex items-center gap-2 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
               {!state.paused && state.speechStarted && (
                 <span className="inline-flex items-end gap-0.5 h-2.5 shrink-0" aria-hidden="true">
-                  <span className="w-0.5 h-2.5 bg-sky-600 dark:bg-sky-400 animate-pulse" />
-                  <span className="w-0.5 h-1.5 bg-sky-600 dark:bg-sky-400 animate-pulse" />
-                  <span className="w-0.5 h-2.5 bg-sky-600 dark:bg-sky-400 animate-pulse" />
+                  <span className="w-0.5 h-2.5 bg-sky-600 dark:bg-sky-400 origin-bottom animate-speak-wave" />
+                  <span className="w-0.5 h-2 bg-sky-600 dark:bg-sky-400 origin-bottom animate-speak-wave [animation-delay:150ms]" />
+                  <span className="w-0.5 h-2.5 bg-sky-600 dark:bg-sky-400 origin-bottom animate-speak-wave [animation-delay:300ms]" />
                 </span>
               )}
               <span className="truncate">

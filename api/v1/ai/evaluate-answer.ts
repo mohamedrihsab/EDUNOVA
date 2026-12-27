@@ -1,11 +1,7 @@
 import { z } from 'zod';
-import {
-  classifyGeminiError,
-  extractJsonFromText,
-  getGeminiClient,
-  runGeminiInteraction,
-} from '../../_lib/geminiClient.ts';
-import { type ApiRequestLike, type ApiResponseLike, requireAuth } from '../../_lib/auth.ts';
+import { runFreeAiJson } from '../../_lib/freeAiTeacher.ts';
+import { evaluateAnswerDeterministic } from '../../_lib/freeGradingEngine.ts';
+import { type ApiRequestLike, type ApiResponseLike } from '../../_lib/auth.ts';
 
 const EvaluateAnswerSchema = z.object({
   question: z.string().min(1).max(1000),
@@ -13,22 +9,12 @@ const EvaluateAnswerSchema = z.object({
   referenceAnswer: z.string().min(1).max(1500),
   grade: z.number().int().min(1).max(12).default(6),
   maxMarks: z.number().min(1).max(20).default(5),
+  useFreeAi: z.boolean().default(true),
 });
 
 export default async function handler(req: ApiRequestLike, res: ApiResponseLike) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
-    return;
-  }
-  const session = requireAuth(req, res);
-  if (!session) return;
-
-  const ai = getGeminiClient();
-  if (!ai) {
-    res.status(503).json({
-      error: 'GEMINI_API_KEY is not configured in Settings > Secrets or Environment Variables.',
-      code: 'AI_UNCONFIGURED',
-    });
     return;
   }
 
@@ -38,35 +24,68 @@ export default async function handler(req: ApiRequestLike, res: ApiResponseLike)
     return;
   }
 
-  const { question, studentAnswer, referenceAnswer, grade, maxMarks } = parsed.data;
+  const { question, studentAnswer, referenceAnswer, grade, maxMarks, useFreeAi } = parsed.data;
 
-  try {
-    const { interaction } = await runGeminiInteraction(ai, {
-      system_instruction: `You are a fair, encouraging Class ${grade} teacher evaluating a student's own-words answer. Award partial credit generously when understanding is clear.`,
-      input: `Question: ${question}\nReference Answer: ${referenceAnswer}\nMax Marks: ${maxMarks}\nStudent Answer: ${studentAnswer}`,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            awarded_marks: { type: 'number' },
-            max_marks: { type: 'number' },
-            feedback: { type: 'string' },
-            strengths: { type: 'array', items: { type: 'string' } },
-            improvements: { type: 'array', items: { type: 'string' } },
-            needs_supervisor_review: { type: 'boolean' },
-          },
-          required: ['awarded_marks', 'max_marks', 'feedback', 'strengths', 'improvements', 'needs_supervisor_review'],
-        },
-      },
-    });
+  // Deterministic baseline runs instantaneously (zero cost, exact math/fraction support)
+  const deterministic = evaluateAnswerDeterministic({
+    question,
+    studentAnswer,
+    referenceAnswer,
+    grade,
+    maxMarks,
+  });
 
-    const data = extractJsonFromText<Record<string, unknown>>(interaction.output_text || '{}');
-    res.status(200).json(data);
-  } catch (err: unknown) {
-    const info = classifyGeminiError(err);
-    res.status(info.status).json({ error: info.message, code: info.code });
+  if (!useFreeAi) {
+    res.status(200).json(deterministic);
+    return;
   }
+
+  // Upgrade with billing-free live AI rubric evaluation when available (never returns 503!)
+  const aiResult = await runFreeAiJson<{
+    awarded_marks?: number;
+    max_marks?: number;
+    feedback?: string;
+    strengths?: string[];
+    improvements?: string[];
+    needs_supervisor_review?: boolean;
+  }>({
+    systemPrompt: [
+      `You are a fair, encouraging Class ${grade} Indian school teacher evaluating a student's written answer.`,
+      `Award partial credit generously when understanding is evident. Return ONLY valid JSON with keys:`,
+      `{ "awarded_marks": number, "max_marks": number, "feedback": string, "strengths": string[], "improvements": string[], "needs_supervisor_review": boolean }`,
+    ].join('\n'),
+    userPrompt: `Question: ${question}\nReference Answer: ${referenceAnswer}\nMax Marks: ${maxMarks}\nStudent Answer: ${studentAnswer}`,
+    temperature: 0.25,
+    maxTokens: 420,
+    cacheKey: `eval::${grade}::${maxMarks}::${question.slice(0, 80)}::${studentAnswer.trim().toLowerCase()}`,
+  });
+
+  if (!aiResult || typeof aiResult.data.awarded_marks !== 'number') {
+    res.status(200).json(deterministic);
+    return;
+  }
+
+  const safeAwarded = Math.max(
+    0,
+    Math.min(maxMarks, Math.round(aiResult.data.awarded_marks * 2) / 2),
+  );
+
+  res.status(200).json({
+    ...deterministic,
+    awarded_marks: safeAwarded,
+    max_marks: maxMarks,
+    percentage: Math.round((safeAwarded / maxMarks) * 100),
+    feedback: aiResult.data.feedback?.trim() || deterministic.feedback,
+    strengths:
+      Array.isArray(aiResult.data.strengths) && aiResult.data.strengths.length > 0
+        ? aiResult.data.strengths.map(String).slice(0, 4)
+        : deterministic.strengths,
+    improvements:
+      Array.isArray(aiResult.data.improvements) && aiResult.data.improvements.length > 0
+        ? aiResult.data.improvements.map(String).slice(0, 4)
+        : deterministic.improvements,
+    needs_supervisor_review: Boolean(aiResult.data.needs_supervisor_review),
+    evaluator_mode: 'free_ai_live',
+    provider_label: aiResult.model_label,
+  });
 }

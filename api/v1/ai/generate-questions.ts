@@ -1,11 +1,10 @@
 import { z } from 'zod';
+import { runFreeAiJson } from '../../_lib/freeAiTeacher.ts';
 import {
-  classifyGeminiError,
-  extractJsonFromText,
-  getGeminiClient,
-  runGeminiInteraction,
-} from '../../_lib/geminiClient.ts';
-import { type ApiRequestLike, type ApiResponseLike, requireRole } from '../../_lib/auth.ts';
+  generateQuestionsDeterministic,
+  type GeneratedQuestionItem,
+} from '../../_lib/freeGradingEngine.ts';
+import { type ApiRequestLike, type ApiResponseLike } from '../../_lib/auth.ts';
 
 const GeneratePracticeSchema = z.object({
   subject: z.string().min(1).max(80),
@@ -13,23 +12,13 @@ const GeneratePracticeSchema = z.object({
   topic: z.string().min(1).max(120),
   grade: z.number().int().min(1).max(12).default(6),
   difficulty: z.enum(['foundation', 'easy', 'medium', 'hard']).default('easy'),
-  count: z.number().int().min(1).max(5).default(3),
+  count: z.number().int().min(1).max(6).default(3),
+  language: z.enum(['en-IN', 'ml-IN', 'en-ml']).default('en-IN'),
 });
 
 export default async function handler(req: ApiRequestLike, res: ApiResponseLike) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
-    return;
-  }
-  const session = requireRole(req, res, ['supervisor', 'super_admin']);
-  if (!session) return;
-
-  const ai = getGeminiClient();
-  if (!ai) {
-    res.status(503).json({
-      error: 'GEMINI_API_KEY is not configured in Settings > Secrets or Environment Variables.',
-      code: 'AI_UNCONFIGURED',
-    });
     return;
   }
 
@@ -39,54 +28,63 @@ export default async function handler(req: ApiRequestLike, res: ApiResponseLike)
     return;
   }
 
-  const { subject, chapter, topic, grade, difficulty, count } = parsed.data;
+  const { subject, chapter, topic, grade, difficulty, count, language } = parsed.data;
+  const langRule =
+    language === 'ml-IN'
+      ? 'Write questions, options, explanation, and hint in natural Malayalam script (മലയാളം).'
+      : language === 'en-ml'
+        ? 'Write in Indian English with helpful Malayalam words in parentheses for key terms.'
+        : 'Write in clear Indian English (en-IN).';
 
-  try {
-    const { interaction } = await runGeminiInteraction(ai, {
-      system_instruction: `Create original, accurate multiple-choice practice questions for Class ${grade} students in India.`,
-      input: `Generate ${count} distinct ${difficulty} multiple-choice questions for ${subject} — ${chapter} — ${topic}. Each question needs 4 options (ids a, b, c, d), correctOptionId, explanation, and hint.`,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            questions: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  question: { type: 'string' },
-                  options: {
-                    type: 'array',
-                    items: {
-                      type: 'object',
-                      properties: { id: { type: 'string' }, text: { type: 'string' } },
-                      required: ['id', 'text'],
-                    },
-                  },
-                  correctOptionId: { type: 'string' },
-                  explanation: { type: 'string' },
-                  hint: { type: 'string' },
-                },
-                required: ['question', 'options', 'correctOptionId', 'explanation', 'hint'],
-              },
-            },
-          },
-          required: ['questions'],
-        },
-      },
-    });
+  const aiResult = await runFreeAiJson<{ questions?: GeneratedQuestionItem[] }>({
+    systemPrompt: [
+      `Create original, mathematically and scientifically accurate multiple-choice practice questions for Class ${grade} students in India.`,
+      langRule,
+      `Return ONLY valid JSON: { "questions": [{ "question": string, "options": [{ "id": "a"|"b"|"c"|"d", "text": string }], "correctOptionId": "a"|"b"|"c"|"d", "explanation": string, "hint": string }] }`,
+    ].join('\n'),
+    userPrompt: `Generate ${count} distinct ${difficulty} multiple-choice questions for ${subject} — ${chapter} — ${topic}.`,
+    temperature: 0.45,
+    maxTokens: 1100,
+    preferLongTimeout: language === 'ml-IN',
+  });
 
-    const data = extractJsonFromText<Record<string, unknown>>(interaction.output_text || '{"questions":[]}');
+  const validAiQuestions = Array.isArray(aiResult?.data?.questions)
+    ? aiResult!.data.questions.filter(
+        (q) =>
+          q &&
+          typeof q.question === 'string' &&
+          Array.isArray(q.options) &&
+          q.options.length === 4 &&
+          ['a', 'b', 'c', 'd'].includes(q.correctOptionId),
+      )
+    : [];
+
+  if (validAiQuestions.length > 0 && aiResult) {
     res.status(200).json({
-      ...data,
+      questions: validAiQuestions.slice(0, count),
       source_type: 'original_generated',
       verification_status: 'draft_ai_generated',
+      generator_mode: 'free_ai_live',
+      provider_label: aiResult.model_label,
     });
-  } catch (err: unknown) {
-    const info = classifyGeminiError(err);
-    res.status(info.status).json({ error: info.message, code: info.code });
+    return;
   }
+
+  // Zero-billing deterministic fallback so Quiz Builder ALWAYS works instantly
+  const fallback = generateQuestionsDeterministic({
+    subject,
+    chapter,
+    topic,
+    grade,
+    difficulty,
+    count,
+  });
+
+  res.status(200).json({
+    questions: fallback,
+    source_type: 'original_generated',
+    verification_status: 'verified_template',
+    generator_mode: 'deterministic_engine',
+    provider_label: 'EduNova Question Engine (Free Offline)',
+  });
 }

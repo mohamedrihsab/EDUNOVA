@@ -20,6 +20,7 @@ import {
   LogIn,
   LogOut,
   UserCheck,
+  Cpu,
 } from 'lucide-react';
 import { ASSETS, CHAPTERS } from './data/curriculum';
 import { LESSONS } from './data/lessons';
@@ -43,6 +44,7 @@ import { InteractiveStudioView } from './components/InteractiveStudioView';
 import { Lab3DView } from './components/Lab3DView';
 import { AssessmentView } from './components/AssessmentView';
 import { RevisionFlashcardsView } from './components/RevisionFlashcardsView';
+import { EnginesLabView } from './components/EnginesLabView';
 import { SignInModal } from './components/SignInModal';
 import { GlobalAudioDock } from './components/GlobalAudioDock';
 import {
@@ -645,6 +647,7 @@ export default function App() {
             { id: 'home', label: 'My Journey', icon: BookOpen },
             { id: 'classroom', label: 'AI Classroom', icon: GraduationCap },
             { id: 'playground', label: 'Play Studio', icon: Calculator },
+            { id: 'engines', label: 'Engines Lab', icon: Cpu },
             { id: 'lab3d', label: '3D Lab', icon: Box },
           ],
         },
@@ -665,6 +668,7 @@ export default function App() {
             { id: 'subjects', label: 'Subjects', icon: BookOpen },
             { id: 'classroom', label: 'AI Classroom', icon: GraduationCap },
             { id: 'playground', label: 'Interactive Studio', icon: Calculator },
+            { id: 'engines', label: 'Engines Lab', icon: Cpu },
             { id: 'lab3d', label: '3D Lab', icon: Box },
           ],
         },
@@ -1355,6 +1359,11 @@ export default function App() {
               solvedChallenges={state.solvedStudioChallenges || []}
               onSolveChallenge={handleSolveChallenge}
               onNavigateTo3D={(sceneId) => handleNavigate('lab3d', { sceneId })}
+            />
+          ) : activeView === 'engines' ? (
+            <EnginesLabView
+              studentGrade={activeStudent.grade}
+              preferredLanguage={state.settings.preferredLanguage}
             />
           ) : activeView === 'lab3d' ? (
             <Lab3DView

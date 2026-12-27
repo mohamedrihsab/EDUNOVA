@@ -284,9 +284,11 @@ export const Class1TeacherDrawer: React.FC<Class1TeacherDrawerProps> = ({
                       <span className="text-[10px] text-slate-500 dark:text-slate-400">
                         {item.data?.source_mode === 'textbook_offline'
                           ? 'Free Offline'
-                          : item.data?.source_mode === 'gemini_live'
-                            ? 'Live AI'
-                            : ''}
+                          : item.data?.source_mode === 'free_ai_live'
+                            ? 'Free AI'
+                            : item.data?.source_mode === 'gemini_live'
+                              ? 'Live AI'
+                              : ''}
                       </span>
                       <button
                         type="button"
