@@ -11,6 +11,9 @@ import {
   KG_STORY_HEROES,
   KG_STORY_PLACES,
 } from '../../data/kgCurriculum';
+import { KG_SJP_RHYMES } from '../../data/kgSjpRhymes';
+import { KG_SUNG_COLLECTION_RHYMES } from '../../data/kgSungRhymes';
+import { KG_VINTAGE_RHYMES } from '../../data/kgVintageRhymes';
 import { audioGuide } from '../../services/audioGuideService';
 import { soundEffects } from '../../services/soundEffectsService';
 import { PipMascot } from '../kids/PipMascot';
@@ -34,6 +37,7 @@ export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
   );
   const [findFeedback, setFindFeedback] = useState<string | null>(null);
   const [wordGroup, setWordGroup] = useState<string>('Animals');
+  const [rhymeCollection, setRhymeCollection] = useState<'sjp' | 'sung' | 'vintage' | 'classic'>('sjp');
   const [rhymeIdx, setRhymeIdx] = useState(0);
 
   // Animal quiz state
@@ -74,7 +78,15 @@ export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
     'Feelings',
   ];
   const visibleWords = KG_ENGLISH_WORDS.filter((w) => w.group === wordGroup);
-  const activeRhyme = KG_ENGLISH_RHYMES[rhymeIdx];
+  const rhymeList =
+    rhymeCollection === 'sjp'
+      ? KG_SJP_RHYMES
+      : rhymeCollection === 'sung'
+        ? KG_SUNG_COLLECTION_RHYMES
+        : rhymeCollection === 'vintage'
+          ? KG_VINTAGE_RHYMES
+          : KG_ENGLISH_RHYMES;
+  const activeRhyme = rhymeList[rhymeIdx] ?? rhymeList[0];
 
   const animalTarget = KG_ANIMAL_SOUNDS[animalTargetIdx % KG_ANIMAL_SOUNDS.length];
   const animalChoices = useMemo(() => {
@@ -125,7 +137,7 @@ export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
         {[
           { id: 'abc' as EngMode, label: 'A–Z Sounds', emoji: '🔤' },
           { id: 'words' as EngMode, label: 'First Words', emoji: '🐶' },
-          { id: 'rhymes' as EngMode, label: '24 Rhymes', emoji: '🎵' },
+          { id: 'rhymes' as EngMode, label: '110 Rhymes', emoji: '🎵' },
           { id: 'animals' as EngMode, label: 'Animals', emoji: '🦁' },
           { id: 'rhymeMatch' as EngMode, label: 'Rhyme Match', emoji: '🎩' },
           { id: 'actions' as EngMode, label: 'Action Play', emoji: '🦘' },
@@ -287,19 +299,78 @@ export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
         </div>
       )}
 
-      {/* MODE 3: REAL AUDIO RHYMES JUKEBOX (24 Copyright-Free Songs!) */}
+      {/* MODE 3: REAL AUDIO RHYMES JUKEBOX (23 USJ Edu + 26 Sung + 12 Vintage + 24 Classic!) */}
       {mode === 'rhymes' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between gap-2 px-1">
-            <span className="font-display text-sm font-bold text-slate-700 dark:text-slate-200">
-              Pick a Song ({rhymeIdx + 1} / {KG_ENGLISH_RHYMES.length})
-            </span>
-            <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-              Scroll for all 24 rhymes!
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div className="inline-flex flex-wrap rounded-2xl bg-slate-100 dark:bg-slate-800/80 p-1 gap-1 border border-[#E8E2D5] dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEffects.playFlip();
+                  setRhymeCollection('sjp');
+                  setRhymeIdx(0);
+                }}
+                className={`kid-press min-h-[42px] px-3.5 rounded-xl font-display font-bold text-xs sm:text-sm cursor-pointer ${
+                  rhymeCollection === 'sjp'
+                    ? 'bg-emerald-500 text-white shadow-[0_2px_0_#047857]'
+                    : 'text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                🎓 Clean Edu ({KG_SJP_RHYMES.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEffects.playFlip();
+                  setRhymeCollection('sung');
+                  setRhymeIdx(0);
+                }}
+                className={`kid-press min-h-[42px] px-3.5 rounded-xl font-display font-bold text-xs sm:text-sm cursor-pointer ${
+                  rhymeCollection === 'sung'
+                    ? 'bg-pink-500 text-white shadow-[0_2px_0_#BE185D]'
+                    : 'text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                🎤 Sung Songs ({KG_SUNG_COLLECTION_RHYMES.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEffects.playFlip();
+                  setRhymeCollection('vintage');
+                  setRhymeIdx(0);
+                }}
+                className={`kid-press min-h-[42px] px-3.5 rounded-xl font-display font-bold text-xs sm:text-sm cursor-pointer ${
+                  rhymeCollection === 'vintage'
+                    ? 'bg-violet-500 text-white shadow-[0_2px_0_#6D28D9]'
+                    : 'text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                📻 Vintage ({KG_VINTAGE_RHYMES.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEffects.playFlip();
+                  setRhymeCollection('classic');
+                  setRhymeIdx(0);
+                }}
+                className={`kid-press min-h-[42px] px-3.5 rounded-xl font-display font-bold text-xs sm:text-sm cursor-pointer ${
+                  rhymeCollection === 'classic'
+                    ? 'bg-amber-400 text-amber-950 shadow-[0_2px_0_#D97706]'
+                    : 'text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                🎶 Classic Tunes ({KG_ENGLISH_RHYMES.length})
+              </button>
+            </div>
+            <span className="font-display text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200">
+              Song {rhymeIdx + 1} / {rhymeList.length}
             </span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 max-h-[260px] overflow-y-auto pr-1 pb-1">
-            {KG_ENGLISH_RHYMES.map((r, i) => (
+            {rhymeList.map((r, i) => (
               <button
                 key={r.id}
                 type="button"

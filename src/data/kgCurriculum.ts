@@ -42,10 +42,11 @@ export interface KgRhymeCard {
   accentBg: string;
   audioSrc: string;
   audioKind: 'vocals' | 'tune';
+  collection?: 'sjp' | 'sung' | 'vintage' | 'classic';
   durationLabel: string;
   credit: string;
   license: string;
-  sourceUrl: string;
+  sourceUrl?: string;
 }
 
 export interface KgAnimalSoundCard {

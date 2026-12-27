@@ -432,14 +432,20 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
           )}
         </div>
 
-        <a
-          href={rhyme.sourceUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-[11px] font-medium text-slate-600/80 dark:text-slate-300/75 hover:underline"
-        >
-          {rhyme.license} · {rhyme.credit}
-        </a>
+        {rhyme.sourceUrl ? (
+          <a
+            href={rhyme.sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[11px] font-medium text-slate-600/80 dark:text-slate-300/75 hover:underline"
+          >
+            {rhyme.license} · {rhyme.credit}
+          </a>
+        ) : (
+          <span className="text-[11px] font-medium text-slate-600/80 dark:text-slate-300/75">
+            {rhyme.license} · {rhyme.credit}
+          </span>
+        )}
       </div>
     </div>
   );

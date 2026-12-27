@@ -222,7 +222,7 @@ export const KgWorldShell: React.FC<KgWorldShellProps> = ({
                     onClick={() => openTab('english', 'Let us sing nursery rhymes!', 'rhymes')}
                     className="kid-press min-h-[56px] px-6 rounded-2xl bg-amber-400 hover:bg-amber-300 text-amber-950 font-display font-bold text-base shadow-[0_4px_0_#D97706] inline-flex items-center gap-2 cursor-pointer"
                   >
-                    <Music className="h-5 w-5" /> 24 Rhymes!
+                    <Music className="h-5 w-5" /> 110 Rhymes!
                   </button>
                   <button
                     type="button"
@@ -241,11 +241,11 @@ export const KgWorldShell: React.FC<KgWorldShellProps> = ({
                 {
                   id: 'english' as KgTab,
                   title: 'English Garden',
-                  subtitle: 'A–Z · 72 Words · 24 Rhymes · Rhyme Match · Action Play · Story Maker',
+                  subtitle: 'A–Z · 72 Words · 110 Rhymes · Rhyme Match · Action Play · Story Maker',
                   img: KG_ASSETS.englishAbc,
                   border: 'border-emerald-300 dark:border-emerald-700 shadow-[0_6px_0_#6EE7B7] dark:shadow-[0_6px_0_#064E3B]',
                   badge: 'text-emerald-700 dark:text-emerald-300',
-                  speak: 'English Garden! Learn A B C, seventy-two words, twenty-four rhymes, and fun games!',
+                  speak: 'English Garden! Learn A B C, seventy-two words, one hundred and ten rhymes, and fun games!',
                 },
                 {
                   id: 'malayalam' as KgTab,

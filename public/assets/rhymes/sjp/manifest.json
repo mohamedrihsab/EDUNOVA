@@ -1,0 +1,215 @@
+{
+  "source": "https://lib.sjp.ac.lk/englishforfun/nursery-rhymes-and-songs-english/",
+  "credit": "Library, University of Sri Jayewardenepura (English for Fun)",
+  "license": "Educational / Non-Commercial Use Only",
+  "trackCount": 23,
+  "tracks": [
+    {
+      "track": 1,
+      "title": "The Alphabet Song",
+      "file": "/assets/rhymes/sjp/01_the_alphabet_song.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-1-abcd-Song.mp3",
+      "duration": 67.4,
+      "durationLabel": "1:07",
+      "bytes": 810063
+    },
+    {
+      "track": 2,
+      "title": "I'm a Little Teapot",
+      "file": "/assets/rhymes/sjp/02_im_a_little_teapot.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-2-i-am-a-little-teapot.mp3",
+      "duration": 80.9,
+      "durationLabel": "1:21",
+      "bytes": 971815
+    },
+    {
+      "track": 3,
+      "title": "Pat-a-Cake, Baker's Man",
+      "file": "/assets/rhymes/sjp/03_pat_a_cake.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-3-pat-a-cake.mp3",
+      "duration": 62.3,
+      "durationLabel": "1:02",
+      "bytes": 748002
+    },
+    {
+      "track": 4,
+      "title": "Are You Sleeping?",
+      "file": "/assets/rhymes/sjp/04_are_you_sleeping.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-4-are-you-sleeping.mp3",
+      "duration": 56.1,
+      "durationLabel": "0:56",
+      "bytes": 673704
+    },
+    {
+      "track": 5,
+      "title": "Row, Row, Row Your Boat",
+      "file": "/assets/rhymes/sjp/05_row_row_row_your_boat.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-5-row-row-row-your-boat.mp3",
+      "duration": 51.5,
+      "durationLabel": "0:52",
+      "bytes": 618853
+    },
+    {
+      "track": 6,
+      "title": "One, Two, Buckle My Shoe",
+      "file": "/assets/rhymes/sjp/06_one_two_buckle_my_shoe.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-6-one-two-buckle-my-shoe.mp3",
+      "duration": 39.1,
+      "durationLabel": "0:39",
+      "bytes": 469642
+    },
+    {
+      "track": 7,
+      "title": "Baa, Baa, Black Sheep",
+      "file": "/assets/rhymes/sjp/07_baa_baa_black_sheep.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-7-baa-baa-black-sheep.mp3",
+      "duration": 67.3,
+      "durationLabel": "1:07",
+      "bytes": 808186
+    },
+    {
+      "track": 8,
+      "title": "Twinkle, Twinkle, Little Star",
+      "file": "/assets/rhymes/sjp/08_twinkle_twinkle_little_star.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-8-twinkle-twinkle-little-star.mp3",
+      "duration": 128.1,
+      "durationLabel": "2:08",
+      "bytes": 1537951
+    },
+    {
+      "track": 9,
+      "title": "Head, Shoulders, Knees and Toes",
+      "file": "/assets/rhymes/sjp/09_head_shoulders_knees_and_toes.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-9-head-shoulders-knees-and-toes.mp3",
+      "duration": 54.6,
+      "durationLabel": "0:55",
+      "bytes": 656477
+    },
+    {
+      "track": 10,
+      "title": "Hey, Diddle, Diddle",
+      "file": "/assets/rhymes/sjp/10_hey_diddle_diddle.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-10-hey-diddle-diddle.mp3",
+      "duration": 54.3,
+      "durationLabel": "0:54",
+      "bytes": 652704
+    },
+    {
+      "track": 11,
+      "title": "Incy Wincy Spider",
+      "file": "/assets/rhymes/sjp/11_incy_wincy_spider.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-11-incy-wincy-spider.mp3",
+      "duration": 52.3,
+      "durationLabel": "0:52",
+      "bytes": 628252
+    },
+    {
+      "track": 12,
+      "title": "Rock-a-Bye Baby",
+      "file": "/assets/rhymes/sjp/12_rock_a_bye_baby.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-12-rock-a-bye-baby.mp3",
+      "duration": 78.3,
+      "durationLabel": "1:18",
+      "bytes": 940779
+    },
+    {
+      "track": 13,
+      "title": "Bingo",
+      "file": "/assets/rhymes/sjp/13_bingo.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-13-bingo.mp3",
+      "duration": 103.3,
+      "durationLabel": "1:43",
+      "bytes": 1240132
+    },
+    {
+      "track": 14,
+      "title": "Hickory Dickory Dock",
+      "file": "/assets/rhymes/sjp/14_hickory_dickory_dock.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-14-hickory-dickory-dock.mp3",
+      "duration": 120.1,
+      "durationLabel": "2:00",
+      "bytes": 1441708
+    },
+    {
+      "track": 15,
+      "title": "Mary Had a Little Lamb",
+      "file": "/assets/rhymes/sjp/15_mary_had_a_little_lamb.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-15-mary-had-a-little-lamb.mp3",
+      "duration": 106.0,
+      "durationLabel": "1:46",
+      "bytes": 1272436
+    },
+    {
+      "track": 16,
+      "title": "My Father Has a Garden",
+      "file": "/assets/rhymes/sjp/16_my_father_has_a_garden.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-16-my-father-has-a-garden.mp3",
+      "duration": 82.0,
+      "durationLabel": "1:22",
+      "bytes": 984358
+    },
+    {
+      "track": 17,
+      "title": "If You're Happy and You Know It",
+      "file": "/assets/rhymes/sjp/17_if_youre_happy.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-17-if-youre-happy-and-you-know-it.mp3",
+      "duration": 126.9,
+      "durationLabel": "2:07",
+      "bytes": 1523221
+    },
+    {
+      "track": 18,
+      "title": "The Wheels on the Bus",
+      "file": "/assets/rhymes/sjp/18_wheels_on_the_bus.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-18-wheels-on-the-bus.mp3",
+      "duration": 155.2,
+      "durationLabel": "2:35",
+      "bytes": 1863639
+    },
+    {
+      "track": 19,
+      "title": "Old MacDonald Had a Farm",
+      "file": "/assets/rhymes/sjp/19_old_macdonald_had_a_farm.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-19-old-macdonald-had-a-farm.mp3",
+      "duration": 167.3,
+      "durationLabel": "2:47",
+      "bytes": 2008778
+    },
+    {
+      "track": 20,
+      "title": "The Ants Go Marching One by One",
+      "file": "/assets/rhymes/sjp/20_ants_go_marching.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-20-the-ants-go-marching-one-by-one.mp3",
+      "duration": 271.3,
+      "durationLabel": "4:31",
+      "bytes": 3256080
+    },
+    {
+      "track": 21,
+      "title": "Hush, Little Baby",
+      "file": "/assets/rhymes/sjp/21_hush_little_baby.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-21-hush-little-baby.mp3",
+      "duration": 165.1,
+      "durationLabel": "2:45",
+      "bytes": 1981813
+    },
+    {
+      "track": 22,
+      "title": "I Can Sing a Rainbow",
+      "file": "/assets/rhymes/sjp/22_i_can_sing_a_rainbow.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-22-i-can-sing-a-rainbow.mp3",
+      "duration": 85.4,
+      "durationLabel": "1:25",
+      "bytes": 1025734
+    },
+    {
+      "track": 23,
+      "title": "Home on the Range",
+      "file": "/assets/rhymes/sjp/23_home_on_the_range.mp3",
+      "sourceUrl": "https://lib.sjp.ac.lk/englishforfun/wp-content/uploads/nurseryrhymes-set1/nrt-23-home-on-the-range.mp3",
+      "duration": 148.2,
+      "durationLabel": "2:28",
+      "bytes": 1779311
+    }
+  ]
+}
