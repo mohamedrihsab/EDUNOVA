@@ -117,7 +117,7 @@ export default async function handler(req: ApiRequestLike, res: ApiResponseLike)
     ? `Current board lesson text: ${context.currentSlideText}\n\n`
     : '';
 
-  // 100% billing-free live AI Teacher cascade (Groq → OpenRouter :free → Cloudflare → Ollama → Pollinations keyless)
+  // 100% billing-free live AI Teacher cascade (Groq → OpenRouter :free → Cloudflare → Pollinations keyless)
   const freeReply = await runFreeAiTeacher({
     question,
     systemInstruction,

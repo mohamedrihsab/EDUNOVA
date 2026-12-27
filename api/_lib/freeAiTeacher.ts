@@ -8,8 +8,7 @@ import { extractJsonFromText } from './geminiClient.ts';
  *   1. Groq Cloud Free Tier (optional GROQ_API_KEY — no credit card required)
  *   2. OpenRouter `:free` Tier (optional OPENROUTER_API_KEY — no credit card required)
  *   3. Cloudflare Workers AI Free Tier (optional CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID)
- *   4. Self-hosted Ollama (optional OLLAMA_BASE_URL — 100% offline local LLM)
- *   5. Pollinations OpenAI-compatible Free Endpoint (WORKS OUT-OF-THE-BOX, ZERO API KEY)
+ *   4. Pollinations OpenAI-compatible Free Endpoint (WORKS OUT-OF-THE-BOX, ZERO API KEY)
  *
  * Tuned specifically for warm, encouraging Indian English (en-IN),
  * natural Malayalam (ml-IN), and bilingual English+Malayalam (en-ml) teaching.
@@ -36,7 +35,7 @@ export interface FreeTeacherResult {
   board_note?: string;
   suggested_next_action: string;
   follow_up_question?: string;
-  provider_id: 'groq' | 'openrouter' | 'cloudflare' | 'ollama' | 'pollinations';
+  provider_id: 'groq' | 'openrouter' | 'cloudflare' | 'pollinations';
   model: string;
   model_label: string;
 }
@@ -96,17 +95,6 @@ function getConfiguredFreeProviders(): ProviderConfig[] {
       model: cfModel,
       apiKey: cfToken,
       timeoutMs: 12000,
-    });
-  }
-
-  const ollamaBase = process.env.OLLAMA_BASE_URL?.trim();
-  if (ollamaBase) {
-    providers.push({
-      id: 'ollama',
-      label: 'Ollama Local AI Teacher',
-      endpoint: `${ollamaBase.replace(/\/+$/, '')}/chat/completions`,
-      model: process.env.OLLAMA_MODEL?.trim() || 'gemma3:4b',
-      timeoutMs: 15000,
     });
   }
 
