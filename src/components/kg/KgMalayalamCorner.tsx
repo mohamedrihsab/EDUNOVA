@@ -40,7 +40,20 @@ export const KgMalayalamCorner: React.FC<KgMalayalamCornerProps> = ({ onEarnStar
   const [songIdx, setSongIdx] = useState(0);
   const [activeSongLine, setActiveSongLine] = useState<number | null>(null);
 
-  const groups = ['Family', 'Animals', 'Fruits & Nature', 'Colors', 'Body Parts', 'Numbers'];
+  const groups = [
+    'Family',
+    'Animals',
+    'Fruits & Nature',
+    'Colors',
+    'Body Parts',
+    'Numbers',
+    'Birds & Bugs',
+    'Food & Drinks',
+    'Home & Toys',
+    'Vehicles',
+    'Sky & Nature',
+    'Actions',
+  ];
   const visibleWords = KG_MALAYALAM_WORDS.filter((w) => w.group === group);
   const targetWord = KG_MALAYALAM_WORDS[targetIdx % KG_MALAYALAM_WORDS.length];
   const matchTarget = KG_MALAYALAM_WORDS[matchIdx % KG_MALAYALAM_WORDS.length];
@@ -190,7 +203,7 @@ export const KgMalayalamCorner: React.FC<KgMalayalamCornerProps> = ({ onEarnStar
             ))}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-4">
             {visibleWords.map((w) => (
               <button
                 key={w.id}
@@ -333,7 +346,7 @@ export const KgMalayalamCorner: React.FC<KgMalayalamCornerProps> = ({ onEarnStar
         const activeSong = KG_ML_SONGS[songIdx % KG_ML_SONGS.length];
         return (
           <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {KG_ML_SONGS.map((s, idx) => (
                 <button
                   key={s.id}

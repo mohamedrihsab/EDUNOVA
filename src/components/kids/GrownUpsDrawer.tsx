@@ -230,7 +230,7 @@ export const GrownUpsDrawer: React.FC<GrownUpsDrawerProps> = ({
 
               <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-3 py-2 text-[11px] text-emerald-900 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  <strong>Built-in HD Voices Active:</strong> 160+ natural Indian English &amp; Malayalam clips play directly inside the app (no TTS needed for core words, letters, numbers &amp; praise).
+                  <strong>Built-in HD Voices Active:</strong> 260+ natural Indian English &amp; Malayalam clips play directly inside the app (no TTS needed for core words, letters, numbers &amp; praise).
                 </span>
                 <div className="flex gap-1.5">
                   <button

@@ -59,7 +59,20 @@ export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
     return [...shuffled, findTarget].sort((a, b) => a.letter.localeCompare(b.letter));
   }, [findTarget]);
 
-  const wordGroups = ['Animals', 'Fruits', 'Magic Words', 'Body Parts', 'Vehicles', 'Weather'];
+  const wordGroups = [
+    'Animals',
+    'Fruits',
+    'Magic Words',
+    'Body Parts',
+    'Vehicles',
+    'Weather',
+    'Colors',
+    'Food & Drinks',
+    'Home & Toys',
+    'Nature',
+    'Birds & Bugs',
+    'Feelings',
+  ];
   const visibleWords = KG_ENGLISH_WORDS.filter((w) => w.group === wordGroup);
   const activeRhyme = KG_ENGLISH_RHYMES[rhymeIdx];
 
@@ -112,7 +125,7 @@ export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
         {[
           { id: 'abc' as EngMode, label: 'A–Z Sounds', emoji: '🔤' },
           { id: 'words' as EngMode, label: 'First Words', emoji: '🐶' },
-          { id: 'rhymes' as EngMode, label: '12 Rhymes', emoji: '🎵' },
+          { id: 'rhymes' as EngMode, label: '24 Rhymes', emoji: '🎵' },
           { id: 'animals' as EngMode, label: 'Animals', emoji: '🦁' },
           { id: 'rhymeMatch' as EngMode, label: 'Rhyme Match', emoji: '🎩' },
           { id: 'actions' as EngMode, label: 'Action Play', emoji: '🦘' },
@@ -249,7 +262,7 @@ export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
             ))}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4">
             {visibleWords.map((w) => (
               <button
                 key={w.id}
@@ -274,10 +287,18 @@ export const KgEnglishCorner: React.FC<KgEnglishCornerProps> = ({
         </div>
       )}
 
-      {/* MODE 3: REAL AUDIO RHYMES JUKEBOX (12 Copyright-Free Songs!) */}
+      {/* MODE 3: REAL AUDIO RHYMES JUKEBOX (24 Copyright-Free Songs!) */}
       {mode === 'rhymes' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <span className="font-display text-sm font-bold text-slate-700 dark:text-slate-200">
+              Pick a Song ({rhymeIdx + 1} / {KG_ENGLISH_RHYMES.length})
+            </span>
+            <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+              Scroll for all 24 rhymes!
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 max-h-[260px] overflow-y-auto pr-1 pb-1">
             {KG_ENGLISH_RHYMES.map((r, i) => (
               <button
                 key={r.id}

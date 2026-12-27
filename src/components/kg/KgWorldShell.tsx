@@ -222,7 +222,7 @@ export const KgWorldShell: React.FC<KgWorldShellProps> = ({
                     onClick={() => openTab('english', 'Let us sing nursery rhymes!', 'rhymes')}
                     className="kid-press min-h-[56px] px-6 rounded-2xl bg-amber-400 hover:bg-amber-300 text-amber-950 font-display font-bold text-base shadow-[0_4px_0_#D97706] inline-flex items-center gap-2 cursor-pointer"
                   >
-                    <Music className="h-5 w-5" /> 12 Rhymes!
+                    <Music className="h-5 w-5" /> 24 Rhymes!
                   </button>
                   <button
                     type="button"
@@ -241,20 +241,20 @@ export const KgWorldShell: React.FC<KgWorldShellProps> = ({
                 {
                   id: 'english' as KgTab,
                   title: 'English Garden',
-                  subtitle: 'A–Z · 12 Rhymes · Animals · Rhyme Match · Action Play · Story Maker',
+                  subtitle: 'A–Z · 72 Words · 24 Rhymes · Rhyme Match · Action Play · Story Maker',
                   img: KG_ASSETS.englishAbc,
                   border: 'border-emerald-300 dark:border-emerald-700 shadow-[0_6px_0_#6EE7B7] dark:shadow-[0_6px_0_#064E3B]',
                   badge: 'text-emerald-700 dark:text-emerald-300',
-                  speak: 'English Garden! Learn A B C, twelve rhymes, rhyme match, action play, and stories!',
+                  speak: 'English Garden! Learn A B C, seventy-two words, twenty-four rhymes, and fun games!',
                 },
                 {
                   id: 'malayalam' as KgTab,
                   title: 'മലയാളം കളിക്കളം',
-                  subtitle: 'അ ആ ഇ · Words · Match Game · കുട്ടിപ്പാട്ട് · Trace അ–ഉ · Greetings',
+                  subtitle: 'അ ആ ഇ · 76 Words · 8 കുട്ടിപ്പാട്ട് · Match · Trace അ–ഉ · Greetings',
                   img: KG_ASSETS.malayalamKerala,
                   border: 'border-teal-300 dark:border-teal-700 shadow-[0_6px_0_#5EEAD4] dark:shadow-[0_6px_0_#115E59]',
                   badge: 'text-teal-700 dark:text-teal-300',
-                  speak: 'Malayalam! Learn Kerala letters, mini songs, letter tracing, and sweet greetings!',
+                  speak: 'Malayalam! Learn Kerala letters, seventy-six words, eight mini songs, and tracing!',
                 },
                 {
                   id: 'maths' as KgTab,
