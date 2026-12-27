@@ -68,15 +68,12 @@ app.get('/api/v1/health/ready', async (req: Request, res: Response) => {
     rust_backend_connected: false,
     rust_source_included: true,
     database_mode: appwriteConfigured ? 'appwrite_auto_cloud' : 'appwrite_sdk_local_sync',
-    ai_provider: !aiConfigured
-      ? 'textbook_teacher_free'
-      : tutorStatus.livePaused
-        ? 'textbook_teacher_free'
-        : 'gemini_live',
-    tutor_fallback_active: !aiConfigured || tutorStatus.livePaused,
-    tutor_status_note: tutorStatus.pauseReason,
+    ai_provider: 'free_ai_teacher',
+    tutor_fallback_active: false,
+    tutor_status_note: null,
+    free_ai_providers: tutorStatus.freeProviders,
     gemini_model: getActiveGeminiModel(),
-    tts_mode: 'browser_speech_synthesis_fallback',
+    tts_mode: 'msedge_neural_free_with_browser_fallback',
     ...(session ? { curriculum_stats: getCurriculumStats() } : {}),
   });
 });
@@ -227,6 +224,19 @@ app.post('/api/v1/ai/tutor', async (req: Request, res: Response) => {
       body: req.body,
       headers: req.headers,
       ip: req.ip,
+    },
+    res,
+  );
+});
+
+// 100% Free Neural TTS endpoint (Indian English: en-IN-NeerjaNeural, Malayalam: ml-IN-SobhanaNeural)
+app.all('/api/v1/ai/tts', async (req: Request, res: Response) => {
+  const { default: handler } = await import('./api/v1/ai/tts.ts');
+  await handler(
+    {
+      method: req.method,
+      body: req.body,
+      query: req.query as Record<string, string | string[] | undefined>,
     },
     res,
   );

@@ -557,8 +557,10 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
   const activeTeacherModeLabel = latestTeacherData
     ? latestTeacherData.source_mode === 'textbook_offline'
       ? 'Textbook Teacher · Free Offline'
-      : 'Gemini Flash · Live'
-    : 'Gemini Flash · Free Textbook';
+      : latestTeacherData.source_mode === 'free_ai_live'
+        ? latestTeacherData.model_label || 'Free AI Teacher · Live'
+        : 'AI Teacher · Live'
+    : 'Free AI Teacher · EN / മലയാളം';
 
   const toggleMic = () => {
     const SpeechRec = (window as unknown as { SpeechRecognition?: new () => { lang: string; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void; onerror: () => void; start: () => void } }).SpeechRecognition ||
@@ -1364,9 +1366,11 @@ export const ClassroomView: React.FC<ClassroomViewProps> = ({
                                 <span className="text-[10px] text-slate-500 dark:text-slate-400">
                                   {item.data?.source_mode === 'textbook_offline'
                                     ? 'Free Offline'
-                                    : item.data?.source_mode === 'gemini_live'
-                                      ? 'Live AI'
-                                      : ''}
+                                    : item.data?.source_mode === 'free_ai_live'
+                                      ? 'Free AI'
+                                      : item.data?.source_mode === 'gemini_live'
+                                        ? 'Live AI'
+                                        : ''}
                                 </span>
                                 {voiceEnabled && (
                                   <button

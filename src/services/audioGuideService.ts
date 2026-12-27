@@ -941,6 +941,113 @@ class AudioGuideEngine {
       speechStarted: false,
     });
 
+    const spokenSentence = sanitizeForAudio(sentence);
+    if (!spokenSentence) {
+      this.advanceAfterSentence(index, token);
+      return;
+    }
+
+    const effectiveLang = inferSpeechLang(spokenSentence, this.state.lang);
+
+    // Prefer 100% free neural TTS (Indian English: Neerja, Malayalam: Sobhana) with seamless fallback to browser voice
+    if (typeof window !== 'undefined' && typeof Audio !== 'undefined' && typeof fetch === 'function') {
+      void this.playViaFreeNeuralTts(spokenSentence, effectiveLang, index, token).then((played) => {
+        if (played || token !== this.runToken || this.state.paused) return;
+        this.playViaBrowserSpeech(sentence, spokenSentence, effectiveLang, index, token);
+      });
+      return;
+    }
+
+    this.playViaBrowserSpeech(sentence, spokenSentence, effectiveLang, index, token);
+  }
+
+  private async playViaFreeNeuralTts(
+    spokenSentence: string,
+    effectiveLang: AudioLangCode,
+    index: number,
+    token: number,
+  ): Promise<boolean> {
+    if (this.state.muted || token !== this.runToken) return true;
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 6000);
+      const res = await fetch('/api/v1/ai/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: spokenSentence.slice(0, 1000),
+          lang: effectiveLang,
+          gender: 'female',
+        }),
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      if (!res.ok || token !== this.runToken || this.state.muted) return false;
+
+      const blob = await res.blob();
+      if (blob.size < 256 || token !== this.runToken || this.state.muted) return false;
+
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audio.preload = 'auto';
+      audio.playbackRate = Math.max(0.75, Math.min(1.25, this.state.rate));
+      if ('preservesPitch' in audio) {
+        (audio as HTMLAudioElement & { preservesPitch: boolean }).preservesPitch = true;
+      }
+      this.clipAudio = audio;
+
+      const cleanupUrl = () => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // ignore
+        }
+      };
+
+      audio.onended = () => {
+        cleanupUrl();
+        if (token !== this.runToken) return;
+        this.clipAudio = null;
+        this.advanceAfterSentence(index, token);
+      };
+
+      audio.onerror = () => {
+        cleanupUrl();
+        if (token !== this.runToken) return;
+        this.clipAudio = null;
+        this.playViaBrowserSpeech(spokenSentence, spokenSentence, effectiveLang, index, token);
+      };
+
+      this.emit({
+        speechStarted: true,
+        audioError: null,
+        hasNativeVoice: true,
+        fallbackMode: 'native',
+        voiceName:
+          effectiveLang === 'ml-IN'
+            ? 'Malayalam Neural (Sobhana · Free)'
+            : effectiveLang === 'hi-IN'
+              ? 'Hindi Neural (Swara · Free)'
+              : effectiveLang === 'ar-SA'
+                ? 'Arabic Neural (Zariyah · Free)'
+                : 'Indian English Neural (Neerja · Free)',
+      });
+
+      await audio.play();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private playViaBrowserSpeech(
+    sentence: string,
+    spokenSentence: string,
+    effectiveLang: AudioLangCode,
+    index: number,
+    token: number,
+  ) {
+    if (token !== this.runToken) return;
     const api = this.getSpeechApi();
     if (!api || typeof SpeechSynthesisUtterance === 'undefined') {
       this.emit({
@@ -951,15 +1058,8 @@ class AudioGuideEngine {
       return;
     }
 
-    const spokenSentence = sanitizeForAudio(sentence);
-    if (!spokenSentence) {
-      this.advanceAfterSentence(index, token);
-      return;
-    }
-
     try {
       const voices = api.getVoices() || [];
-      const effectiveLang = inferSpeechLang(spokenSentence, this.state.lang);
       const resolved = this.resolveVoiceForLang(voices, effectiveLang);
       const picked = resolved.voice;
       const utt = new SpeechSynthesisUtterance(spokenSentence);

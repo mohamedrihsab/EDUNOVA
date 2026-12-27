@@ -768,12 +768,14 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
               </div>
               <div>
                 <div className="text-slate-500">AI Teacher Engine</div>
-                <div className={`font-semibold mt-0.5 ${health?.ai_provider === 'gemini_live' ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                <div className={`font-semibold mt-0.5 ${health?.ai_provider === 'free_ai_teacher' || health?.ai_provider === 'gemini_live' ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
                   {!health
                     ? 'Checking server connection...'
-                    : health.ai_provider === 'gemini_live'
-                      ? `Gemini Flash (${health.gemini_model}) + Free Textbook fallback`
-                      : 'Textbook Teacher (Free · Offline) active'}
+                    : health.ai_provider === 'free_ai_teacher'
+                      ? 'Free AI Teacher (EN-IN / മലയാളം) + Free Neural Voice'
+                      : health.ai_provider === 'gemini_live'
+                        ? `Gemini Flash (${health.gemini_model}) + Free Textbook fallback`
+                        : 'Textbook Teacher (Free · Offline) active'}
                 </div>
               </div>
               <div>

@@ -423,7 +423,7 @@ export interface TutorApiResponse {
   grounding_status: string;
   source_references: string[];
   model?: string;
-  source_mode?: 'gemini_live' | 'textbook_offline';
+  source_mode?: 'free_ai_live' | 'gemini_live' | 'textbook_offline';
   model_label?: string;
   fallback_reason?: string;
   live_available?: boolean;
@@ -458,7 +458,7 @@ export interface HealthReadyStatus {
   rust_backend_connected: boolean;
   rust_source_included: boolean;
   database_mode: string;
-  ai_provider: 'gemini_live' | 'unconfigured';
+  ai_provider: 'free_ai_teacher' | 'gemini_live' | 'unconfigured';
   gemini_model: string;
   tts_mode: string;
   curriculum_stats?: CurriculumStats;
