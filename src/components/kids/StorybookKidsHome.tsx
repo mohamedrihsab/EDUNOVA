@@ -10,6 +10,7 @@ import {
 import {
   getSubjectWorldImage,
   getSubjectWorldStyle,
+  KG_ASSETS,
   STORYBOOK_ASSETS,
 } from '../../data/storybookAssets';
 import type { PrimaryStoryChapter } from '../../data/class4Starter';
@@ -30,6 +31,7 @@ interface StorybookKidsHomeProps {
   totalStars: number;
   onOpenChapter: (chapter: PrimaryStoryChapter) => void;
   onOpenPlayTab: () => void;
+  onOpenRhymesTab?: () => void;
   onOpenTeacherTab: () => void;
 }
 
@@ -48,6 +50,7 @@ export const StorybookKidsHome: React.FC<StorybookKidsHomeProps> = ({
   totalStars,
   onOpenChapter,
   onOpenPlayTab,
+  onOpenRhymesTab,
   onOpenTeacherTab,
 }) => {
   const [activeWorldId, setActiveWorldId] = useState<string | null>(null);
@@ -348,8 +351,8 @@ export const StorybookKidsHome: React.FC<StorybookKidsHomeProps> = ({
         </div>
       </section>
 
-      {/* Two Friendly Quick Shortcuts */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {/* Friendly Quick Shortcuts */}
+      <section className={`grid grid-cols-1 gap-4 ${onOpenRhymesTab ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
         <button
           type="button"
           onClick={() => {
@@ -372,6 +375,31 @@ export const StorybookKidsHome: React.FC<StorybookKidsHomeProps> = ({
             </p>
           </div>
         </button>
+
+        {onOpenRhymesTab && (
+          <button
+            type="button"
+            onClick={() => {
+              soundEffects.playTap();
+              onOpenRhymesTab();
+            }}
+            className="kid-press rounded-3xl p-5 bg-pink-50 dark:bg-pink-950/35 border-2 border-pink-300 dark:border-pink-800 shadow-[0_4px_0_#F9A8D4] dark:shadow-[0_4px_0_#831843] flex items-center gap-4 text-left cursor-pointer"
+          >
+            <img
+              src={KG_ASSETS.funCorner}
+              alt="Sing nursery rhymes"
+              className="h-16 w-16 rounded-2xl object-cover shrink-0 border-2 border-white dark:border-slate-700"
+            />
+            <div className="min-w-0">
+              <h3 className="font-display text-xl font-bold text-pink-950 dark:text-pink-100">
+                Sing Rhymes
+              </h3>
+              <p className="text-sm text-pink-800/90 dark:text-pink-200/90">
+                110 songs with karaoke words!
+              </p>
+            </div>
+          </button>
+        )}
 
         <button
           type="button"

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { CanonicalChapter } from '../../data/class1Canonical';
 import type { ChapterVisualBlueprint } from '../../data/class1Visuals';
-import { STORYBOOK_ASSETS } from '../../data/storybookAssets';
+import { KG_ASSETS, STORYBOOK_ASSETS } from '../../data/storybookAssets';
 import { soundEffects } from '../../services/soundEffectsService';
 import { Class1ActivityDeck } from '../class1/Class1ActivityDeck';
 import { GuidedDrawingCanvas } from '../class1/GuidedDrawingCanvas';
@@ -23,6 +23,7 @@ interface StorybookPlayHubProps {
   blueprint: ChapterVisualBlueprint;
   onActivityCompleted: (gameId: string) => void;
   onSaveArt: (dataUrl: string) => void;
+  onOpenRhymes?: () => void;
 }
 
 type PlayMode = 'menu' | 'games' | 'draw';
@@ -38,6 +39,7 @@ export const StorybookPlayHub: React.FC<StorybookPlayHubProps> = ({
   blueprint,
   onActivityCompleted,
   onSaveArt,
+  onOpenRhymes,
 }) => {
   const [mode, setMode] = useState<PlayMode>('menu');
 
@@ -110,8 +112,8 @@ export const StorybookPlayHub: React.FC<StorybookPlayHubProps> = ({
         />
       </section>
 
-      {/* Two Giant Picture Choice Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {/* Big Picture Choice Cards */}
+      <div className={`grid grid-cols-1 gap-6 ${onOpenRhymes ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
         <button
           type="button"
           onClick={() => openMode('games')}
@@ -166,6 +168,37 @@ export const StorybookPlayHub: React.FC<StorybookPlayHubProps> = ({
             </div>
           </div>
         </button>
+
+        {onOpenRhymes && (
+          <button
+            type="button"
+            onClick={() => {
+              soundEffects.playFlip();
+              onOpenRhymes();
+            }}
+            className="kid-press group overflow-hidden text-left rounded-3xl border-2 border-violet-300 dark:border-violet-700 bg-white dark:bg-[#1A233A] shadow-[0_6px_0_#C4B5FD] dark:shadow-[0_6px_0_#4C1D95] cursor-pointer flex flex-col"
+          >
+            <div className="h-52 w-full overflow-hidden bg-violet-100">
+              <img
+                src={KG_ASSETS.funCorner}
+                alt="Sing rhymes"
+                className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+              />
+            </div>
+            <div className="p-6 space-y-3">
+              <div className="inline-flex items-center gap-2 font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+                <Music className="h-7 w-7 text-violet-500" />
+                Sing Rhymes
+              </div>
+              <p className="text-base text-slate-600 dark:text-slate-300">
+                Sing along to 110 joyful rhymes with word-by-word karaoke lyrics!
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1 text-xs font-bold text-violet-800 dark:text-violet-200">
+                <span className="inline-flex items-center gap-1"><Music className="h-3.5 w-3.5" /> 110 Songs &amp; Favorites</span>
+              </div>
+            </div>
+          </button>
+        )}
       </div>
     </div>
   );

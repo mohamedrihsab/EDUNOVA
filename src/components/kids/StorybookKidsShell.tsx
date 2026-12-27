@@ -4,6 +4,7 @@ import {
   BookOpen,
   Gamepad2,
   Lock,
+  Music,
   Sparkles,
   Star,
 } from 'lucide-react';
@@ -26,8 +27,10 @@ import { audioGuide } from '../../services/audioGuideService';
 import { soundEffects } from '../../services/soundEffectsService';
 import { Class1ChapterPlayer } from '../class1/Class1ChapterPlayer';
 import { Class1StickerAndAwardsDrawer } from '../class1/Class1StickerAndAwardsDrawer';
+import { RhymeJukebox } from '../kg/RhymeJukebox';
 import { VoicePickerGuide } from '../VoicePickerGuide';
 import { GrownUpsDrawer } from './GrownUpsDrawer';
+import { PipMascot } from './PipMascot';
 import { PrimaryStoryPlayer } from './PrimaryStoryPlayer';
 import { StorybookKidsHome, type StorybookSubjectWorld } from './StorybookKidsHome';
 import { StorybookMyStars } from './StorybookMyStars';
@@ -37,7 +40,7 @@ import type { ChapterProgressRecord } from '../../../api/_lib/class1ProgressStor
 import type { LabSceneType, StudentProfile, UserRole } from '../../types/edunova';
 import { STORYBOOK_ASSETS } from '../../data/storybookAssets';
 
-type KidTab = 'learn' | 'play' | 'teacher' | 'stars';
+type KidTab = 'learn' | 'play' | 'rhymes' | 'teacher' | 'stars';
 type GrownUpTool = null | 'notes' | 'lab3d' | 'progress' | 'settings';
 
 interface StorybookKidsShellProps {
@@ -61,6 +64,7 @@ interface StorybookKidsShellProps {
 const KID_TABS: { id: KidTab; label: string; icon: typeof BookOpen }[] = [
   { id: 'learn', label: 'Learn', icon: BookOpen },
   { id: 'play', label: 'Play', icon: Gamepad2 },
+  { id: 'rhymes', label: 'Rhymes', icon: Music },
   { id: 'teacher', label: 'Teacher', icon: Sparkles },
   { id: 'stars', label: 'My Stars', icon: Star },
 ];
@@ -98,6 +102,11 @@ export const StorybookKidsShell: React.FC<StorybookKidsShellProps> = ({
   const [rewardsTick, setRewardsTick] = useState(0);
 
   const isGrade1 = student.grade === 1;
+  const showRhymes = student.grade === 1 || student.grade === 2;
+  const visibleTabs = useMemo(
+    () => (showRhymes ? KID_TABS : KID_TABS.filter((item) => item.id !== 'rhymes')),
+    [showRhymes],
+  );
 
   // Reset open chapter when switching children
   useEffect(() => {
@@ -318,7 +327,7 @@ export const StorybookKidsShell: React.FC<StorybookKidsShellProps> = ({
           aria-label="Kids learning tabs"
           className="hidden md:flex items-center gap-1.5 lg:gap-2"
         >
-          {KID_TABS.map((item) => {
+          {visibleTabs.map((item) => {
             const Icon = item.icon;
             const active = !activeTool && tab === item.id;
             return (
@@ -426,6 +435,7 @@ export const StorybookKidsShell: React.FC<StorybookKidsShellProps> = ({
             totalStars={totalStars}
             onOpenChapter={handleOpenChapter}
             onOpenPlayTab={() => handleSelectTab('play')}
+            onOpenRhymesTab={showRhymes ? () => handleSelectTab('rhymes') : undefined}
             onOpenTeacherTab={() => handleSelectTab('teacher')}
           />
         ) : tab === 'play' ? (
@@ -433,6 +443,7 @@ export const StorybookKidsShell: React.FC<StorybookKidsShellProps> = ({
             studentName={student.preferredName}
             chapter={playSampleChapter}
             blueprint={playBlueprint}
+            onOpenRhymes={showRhymes ? () => handleSelectTab('rhymes') : undefined}
             onActivityCompleted={(gameId) => {
               recordGamePlayed(student.id, gameId, completedStoriesCount);
               setRewardsTick((t) => t + 1);
@@ -442,6 +453,26 @@ export const StorybookKidsShell: React.FC<StorybookKidsShellProps> = ({
               setRewardsTick((t) => t + 1);
             }}
           />
+        ) : tab === 'rhymes' && showRhymes ? (
+          <div className="space-y-5 animate-fade-up">
+            <section className="kid-card p-5 sm:p-6 bg-gradient-to-br from-pink-50 via-[#FFFDF7] to-amber-50 dark:from-pink-950/35 dark:via-[#1A233A] dark:to-amber-950/25 border-pink-200 dark:border-pink-800 flex flex-wrap items-center justify-between gap-4">
+              <PipMascot
+                size="md"
+                message={`Sing along, ${student.preferredName}! Pick any rhyme and watch the words light up!`}
+              />
+              <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-pink-100 dark:bg-pink-950/70 border-2 border-pink-300 dark:border-pink-700 font-display font-bold text-sm text-pink-900 dark:text-pink-200 tabular-nums">
+                <Music className="h-4 w-4 shrink-0" />
+                110 Synced Rhymes
+              </span>
+            </section>
+            <RhymeJukebox
+              onEarnStar={() => {
+                soundEffects.playCorrect();
+                recordGamePlayed(student.id, 'rhyme-song', completedStoriesCount);
+                setRewardsTick((t) => t + 1);
+              }}
+            />
+          </div>
         ) : tab === 'teacher' ? (
           <StorybookTeacherView
             studentName={student.preferredName}
@@ -466,9 +497,11 @@ export const StorybookKidsShell: React.FC<StorybookKidsShellProps> = ({
       {/* Mobile Fixed Bottom Nav — EXACTLY 4 BIG KID TABS */}
       <nav
         aria-label="Mobile kids navigation"
-        className="no-print md:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FFFDF7]/96 dark:bg-[#10172A]/96 backdrop-blur-md border-t-2 border-[#E8E2D5] dark:border-slate-800 grid grid-cols-4 gap-1 px-2 pt-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom))]"
+        className={`no-print md:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FFFDF7]/96 dark:bg-[#10172A]/96 backdrop-blur-md border-t-2 border-[#E8E2D5] dark:border-slate-800 grid gap-1 px-2 pt-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom))] ${
+          showRhymes ? 'grid-cols-5' : 'grid-cols-4'
+        }`}
       >
-        {KID_TABS.map((item) => {
+        {visibleTabs.map((item) => {
           const Icon = item.icon;
           const active = !activeTool && tab === item.id;
           return (
