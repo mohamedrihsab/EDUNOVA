@@ -7,7 +7,7 @@ export interface RhymeSyncOverride {
   lineEnds?: number[];
   wordTimings?: KgRhymeWordTiming[][];
   offsetSec?: number;
-  source: 'ai' | 'manual';
+  source: 'whisper' | 'lrclib' | 'ai' | 'manual';
   updatedAt: number;
 }
 
@@ -43,7 +43,7 @@ export interface ActiveLyricPointer {
   /** Effective line end timestamps (after offset) */
   resolvedLineEnds: number[];
   /** Where timings came from */
-  source: 'ai' | 'manual' | 'exact' | 'acoustic';
+  source: 'whisper' | 'lrclib' | 'ai' | 'manual' | 'exact' | 'acoustic';
 }
 
 const STORAGE_KEY = 'kg_rhyme_sync_overrides_v1';
@@ -418,7 +418,7 @@ export function resolveLyricTimeline(
   lineStarts: number[];
   lineEnds: number[];
   wordTimings: KgRhymeWordTiming[][];
-  source: 'ai' | 'manual' | 'exact' | 'acoustic';
+  source: 'whisper' | 'lrclib' | 'ai' | 'manual' | 'exact' | 'acoustic';
 } {
   const lines = override?.lines?.length ? override.lines : rhyme.lines;
   const lineTokens = lines.map(tokenizeLyricLine);
@@ -426,7 +426,7 @@ export function resolveLyricTimeline(
 
   let baseStarts: number[];
   let baseEnds: number[];
-  let source: 'ai' | 'manual' | 'exact' | 'acoustic' = 'exact';
+  let source: 'whisper' | 'lrclib' | 'ai' | 'manual' | 'exact' | 'acoustic' = 'exact';
 
   if (override && override.lineTimings.length === lines.length) {
     baseStarts = override.lineTimings;

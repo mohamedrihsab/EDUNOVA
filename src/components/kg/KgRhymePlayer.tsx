@@ -27,6 +27,11 @@ import {
   type VocalEnvelope,
 } from '../../services/rhymeSyncEngine';
 
+import {
+  transcribeAndAlignWithFreeWhisper,
+  type WhisperProgressUpdate,
+} from '../../services/freeWhisperAligner';
+
 interface KgRhymePlayerProps {
   rhyme: KgRhymeCard;
   onCompleteRhyme?: () => void;
@@ -34,13 +39,14 @@ interface KgRhymePlayerProps {
 }
 
 /**
- * Precision Karaoke Rhyme Player with Real-Time Word Pointer & Sync Studio.
+ * Precision Karaoke Rhyme Player with Real-Time Word Pointer & Free Sync Studio.
  * Combines:
  *  1) Verified per-line / per-word timestamps (built-in or saved overrides)
  *  2) Web Audio API vocal-band (300–3400 Hz) energy envelope analysis so word
  *     highlighting tracks real sung syllables & pauses instead of uniform math
- *  3) Server-side Gemini AI Lyric Identification (`/api/v1/rhymes/align`)
- *  4) Live Tap-to-Sync calibration & ±0.25s nudge saved locally per song
+ *  3) 100% Free in-browser Whisper word-level alignment (@huggingface/transformers)
+ *  4) Free keyless open-source LRCLIB synced lyrics lookup (lrclib.net)
+ *  5) Live Tap-to-Sync calibration & ±0.25s nudge saved locally per song
  */
 export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
   rhyme,
@@ -70,7 +76,8 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
   const [draftTimings, setDraftTimings] = useState<number[]>([]);
   const [editingLyrics, setEditingLyrics] = useState(false);
   const [lyricsDraft, setLyricsDraft] = useState('');
-  const [aligning, setAligning] = useState(false);
+  const [aligning, setAligning] = useState<'whisper' | 'lrclib' | null>(null);
+  const [whisperProgress, setWhisperProgress] = useState<WhisperProgressUpdate | null>(null);
   const [syncMsg, setSyncMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   // Stop smooth frame loop helper
@@ -370,31 +377,67 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
     });
   };
 
-  const runAiIdentifyAndAlign = async () => {
-    setAligning(true);
+  const runFreeWhisperSync = async () => {
+    setAligning('whisper');
+    setWhisperProgress({ stage: 'loading', message: 'Starting free in-browser Whisper…' });
     setSyncMsg(null);
     try {
-      const res = await fetch('/api/v1/rhymes/align', {
+      const result = await transcribeAndAlignWithFreeWhisper(rhyme.audioSrc, (update) => {
+        setWhisperProgress(update);
+      });
+      const nextOverride: RhymeSyncOverride = {
+        rhymeId: rhyme.id,
+        lines: result.lines,
+        lineTimings: result.lineTimings,
+        lineEnds: result.lineEnds,
+        wordTimings: result.wordTimings,
+        offsetSec: 0,
+        source: 'whisper',
+        updatedAt: Date.now(),
+      };
+      saveSyncOverride(nextOverride);
+      setOverride(nextOverride);
+      soundEffects.playSparkle();
+      setSyncMsg({
+        kind: 'ok',
+        text: `Synced ${result.lines.length} lyric lines word-by-word using free local Whisper (${result.backend.toUpperCase()})!`,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Whisper could not transcribe this recording.';
+      setSyncMsg({
+        kind: 'err',
+        text: `${msg} You can also try Free LRCLIB or Tap-to-Sync.`,
+      });
+    } finally {
+      setAligning(null);
+      setWhisperProgress(null);
+    }
+  };
+
+  const runFreeLrcLibLookup = async () => {
+    setAligning('lrclib');
+    setSyncMsg(null);
+    try {
+      const res = await fetch('/api/v1/rhymes/lrclib', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          rhymeId: rhyme.id,
-          audioSrc: rhyme.audioSrc,
           title: rhyme.title,
-          knownLines: timeline.lines,
+          durationSec: duration || envelope?.duration || undefined,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         lines?: string[];
         lineTimings?: number[];
         lineEnds?: number[];
-        wordTimings?: KgRhymeWordTiming[][];
+        synced?: boolean;
+        matchedTrack?: string;
         error?: string;
       };
       if (!res.ok || !Array.isArray(data.lines) || !Array.isArray(data.lineTimings)) {
         setSyncMsg({
           kind: 'err',
-          text: data.error || 'Auto-identify is unavailable right now. Use Tap-to-Sync to lock exact timestamps.',
+          text: data.error || 'No match found on free LRCLIB. Try Free Whisper Sync (works on any MP3).',
         });
         return;
       }
@@ -403,9 +446,8 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
         lines: data.lines,
         lineTimings: data.lineTimings,
         lineEnds: data.lineEnds,
-        wordTimings: data.wordTimings,
         offsetSec: 0,
-        source: 'ai',
+        source: 'lrclib',
         updatedAt: Date.now(),
       };
       saveSyncOverride(nextOverride);
@@ -413,15 +455,17 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
       soundEffects.playSparkle();
       setSyncMsg({
         kind: 'ok',
-        text: `Synced ${data.lines.length} real lyric lines with word-by-word timestamps!`,
+        text: data.synced
+          ? `Loaded ${data.lines.length} synced lines from free LRCLIB (“${data.matchedTrack || rhyme.title}”). Use −0.25s/+0.25s if your recording starts earlier or later.`
+          : `Loaded ${data.lines.length} plain lyric lines from free LRCLIB. Tap “Tap-to-Sync” to match timing!`,
       });
     } catch {
       setSyncMsg({
         kind: 'err',
-        text: 'Could not reach lyric alignment server. Try Tap-to-Sync below.',
+        text: 'Could not reach free LRCLIB right now. Try Free Whisper Sync (runs offline in browser).',
       });
     } finally {
-      setAligning(false);
+      setAligning(null);
     }
   };
 
@@ -632,17 +676,34 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                disabled={aligning}
-                onClick={runAiIdentifyAndAlign}
-                className="kid-press min-h-[40px] px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-display font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                disabled={aligning !== null}
+                onClick={runFreeWhisperSync}
+                className="kid-press min-h-[40px] px-3.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-display font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
-                {aligning ? (
+                {aligning === 'whisper' ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" /> Listening…
                   </>
                 ) : (
                   <>
-                    <Sparkles className="h-3.5 w-3.5" /> Identify &amp; Align Lyrics
+                    <Sparkles className="h-3.5 w-3.5" /> Free Whisper Sync
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={aligning !== null}
+                onClick={runFreeLrcLibLookup}
+                className="kid-press min-h-[40px] px-3.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-display font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {aligning === 'lrclib' ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Searching…
+                  </>
+                ) : (
+                  <>
+                    <Music className="h-3.5 w-3.5" /> Free LRCLIB
                   </>
                 )}
               </button>
@@ -724,6 +785,22 @@ export const KgRhymePlayer: React.FC<KgRhymePlayerProps> = ({
                     Cancel
                   </button>
                 </div>
+              </div>
+            )}
+
+            {whisperProgress && (
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-teal-700 dark:text-teal-300">
+                  {whisperProgress.message}
+                </p>
+                {typeof whisperProgress.percent === 'number' && (
+                  <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-500 transition-[width] duration-200"
+                      style={{ width: `${Math.min(100, Math.max(0, whisperProgress.percent))}%` }}
+                    />
+                  </div>
+                )}
               </div>
             )}
 

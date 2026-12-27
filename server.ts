@@ -360,7 +360,19 @@ app.post('/api/v1/ai/generate-questions', async (req: Request, res: Response) =>
   }
 });
 
-// Nursery rhyme AI lyric identification & word-level timestamp alignment
+// Free keyless open-source LRCLIB synced lyrics lookup (zero Gemini billing)
+app.all('/api/v1/rhymes/lrclib', async (req: Request, res: Response) => {
+  const { default: handler } = await import('./api/v1/rhymes/lrclib.ts');
+  await handler(
+    {
+      method: req.method,
+      body: req.body,
+      query: req.query as Record<string, string | string[] | undefined>,
+    },
+    res,
+  );
+});
+
 app.post('/api/v1/rhymes/align', async (req: Request, res: Response) => {
   const { default: handler } = await import('./api/v1/rhymes/align.ts');
   await handler({ method: req.method, body: req.body }, res);
